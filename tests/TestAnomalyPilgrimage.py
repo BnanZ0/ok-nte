@@ -179,13 +179,19 @@ class TestAnomalyPilgrimage(unittest.TestCase):
                 self.assertEqual(task.enter_target_from_list.call_args_list, expected)
                 self.assertEqual(task.config[task.CONF_TARGET], list(targets))
 
-    def test_rotation_uses_elapsed_weeks_and_rewards_already_claimed(self):
-        self.set_run_date(date(2026, 11, 9))
-        task = FakePilgrimage(("A", "B", "C", "D", "E"), remaining=2)
-        task.config[task.CONF_START_DATE] = "2026-11-02"
+    def test_rotation_advances_on_monday_and_includes_rewards_already_claimed(self):
+        for day, remaining, expected in (
+            (date(2026, 11, 22), 3, [call("A"), call("B"), call("C")]),
+            (date(2026, 11, 23), 3, [call("D"), call("E"), call("A")]),
+            (date(2026, 11, 23), 2, [call("E"), call("A")]),
+        ):
+            with self.subTest(day=day, remaining=remaining):
+                self.set_run_date(day)
+                task = FakePilgrimage(("A", "B", "C", "D", "E"), remaining=remaining)
+                task.config[task.CONF_START_DATE] = "2026-11-20"
 
-        self.assertTrue(task.do_run())
-        self.assertEqual(task.enter_target_from_list.call_args_list, [call("E"), call("A")])
+                self.assertTrue(task.do_run())
+                self.assertEqual(task.enter_target_from_list.call_args_list, expected)
 
     def test_reward_budget_is_limited_by_stamina_and_remaining_rewards(self):
         for stamina, remaining, expected, result in (

@@ -1,7 +1,7 @@
 import re
 import unicodedata
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from ok import (
     Box,
@@ -77,7 +77,8 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
                 {
                     cls.CONF_DAILY_START_DAY: "仅在所选星期至周日运行, 本周更早的日期会跳过。",
                     cls.CONF_START_DATE: (
-                        "可选, 格式 YYYY-MM-DD; 每满7天按清单推进3项, 本周已领取次数也计入进度。"
+                        "可选, 格式 YYYY-MM-DD。起始日期所在周为第一周, 每逢周一按清单推进3项。"
+                        "本周已领取次数也计入进度。"
                         "留空则每次从清单首项开始循环。"
                     ),
                 }
@@ -352,7 +353,7 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
         return list(targets)
 
     def rotation_offset(self, today: date) -> int | None:
-        """Advance three queue positions per complete week; a blank date disables rotation."""
+        """Advance three queue positions at each Monday after the starting week."""
         value = self.config.get(self.CONF_START_DATE, "").strip()
         if not value:
             return None
@@ -362,7 +363,8 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
             raise ValueError("轮换起始日期格式错误, 请使用 YYYY-MM-DD") from None
         if start > today:
             raise ValueError("轮换起始日期不能晚于当前日期")
-        return ((today - start).days // 7) * self.WEEKLY_REWARD_LIMIT
+        start_monday = start - timedelta(days=start.weekday())
+        return ((today - start_monday).days // 7) * self.WEEKLY_REWARD_LIMIT
 
     @staticmethod
     def parse_remaining_attempts(text: str) -> int | None:

@@ -1693,8 +1693,8 @@ msgstr "Rotation start date"
 msgid "按清单顺序循环, 末项后回到首项; 重复选择表示重复挑战同一目标"
 msgstr "Cycle through the list in order, returning to the first item after the last. Select a target more than once to challenge it repeatedly."
 
-msgid "可选, 格式 YYYY-MM-DD; 每满7天按清单推进3项, 本周已领取次数也计入进度。留空则每次从清单首项开始循环。"
-msgstr "Optional, in YYYY-MM-DD format. Advance three places every seven days and include rewards already claimed this week. Leave blank to start at the first item each run."
+msgid "可选, 格式 YYYY-MM-DD。起始日期所在周为第一周, 每逢周一按清单推进3项。本周已领取次数也计入进度。留空则每次从清单首项开始循环。"
+msgstr "Optional, in YYYY-MM-DD format. The week containing the start date is the first week. Advance three places each Monday after that and count rewards already claimed this week. Leave blank to start at the first item each run."
 
 msgid "每周开始运行日"
 msgstr "Weekly start day"
