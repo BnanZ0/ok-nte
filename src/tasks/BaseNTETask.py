@@ -802,7 +802,11 @@ class BaseNTETask(
                 elif self.clock.now() - settle > 2:
                     break
             else:
-                raise WaitFailedException()
+                self.wait_until(
+                    self.is_in_team,
+                    post_action=lambda: self.send_key("esc", after_sleep=2),
+                    raise_if_not_found=True,
+                )
             self.set_check_monthly_card(next_day=True)
         elif log:
             self.log_warning_gated("monthly_card not found")
