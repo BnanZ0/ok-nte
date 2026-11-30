@@ -83,6 +83,12 @@ config = {
             "file_name": "cultivation_goal",  # 可选, 对应插件清单, 用于识别本地安装
             "supported_languages": ["zh_CN"],  # 可选, 省略或留空时不限语言
         },
+        {
+            "url": "https://github.com/Camellune/ok-nte-city-delivery",
+            "name": "运通全城",
+            "file_name": "city_delivery",
+            "supported_languages": ["zh_CN"],
+        },
     ],
     "gui": {
         "type": "qt",
