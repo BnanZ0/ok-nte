@@ -287,7 +287,7 @@ class FurnitureTask(NTEOneTimeTask, BaseCombatTask):
             self.walk_to_treasure()
             self.send_interac(handle_claim=False)
             if self.wait_click_confirm(
-                range=(0.4168, 0.8153, 0.4609, 0.9049), raise_if_not_found=False, time_out=1.5
+                range=(0.4168, 0.8153, 0.4609, 0.9049), raise_if_not_found=False, time_out=10
             ):
                 return True
 
