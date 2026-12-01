@@ -157,36 +157,68 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
         else:
             pages = 20
             match = re.compile(target, re.IGNORECASE)
+            scroll_at = (0.8391, 0.5333)
             snap_box = self.box_of_screen(0.7234, 0.5463, 0.7714, 0.8741)
+            name_area = self.box_of_screen(0.772, 0.228, 0.914, 0.905)
+            # The list clips rows inside the OCR and phone-icon search areas.
+            visible_list = self.box_of_screen(0.772, 0.232, 0.914, 0.8945)
+            edge_margin = round(visible_list.height * 0.075)
+            scroll_count = 0
+            at_end = False
 
-            for page in range(pages):
-                box = self.box_of_screen(0.772, 0.228, 0.914, 0.905)
-                target_boxes = self.ocr(
-                    box=box, frame_processor=gf.isolate_text_to_black, match=match, log=True
-                )
-                if target_boxes:
-                    loc_y = target_boxes[0].y + target_boxes[0].height
-                    boxes = self._find_selectable_target()
-                    for box in boxes:
-                        if loc_y > box.y and loc_y < box.y + box.height:
-                            target_box = target_boxes[0]
-                            break
-                    if target_box:
-                        self.log_info(f"找到目标 {target_box}")
+            for page in range(pages + 1):
+                for edge_retry in range(3):
+                    target_boxes = self.ocr(
+                        box=name_area,
+                        frame_processor=gf.isolate_text_to_black,
+                        match=match,
+                        log=True,
+                    )
+                    if not target_boxes:
+                        break
+                    name_box = target_boxes[0]
+                    name_bottom = name_box.y + name_box.height
+                    if any(
+                        phone.y < name_bottom < phone.y + phone.height
+                        for phone in self._find_selectable_target()
+                    ):
+                        target_box = name_box
+                        break
+                    if edge_retry == 2:
+                        break
+                    if name_bottom >= visible_list.y + visible_list.height - edge_margin:
+                        direction = -1
+                    elif name_box.y <= visible_list.y + edge_margin:
+                        direction = 1
                     else:
-                        self.log_warning(f"找到目标 {target_boxes[0]} 但不可用")
+                        break
+                    self.scroll_and_is_end(*scroll_at, direction, snap_box, after_sleep=0.5)
+                    scroll_count += 1
+
+                if target_box:
+                    self.log_info(f"找到目标 {target_box}")
                     break
-                if self.scroll_and_is_end(0.8391, 0.5333, -19, snap_box):
-                    self.log_info(f"已滚动 {page + 1} 次, 判断达到末页")
+                if target_boxes:
+                    self.log_warning(f"找到目标 {target_boxes[0]} 但不可用")
                     break
-            else:
-                self.log_info(f"已滚动 {page + 1} 次, 达到滚动上限")
+                if at_end:
+                    self.log_info(f"已滚动 {page} 次, 判断达到末页")
+                    break
+                if page == pages:
+                    self.log_info(f"已滚动 {page} 次, 达到滚动上限")
+                    break
+                at_end = self.scroll_and_is_end(*scroll_at, -19, snap_box)
+                scroll_count += 1
 
             if not target_box and self.config.get(self.CONF_TARGET_FALLBACK, True):
                 self.log_info("尝试使用顶部可选目标")
-                for _ in range(page):
+                target_box = self._top_selectable_target(mark_as_fallback=True)
+                for _ in range(scroll_count):
+                    if target_box:
+                        break
+                    at_top = self.scroll_and_is_end(*scroll_at, 19, snap_box)
                     target_box = self._top_selectable_target(mark_as_fallback=True)
-                    if target_box or self.scroll_and_is_end(0.8391, 0.5333, 19, snap_box):
+                    if at_top:
                         break
 
         if not target_box:
