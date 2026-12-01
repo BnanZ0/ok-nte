@@ -16,6 +16,7 @@ from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.tasks.trigger.SkipDialogTask import SkipDialogTask
 from src.ui.icons import task_icon
 from src.utils import game_filters as gf
+from src.utils import html_format as html
 from src.utils import image_utils as iu
 from src.utils.clock import Timer
 
@@ -40,95 +41,84 @@ class CharacterSwitchState:
         return self.index < len(self.keys)
 
 
-def _inst_line(text: str, color: str = "", *, bold: bool = False, indent: int = 0):
-    content = f"{'&nbsp;' * (indent * 4)}{text}"
-    if bold:
-        content = f"<strong>{content}</strong>"
-    return f'<span style="color:{color};">{content}</span>'
-
-
-def _inst_gap():
-    return '<span style="font-size:4px;">&nbsp;</span>'
-
-
 # ruff: disable[E501]
-INST = "<br>".join(
+INST = "".join(
     [
-        _inst_line("📍 步骤起点：站在可互动小吱的位置开始", "#FF5555", bold=True),
-        _inst_line("⚙️ 镜头设置", "#FF5555", bold=True),
-        _inst_line("└─ 控制 ➔ 摄像机设置", "#FE821D", bold=True, indent=1),
-        _inst_line("├─ 移动镜头修正：禁用", "#FE821D", bold=True, indent=2),
-        _inst_line("└─ 按下锁定镜头回正：启用", "#FE821D", bold=True, indent=2),
-        _inst_line("⚠️ 必备条件：至少有一个复活道具", "#FF5555", bold=True),
-        _inst_line(
+        html.line("📍 步骤起点：站在可互动小吱的位置开始", "#FF5555", bold=True),
+        html.line("⚙️ 镜头设置", "#FF5555", bold=True),
+        html.line("┗━ 控制 ➔ 摄像机设置", "#FE821D", bold=True, indent=1),
+        html.line("┣━ 移动镜头修正：禁用", "#FE821D", bold=True, indent=2),
+        html.line("┗━ 按下锁定镜头回正：启用", "#FE821D", bold=True, indent=2),
+        html.line("⚠️ 必备条件：至少有一个复活道具", "#FF5555", bold=True),
+        html.line(
             "🥷 避战方式：翳【长按 Shift】/ 浔【长按攻击】/ 残虹【点按G】", "#FF5555", bold=True
         ),
-        _inst_gap(),
-        _inst_line("路径1推荐设置", bold=True),
-        _inst_line("FPS: 60~120", indent=1),
-        _inst_line("战斗角色: 主角 / 哈尼娅 / 浔", indent=1),
-        _inst_line("跑图角色: 薄荷", indent=1),
-        _inst_line("避战角色(可选): 翳 / 浔", indent=1),
-        _inst_gap(),
-        _inst_line("路径2推荐设置", bold=True),
-        _inst_line("画质：性能 | 分辨率: 1080P | FPS: 60 | 插帧: 关闭", indent=1),
-        _inst_line("跑图角色: 薄荷", indent=1),
-        _inst_line("早雾避战：", indent=1),
-        _inst_line(
+        html.gap(),
+        html.line("路径1推荐设置", bold=True),
+        html.line("FPS: 60~120", indent=1),
+        html.line("战斗角色: 主角 / 哈尼娅 / 浔", indent=1),
+        html.line("跑图角色: 薄荷", indent=1),
+        html.line("避战角色(可选): 翳 / 浔", indent=1),
+        html.gap(),
+        html.line("路径2推荐设置", bold=True),
+        html.line("画质：性能 | 分辨率: 1080P | FPS: 60 | 插帧: 关闭", indent=1),
+        html.line("跑图角色: 薄荷", indent=1),
+        html.line("早雾避战：", indent=1),
+        html.line(
             "战斗角色: 早雾（必须，战斗角色中最前，其他战斗角色随意，可塞安魂曲） / 主角 / 哈尼娅",
             indent=2,
         ),
-        _inst_line("避战角色: 翳", indent=2),
-        _inst_gap(),
-        _inst_line("路径3推荐设置", bold=True),
-        _inst_line("画质：性能 | 分辨率: 1080P | FPS: 60 | 插帧: 关闭", indent=1),
-        _inst_line("跑图角色: 薄荷", indent=1),
-        _inst_line("避战角色: 残虹(必须)", indent=1),
-        _inst_line("战斗角色: 随意 (战斗角色随意，可塞安魂曲) / 主角 / 哈尼娅", indent=1),
+        html.line("避战角色: 翳", indent=2),
+        html.gap(),
+        html.line("路径3推荐设置", bold=True),
+        html.line("画质：性能 | 分辨率: 1080P | FPS: 60 | 插帧: 关闭", indent=1),
+        html.line("跑图角色: 薄荷", indent=1),
+        html.line("避战角色: 残虹(必须)", indent=1),
+        html.line("战斗角色: 随意 (战斗角色随意，可塞安魂曲) / 主角 / 哈尼娅", indent=1),
     ]
 )
 
 EN_INST = "<br>".join(
     [
-        _inst_line(
+        html.line(
             "📍 Starting Point: Stand at the interactable Chiz to begin", "#FF5555", bold=True
         ),
-        _inst_line("⚙️ Camera Settings", "#FF5555", bold=True),
-        _inst_line("└─ Controls ➔ Camera Settings", "#FE821D", bold=True, indent=1),
-        _inst_line("├─ Movement Camera Correction: Disabled", "#FE821D", bold=True, indent=2),
-        _inst_line("└─ Press to Reset Camera: Enabled", "#FE821D", bold=True, indent=2),
-        _inst_line("⚠️ Prerequisite: At least one revival item", "#FF5555", bold=True),
-        _inst_line(
+        html.line("⚙️ Camera Settings", "#FF5555", bold=True),
+        html.line("┗━ Controls ➔ Camera Settings", "#FE821D", bold=True, indent=1),
+        html.line("┣━ Movement Camera Correction: Disabled", "#FE821D", bold=True, indent=2),
+        html.line("┗━ Press to Reset Camera: Enabled", "#FE821D", bold=True, indent=2),
+        html.line("⚠️ Prerequisite: At least one revival item", "#FF5555", bold=True),
+        html.line(
             "🥷 Avoid Combat: Skia [Hold Shift] / Hotori [Hold Attack]", "#FF5555", bold=True
         ),
-        _inst_gap(),
-        _inst_line("Recommended Settings for Route 1", bold=True),
-        _inst_line("FPS: 60~120", indent=1),
-        _inst_line("Combat Team: Zero / Haniel / Hotori", indent=1),
-        _inst_line("Exploration: Mint", indent=1),
-        _inst_line("Stealth (Optional): Skia / Hotori", indent=1),
-        _inst_gap(),
-        _inst_line("Recommended Settings for Route 2", bold=True),
-        _inst_line(
+        html.gap(),
+        html.line("Recommended Settings for Route 1", bold=True),
+        html.line("FPS: 60~120", indent=1),
+        html.line("Combat Team: Zero / Haniel / Hotori", indent=1),
+        html.line("Exploration: Mint", indent=1),
+        html.line("Stealth (Optional): Skia / Hotori", indent=1),
+        html.gap(),
+        html.line("Recommended Settings for Route 2", bold=True),
+        html.line(
             "Graphics: Performance | Resolution: 1080P | FPS: 60 | Frame Interpolation: Off",
             indent=1,
         ),
-        _inst_line("Exploration: Mint", indent=1),
-        _inst_line("Stealth (Sakiri):", indent=1),
-        _inst_line(
+        html.line("Exploration: Mint", indent=1),
+        html.line("Stealth (Sakiri):", indent=1),
+        html.line(
             "Combat Team: Sakiri (Required, must be in 1st slot; others flexible, can include Lacrimosa) / Zero / Haniel",
             indent=2,
         ),
-        _inst_line("Stealth Character: Skia", indent=2),
-        _inst_gap(),
-        _inst_line("Recommended Settings for Route 3", bold=True),
-        _inst_line(
+        html.line("Stealth Character: Skia", indent=2),
+        html.gap(),
+        html.line("Recommended Settings for Route 3", bold=True),
+        html.line(
             "Graphics: Performance | Resolution: 1080P | FPS: 60 | Frame Interpolation: Off",
             indent=1,
         ),
-        _inst_line("Exploration: Mint", indent=1),
-        _inst_line("Stealth Character: Zankou (Required)", indent=1),
-        _inst_line("Combat Team: Flexible (Any, can include Lacrimosa) / Zero / Haniel", indent=1),
+        html.line("Exploration: Mint", indent=1),
+        html.line("Stealth Character: Zankou (Required)", indent=1),
+        html.line("Combat Team: Flexible (Any, can include Lacrimosa) / Zero / Haniel", indent=1),
     ]
 )
 # ruff: enable[E501]
@@ -159,8 +149,7 @@ class AutoHeistTask(NTEOneTimeTask, BaseCombatTask):
         self.icon = task_icon("heist")
         self.group_name = "都市闲趣"
         self.group_icon = task_icon("city_fun")
-        _locale = self.get_app_locale()
-        self.instructions = INST if _locale and "zh" in _locale else EN_INST
+        self.instructions = (INST, EN_INST)
         self.paths = {
             "路径1(路线参考自B站UP: 早柚大魔王丶)": HeistPathA,
             "路径2(在路径1基础上优化了大厅到办公层的路线)": HeistPathB,

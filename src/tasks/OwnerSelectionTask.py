@@ -62,7 +62,7 @@ class OwnerSelectionTask(NTEOneTimeTask, RecordTask):
         self.name = "店长特供"
         self.description = "自动循环进出关卡（需配合游戏内挂机流派使用）"
         self.icon = task_icon("shop")
-        self.instructions = INST if self.is_chinese() else EN_INST
+        self.instructions = (INST, EN_INST)
         self.group_name = "都市闲趣"
         self.group_icon = task_icon("city_fun")
         self.add_rounds_config()

@@ -77,6 +77,19 @@ class BaseNTETask(
         self._action_interval_lock = threading.Lock()
         self.scene_flow.interrupt(self.check_monthly_card, self.handle_monthly_card)
 
+    @property
+    def instructions(self) -> str | None:
+        """Resolve a (Chinese, English) pair using the current app language."""
+        text = self._instructions
+        if isinstance(text, tuple):
+            chinese, english = text
+            return chinese if self.is_chinese() else english
+        return text
+
+    @instructions.setter
+    def instructions(self, text: str | tuple[str, str] | None) -> None:
+        self._instructions = text
+
     def log_bot_info(self, message: str, **kwargs) -> None:
         """Log and notify locally and through the enabled external providers."""
         self.log_info(BotNotificationMessage(message), notify=True, **kwargs)
@@ -1023,7 +1036,7 @@ class BaseNTETask(
     def is_chinese(self) -> bool:
         """判断当前应用语言是否为中文"""
 
-        return "zh" in self.get_app_locale()
+        return "zh" in (self.get_app_locale() or "")
 
     def open_f1_domain(self):
         def action():

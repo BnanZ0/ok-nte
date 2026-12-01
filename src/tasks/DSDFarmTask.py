@@ -50,8 +50,7 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
         self.name = "九百九十九夜"
         self.icon = task_icon("999_night")
         self.description = "挂机刷经验"
-        _locale = self.get_app_locale()
-        self.instructions = INST if _locale and "zh" in _locale else EN_INST
+        self.instructions = (INST, EN_INST)
         self.locations = [
             "巧克力火山-底层最左边的篝火",
             "赤龙古堡-龙之高塔室外篝火",

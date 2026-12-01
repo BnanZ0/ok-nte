@@ -56,7 +56,7 @@ class BagelAITools(NTEOneTimeTask, BaseNTETask):
         self.name = "呗果智能体"
         self.icon = task_icon("bagel")
         self.description = "请详阅使用说明"
-        self.instructions = INS if self.is_chinese() else EN_INS
+        self.instructions = (INS, EN_INS)
         self.bagel_supported_languages = [
             "zh_CN",
             "zh_TW",
