@@ -43,8 +43,11 @@ def install_i18n_patch():
     from ok import App, HeadlessApp, get_path_relative_to_exe
     from ok.util.file import read_json_file
 
-    path = get_path_relative_to_exe("assets", "game", "weeklyboss_item", "boss_names.json")
-    boss_names = read_json_file(path) or {}
+    boss_names = {}
+    for folder in ("weeklyboss_item", "worldboss_item"):
+        path = get_path_relative_to_exe("assets", "game", folder, "boss_names.json")
+        if data := read_json_file(path):
+            boss_names.update(data)
     App.tr = _wrap_tr(App.tr, boss_names)
     HeadlessApp.tr = _wrap_tr(HeadlessApp.tr, boss_names)
     _PATCH_INSTALLED = True

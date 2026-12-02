@@ -43,6 +43,37 @@ class TestI18nPatch(unittest.TestCase):
             HeadlessApp.tr = original_headless_tr
             i18n_patch._PATCH_INSTALLED = original_installed
 
+    def test_install_i18n_patch_merges_weeklyboss_and_worldboss_names(self):
+        from ok import App, HeadlessApp
+
+        original_app_tr = App.tr
+        original_headless_tr = HeadlessApp.tr
+        original_installed = i18n_patch._PATCH_INSTALLED
+        weekly = {"Good Boy Stamp": {"zh_CN": "墨菲克斯", "en_US": "Morphix"}}
+        world = {"Tear of the Sea": {"zh_CN": "海囚", "en_US": "Sea Prisoner"}}
+        try:
+            i18n_patch._PATCH_INSTALLED = False
+
+            def fake_read(path):
+                if "weeklyboss_item" in str(path):
+                    return weekly
+                if "worldboss_item" in str(path):
+                    return world
+                return {}
+
+            with patch("ok.util.file.read_json_file", side_effect=fake_read):
+                i18n_patch.install_i18n_patch()
+
+            app = SimpleNamespace(locale=SimpleNamespace(name=lambda: "zh_CN"))
+            self.assertEqual(App.tr(app, "Good Boy Stamp"), "墨菲克斯")
+            self.assertEqual(App.tr(app, "Tear of the Sea"), "海囚")
+            app.locale.name = lambda: "en_US"
+            self.assertEqual(HeadlessApp.tr(app, "Tear of the Sea"), "Sea Prisoner")
+        finally:
+            App.tr = original_app_tr
+            HeadlessApp.tr = original_headless_tr
+            i18n_patch._PATCH_INSTALLED = original_installed
+
     def test_range_description_translates_template_without_collecting_numeric_values(self):
         app = FakeApp(
             {

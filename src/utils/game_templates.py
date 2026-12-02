@@ -181,3 +181,9 @@ WEEKLYBOSS_ITEM = GameTemplateSet(
     reference_height=1440,
     interpolation=cv2.INTER_AREA,
 )
+WORLDBOSS_ITEM = GameTemplateSet(
+    Path(get_path_relative_to_exe("assets", "game", "worldboss_item")),
+    reference_scale=0.43,
+    reference_height=1440,
+    interpolation=cv2.INTER_AREA,
+)
