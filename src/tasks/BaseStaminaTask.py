@@ -1,12 +1,18 @@
 import re
 import time
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from ok import Box, CannotFindException
 
 from src.Labels import Labels
 from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.utils import game_filters as gf
 from src.utils.i18n_format import register_i18n_format
+
+if TYPE_CHECKING:
+    from src.utils.game_templates import GameTemplateSet
 
 
 @dataclass(frozen=True)
@@ -187,6 +193,39 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
         if must_use == 0:
             self.log_info("体力消耗目标或每日活跃度已达标, 跳过每日体力任务")
         return must_use
+
+    def find_domain_target(
+        self,
+        templates: "GameTemplateSet",
+        target: str,
+        *,
+        label: str = "目标",
+    ) -> Box:
+        """Match before scrolling and check the last view too using task-specific list settings."""
+        prepared = templates.get_template(target, self.height)
+        if prepared is None:
+            raise ValueError(f"无法读取{label}素材: {target}")
+        template, mask = prepared
+        mask_function = (lambda _: mask) if mask is not None else None
+        box = self.get_target_list_box()
+        if template.shape[1] > box.width or template.shape[0] > box.height:
+            raise ValueError(f"{label}素材大于列表搜索区域, 请检查尺寸适配: {target}")
+        self.reset_target_list(box)
+        end_reached = False
+        for step in range(self.MAX_LIST_SCROLLS + 1):
+            match = self.find_one(
+                target,
+                template=template,
+                box=box,
+                threshold=self.MATCH_THRESHOLD,
+                mask_function=mask_function,
+            )
+            if match is not None:
+                return match
+            if end_reached or step == self.MAX_LIST_SCROLLS:
+                break
+            end_reached = self.scroll_target_list(box, -self.SCROLL_STEP)
+        raise CannotFindException(f"{label}列表中未找到目标: {target}")
 
 
 register_i18n_format(BaseStaminaTask.DESC_STAMINA_TARGET_FMT)

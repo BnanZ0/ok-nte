@@ -282,30 +282,7 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
 
     def find_pilgrimage_target(self, target: str) -> Box:
         """Match before scrolling and check the last view too."""
-        prepared = WEEKLYBOSS_ITEM.get_template(target, self.height)
-        if prepared is None:
-            raise ValueError(f"无法读取巡礼素材: {target}")
-        template, mask = prepared
-        mask_function = (lambda _: mask) if mask is not None else None
-        box = self.get_target_list_box()
-        if template.shape[1] > box.width or template.shape[0] > box.height:
-            raise ValueError(f"巡礼素材大于列表搜索区域, 请检查尺寸适配: {target}")
-        self.reset_target_list(box)
-        end_reached = False
-        for step in range(self.MAX_LIST_SCROLLS + 1):
-            match = self.find_one(
-                target,
-                template=template,
-                box=box,
-                threshold=self.MATCH_THRESHOLD,
-                mask_function=mask_function,
-            )
-            if match is not None:
-                return match
-            if end_reached or step == self.MAX_LIST_SCROLLS:
-                break
-            end_reached = self.scroll_target_list(box, -self.SCROLL_STEP)
-        raise CannotFindException(f"巡礼列表中未找到目标: {target}")
+        return self.find_domain_target(WEEKLYBOSS_ITEM, target, label="巡礼")
 
     def find_boss_claim(self):
         return self.openvino_detect(

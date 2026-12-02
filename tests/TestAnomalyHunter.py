@@ -1,9 +1,15 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import numpy as np
+from ok import Box, CannotFindException
+
 from src.combat.BaseCombatTask import TeamSurvivalStatus
+from src.scene.PositionMap import PositionMap
 from src.tasks.AnomalyHunter import AnomalyHunter
 from src.tasks.BaseStaminaTask import BaseStaminaTask
+from src.utils.game_templates import WORLDBOSS_ITEM
 
 
 class TestAnomalyHunterClaimFallback(unittest.TestCase):
@@ -86,3 +92,77 @@ class TestAnomalyHunterClaimFallback(unittest.TestCase):
 
         self.assertIs(raised.exception, error)
         hunter.exit_anomaly.assert_called_once()
+
+
+class TestAnomalyHunterWorldBossIntegration(unittest.TestCase):
+    def _make_list_hunter(self):
+        hunter = object.__new__(AnomalyHunter)
+        hunter._executor = SimpleNamespace(
+            method=SimpleNamespace(width=2560, height=1440),
+            device_manager=SimpleNamespace(supported_ratio=16 / 9),
+        )
+        hunter.pos = PositionMap(hunter)
+        return hunter
+
+    def test_setup_config_uses_worldboss_items_and_defaults_to_first_option(self):
+        schema = SimpleNamespace(
+            default_config={},
+            config_type={},
+            config_description={},
+            add_claim_reward_count_config=Mock(),
+        )
+        template_names = ("New Boss Material", "Another Boss Material")
+        with patch.object(WORLDBOSS_ITEM, "list_names", return_value=template_names):
+            AnomalyHunter.setup_config(schema, daily=False)
+
+        options = schema.config_type[AnomalyHunter.CONF_HUNTER_TARGET]["options"]
+        self.assertEqual(options, list(template_names))
+        self.assertEqual(
+            schema.default_config[AnomalyHunter.CONF_HUNTER_TARGET],
+            template_names[0],
+        )
+        self.assertEqual(schema.config_type[AnomalyHunter.CONF_HUNTER_TARGET]["type"], "drop_down")
+        schema.add_claim_reward_count_config.assert_called_once_with()
+
+    def test_normalize_target_keeps_valid_name_and_falls_back_on_unknown(self):
+        hunter = object.__new__(AnomalyHunter)
+        hunter.log_warning = Mock()
+        default_target = WORLDBOSS_ITEM.list_names()[0]
+
+        self.assertEqual(hunter.normalize_target(None), default_target)
+        self.assertEqual(hunter.normalize_target("Tear of the Sea"), "Tear of the Sea")
+        hunter.log_warning.assert_not_called()
+        self.assertEqual(hunter.normalize_target("unknown_boss"), default_target)
+        hunter.log_warning.assert_called_once()
+
+    def test_travel_to_hunter_target_matches_worldboss_template_and_clicks_goto(self):
+        hunter = self._make_list_hunter()
+        hunter.log_info = Mock()
+        hunter.scroll_and_is_end = Mock(side_effect=[True, True])
+        matched_box = Box(1175, 695, 50, 50)
+        hunter.find_one = Mock(side_effect=[None, matched_box])
+        hunter.operate_click = Mock()
+        hunter.click_traval_button = Mock()
+        hunter.wait_in_team = Mock()
+
+        template = np.zeros((50, 50, 3), dtype=np.uint8)
+        mask = np.full((50, 50), 255, dtype=np.uint8)
+        with patch("src.tasks.AnomalyHunter.WORLDBOSS_ITEM") as templates:
+            templates.get_template.return_value = (template, mask)
+            hunter.travel_to_hunter_target("Tear of the Sea")
+
+        templates.get_template.assert_called_once_with("Tear of the Sea", 1440)
+        hunter.operate_click.assert_called_once_with(0.857812, 0.5, after_sleep=0.5)
+        hunter.click_traval_button.assert_called_once_with()
+        hunter.wait_in_team.assert_called_once_with(time_out=300)
+
+    def test_find_hunter_target_raises_when_not_in_list(self):
+        hunter = self._make_list_hunter()
+        hunter.scroll_and_is_end = Mock(side_effect=[True, True])
+        hunter.find_one = Mock(return_value=None)
+
+        template = np.zeros((50, 50, 3), dtype=np.uint8)
+        with patch("src.tasks.AnomalyHunter.WORLDBOSS_ITEM") as templates:
+            templates.get_template.return_value = (template, None)
+            with self.assertRaises(CannotFindException):
+                hunter.find_hunter_target("Tear of the Sea")

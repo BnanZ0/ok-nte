@@ -1,11 +1,13 @@
 import cv2
 import numpy as np
+from ok import Box, CannotFindException
 
 from src.combat.BaseCombatTask import BaseCombatTask, TeamSurvivalStatus
 from src.Labels import Labels
 from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.BaseStaminaTask import BaseStaminaTask
 from src.ui.icons import task_icon
+from src.utils.game_templates import WORLDBOSS_ITEM
 
 
 class _KeepRewardDungeonError(RuntimeError):
@@ -18,28 +20,13 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
     CONF_KEEP_DUNGEON = "领奖失败时留在副本"
 
     # --- 追猎目标选项 ---
-    TARGET_SOUND_KING = "音霸魔王"
-    TARGET_HEADLESS_RIDER = "无首铁驭"
-    TARGET_SERENITY = "塞润尼缇"
-    TARGET_BLACK_BOOK = "黑之书"
-    TARGET_SEA_PRISONER = "海囚"
-    TARGET_NEST_BIRD = "围巢鸟"
-    TARGET_SPOTTED_BUTTERFLY = "斑蝶"
+    TARGET_CHARGING_KNIGHT_SPARK_PLUG = "Charging Knight Spark Plug"
+    TARGET_COLORFUL_TICKET_STUB = "Colorful Ticket Stub"
 
     WALK_METHOD = {
-        TARGET_HEADLESS_RIDER: [["w", 0.5], ["w", "d"]],
-        TARGET_SPOTTED_BUTTERFLY: [["s"]],
+        TARGET_CHARGING_KNIGHT_SPARK_PLUG: [["w", 0.5], ["w", "d"]],
+        TARGET_COLORFUL_TICKET_STUB: [["s"]],
     }
-
-    HUNTER_TARGETS = [
-        TARGET_SOUND_KING,
-        TARGET_HEADLESS_RIDER,
-        TARGET_SERENITY,
-        TARGET_BLACK_BOOK,
-        TARGET_SEA_PRISONER,
-        TARGET_NEST_BIRD,
-        TARGET_SPOTTED_BUTTERFLY,
-    ]
 
     DEFAULT_TREASURE_FEATURES = [
         Labels.boss_treasure,
@@ -50,11 +37,10 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
 
     TASK_COST = 60
     MAX_CONSECUTIVE_FAILURES = 3
-    HUNTER_TRAVEL_X = 0.867
-    HUNTER_TRAVEL_Y_START = 0.262
-    HUNTER_NEXT_PAGE_TRAVEL_Y_START = 0.468
-    HUNTER_TRAVEL_Y_STEP = 0.148
-    HUNTER_FIRST_PAGE_SIZE = 4
+    MAX_LIST_SCROLLS = 20
+    SCROLL_STEP = 20
+    SCROLL_SETTLE_TIME = 0.3
+    MATCH_THRESHOLD = 0.8
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -70,21 +56,13 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
         """初始化异象追猎配置。"""
         if daily:
             cls.setup_daily_stamina_config(instance, reward_cost=cls.TASK_COST)
-            
-        instance.default_config.update(
-            {
-                cls.CONF_HUNTER_TARGET: cls.TARGET_SOUND_KING,
-            }
-        )
 
-        instance.config_type.update(
-            {
-                cls.CONF_HUNTER_TARGET: {
-                    "type": "drop_down",
-                    "options": cls.HUNTER_TARGETS,
-                }
-            }
-        )
+        options = list(WORLDBOSS_ITEM.list_names())
+        instance.default_config[cls.CONF_HUNTER_TARGET] = options[0] if options else ""
+        instance.config_type[cls.CONF_HUNTER_TARGET] = {
+            "type": "drop_down",
+            "options": options,
+        }
         if not daily:
             instance.add_claim_reward_count_config()
             instance.default_config[cls.CONF_KEEP_DUNGEON] = False
@@ -103,12 +81,9 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
                 self.exit_anomaly()
 
     def do_run(self) -> bool | None:
-        target = self.normalize_target(
-            self.config.get(self.CONF_HUNTER_TARGET, self.TARGET_SOUND_KING)
-        )
-        target_idx = self.get_target_idx(target)
+        target = self.normalize_target(self.config.get(self.CONF_HUNTER_TARGET))
         self.info_set("追猎目标", target)
-        self.log_info(f"开始异象追猎任务: {target}, 目标索引: {target_idx}")
+        self.log_info(f"开始异象追猎任务: {target}")
 
         self.ensure_main()
         stamina_target = self.resolve_stamina_target()
@@ -151,7 +126,7 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
             self.info_set("尝试次数", attempt_count)
             self.log_info(f"准备挑战异象追猎目标: {target}")
 
-            self.start_hunter_attempt(target, target_idx, reopen_page=attempt_count > 1)
+            self.start_hunter_attempt(target, reopen_page=attempt_count > 1)
             self.wait_in_team(settle_time=0.25)
 
             if self.do_combat_and_claim():
@@ -182,51 +157,64 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
         )
         return ret
 
-    def start_hunter_attempt(self, target: str, target_idx: int, reopen_page=False):
+    def start_hunter_attempt(self, target: str, reopen_page=False):
         if reopen_page:
             self.open_hunter_page()
-        self.travel_to_hunter_target(target_idx)
+        self.travel_to_hunter_target(target)
         self.enter_hunter(target)
 
     def open_hunter_page(self):
-        self.ensure_main()
+        self.ensure_main(check_exit=True)
         self.log_info("打开F1面板并切换至异象追猎页签")
         self.open_f1_domain()
-        self.sleep(0.5)
-        self.operate_click(*self.pos.panels.f1.domain.hunter)
-        self.sleep(0.5)
+        self.operate_click(*self.pos.panels.f1.domain.hunter, after_sleep=1.5)
 
-    def normalize_target(self, target: str) -> str:
-        if target not in self.HUNTER_TARGETS:
-            self.log_warning(f"未知追猎目标: {target}，默认执行第一个目标")
-            return self.TARGET_SOUND_KING
+    def normalize_target(self, target: str | None) -> str:
+        names = WORLDBOSS_ITEM.list_names()
+        if not names:
+            raise ValueError("没有可用的追猎素材, 请检查资源是否完整")
+        if target is None:
+            return names[0]
+        if target not in names:
+            self.log_warning(f"未知追猎目标: {target}, 默认执行: {names[0]}")
+            return names[0]
         return target
 
-    def get_target_idx(self, target: str):
-        target = self.normalize_target(target)
-        return self.HUNTER_TARGETS.index(target)
+    def get_target_list_box(self) -> Box:
+        """Keep icon matching within the worldboss material search region."""
+        return self.pos.panels.f1.hunter.search_area.to_box()
 
-    def travel_to_hunter_target(self, target_idx: int):
-        self.log_info(f"正在选择第 {target_idx} 个异象追猎目标并前往传送")
-        page_idx = target_idx
-        y_start = self.HUNTER_TRAVEL_Y_START
-        if target_idx >= self.HUNTER_FIRST_PAGE_SIZE:
-            self.turn_to_next_hunter_page()
-            page_idx = target_idx - self.HUNTER_FIRST_PAGE_SIZE
-            y_start = self.HUNTER_NEXT_PAGE_TRAVEL_Y_START
+    def scroll_target_list(self, box: Box, count: int) -> bool:
+        """Return whether the list stopped moving, using the existing UI helper."""
+        x, y = self.pos.panels.f1.hunter.scroll_area.to_box().center()
+        return self.scroll_and_is_end(
+            x,
+            y,
+            count,
+            snap_box=box,
+            check_box=box,
+            after_sleep=self.SCROLL_SETTLE_TIME,
+        )
 
-        y = y_start + page_idx * self.HUNTER_TRAVEL_Y_STEP
-        self.operate_click(self.HUNTER_TRAVEL_X, y)
+    def reset_target_list(self, box: Box) -> None:
+        """Start each search at the top, even after returning from another boss."""
+        for _ in range(self.MAX_LIST_SCROLLS):
+            if self.scroll_target_list(box, self.SCROLL_STEP):
+                return
+        raise CannotFindException("无法将追猎列表滚动到顶部")
+
+    def find_hunter_target(self, target: str) -> Box:
+        """Match before scrolling and check the last view too."""
+        return self.find_domain_target(WORLDBOSS_ITEM, target, label="追猎")
+
+    def travel_to_hunter_target(self, target: str):
+        self.log_info(f"正在选择异象追猎目标并前往传送: {target}")
+        match = self.find_hunter_target(target)
+        _, y = match.center()
+        x, _ = self.pos.panels.f1.hunter.goto
+        self.operate_click(x, y / self.height, after_sleep=0.5)
         self.click_traval_button()
         self.wait_in_team(time_out=300)
-
-    def turn_to_next_hunter_page(self):
-        self.log_info("异象追猎目标位于下一页，执行翻页")
-        self.operate(
-            lambda: self.scroll_relative(0.5, 0.5, -40),
-            block=True,
-        )
-        self.sleep(0.5)
 
     def enter_hunter(self, target: str):
         self.sleep(3)
