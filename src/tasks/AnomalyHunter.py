@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 from ok import Box, CannotFindException
+from ok.util.config import Config
 
 from src.combat.BaseCombatTask import BaseCombatTask, TeamSurvivalStatus
 from src.Labels import Labels
@@ -22,6 +23,16 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
     # --- 追猎目标选项 ---
     TARGET_CHARGING_KNIGHT_SPARK_PLUG = "Charging Knight Spark Plug"
     TARGET_COLORFUL_TICKET_STUB = "Colorful Ticket Stub"
+
+    LEGACY_TARGET_MAP = {
+        "音霸魔王": "Water Moon Pick",
+        "无首铁驭": TARGET_CHARGING_KNIGHT_SPARK_PLUG,
+        "塞润尼缇": "Confessional Flower Seed",
+        "黑之书": "A Page from Delusion's Shore",
+        "海囚": "Tear of the Sea",
+        "围巢鸟": "Nest Guard Fragment",
+        "斑蝶": TARGET_COLORFUL_TICKET_STUB,
+    }
 
     WALK_METHOD = {
         TARGET_CHARGING_KNIGHT_SPARK_PLUG: [["w", 0.5], ["w", "d"]],
@@ -67,6 +78,27 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
             instance.add_claim_reward_count_config()
             instance.default_config[cls.CONF_KEEP_DUNGEON] = False
             instance.config_description[cls.CONF_KEEP_DUNGEON] = "领奖失败时停留在副本并通知"
+
+    @classmethod
+    def migrate_target(cls, target: str | None) -> str | None:
+        replacement = cls.LEGACY_TARGET_MAP.get(target) if isinstance(target, str) else None
+        if replacement is not None and replacement in WORLDBOSS_ITEM.list_names():
+            return replacement
+        return target
+
+    def load_config(self):
+        target_key = self.CONF_HUNTER_TARGET
+
+        # Validate the mapped target during loading so Config keeps the old value until we save it.
+        def validate_saved_value(key, value):
+            if key == target_key:
+                value = self.migrate_target(value)
+            return self.validate(key, value)
+
+        config = Config(self.__class__.__name__, self.default_config, validator=validate_saved_value)
+        config.validator = self.validate
+        config[target_key] = self.migrate_target(config[target_key])
+        self.config = config
 
     def run(self):
         super().run()

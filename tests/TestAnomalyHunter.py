@@ -1,9 +1,12 @@
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
 from ok import Box, CannotFindException
+from ok.util.file import read_json_file, write_json_file
 
 from src.combat.BaseCombatTask import TeamSurvivalStatus
 from src.scene.PositionMap import PositionMap
@@ -134,6 +137,34 @@ class TestAnomalyHunterWorldBossIntegration(unittest.TestCase):
         hunter.log_warning.assert_not_called()
         self.assertEqual(hunter.normalize_target("unknown_boss"), default_target)
         hunter.log_warning.assert_called_once()
+
+    def test_load_config_migrates_saved_boss_even_if_save_fails(self):
+        hunter = object.__new__(AnomalyHunter)
+        hunter.default_config = {}
+        hunter.config_type = {}
+        hunter.config_description = {}
+        hunter.setup_config(hunter)
+        target_key = AnomalyHunter.CONF_HUNTER_TARGET
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "AnomalyHunter.json"
+            for save_error in (None, PermissionError("read-only config")):
+                with self.subTest(save_error=save_error):
+                    write_json_file(config_path, {**hunter.default_config, target_key: "海囚"})
+                    with (
+                        patch("ok.util.config.get_relative_path", return_value=str(config_path)),
+                        patch(
+                            "ok.util.config.write_json_file",
+                            wraps=write_json_file,
+                            side_effect=save_error,
+                        ) as write_config,
+                    ):
+                        hunter.load_config()
+
+                    self.assertEqual(hunter.config[target_key], "Tear of the Sea")
+                    write_config.assert_called_once()
+                    expected_on_disk = "海囚" if save_error else "Tear of the Sea"
+                    self.assertEqual(read_json_file(config_path)[target_key], expected_on_disk)
 
     def test_travel_to_hunter_target_matches_worldboss_template_and_clicks_goto(self):
         hunter = self._make_list_hunter()

@@ -1,8 +1,11 @@
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from ok import TaskDisabledException
+from ok.util.file import read_json_file, write_json_file
 
 from src.combat.BaseCombatTask import BaseCombatTask, SleepCheckSkip
 from src.tasks.AnomalyHunter import AnomalyHunter
@@ -74,6 +77,7 @@ class TestDailyRoutineConfig(unittest.TestCase):
     @patch("src.tasks.daily.DailyRoutineTask.Config")
     def test_on_create_uses_a_separate_task_config_store(self, config_class):
         task = self._routine_task([])
+        config_class.return_value = DailyRoutineTask.default_task_configs()
 
         task.on_create()
 
@@ -275,6 +279,33 @@ class TestDailyRoutineConfig(unittest.TestCase):
 
         self.assertFalse(next(item for item in items if item["id"] == "daily_claim")["enabled"])
         self.assertTrue(next(item for item in items if item["id"] == "gift")["enabled"])
+
+    def test_daily_anomaly_hunter_migrates_saved_boss_before_opening_task_config(self):
+        routine_task = self._routine_task([])
+        task_id = "daily_anomaly_hunter"
+        target_key = AnomalyHunter.CONF_HUNTER_TARGET
+        hunter = object.__new__(AnomalyHunter)
+        schema = routine_task.daily_task_schema(task_id, hunter)
+        hunter.default_config = schema.default_config
+        hunter.config_type = schema.config_type
+        stored_configs = routine_task.default_task_configs()
+        stored_configs[task_id] = {**schema.default_config, target_key: "海囚"}
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "DailyRoutineTaskConfigs.json"
+            write_json_file(config_path, stored_configs)
+            with (
+                patch("ok.util.config.get_relative_path", return_value=str(config_path)),
+                patch("ok.util.config.write_json_file", wraps=write_json_file) as write_config,
+            ):
+                routine_task.on_create()
+                self.assertEqual(read_json_file(config_path)[task_id][target_key], "Tear of the Sea")
+                write_config.assert_called_once()
+
+                config = routine_task.daily_task_config(task_id, hunter, schema)
+
+            self.assertEqual(config[target_key], "Tear of the Sea")
+            write_config.assert_called_once()
 
 
 class TestDailyRoutineStart(unittest.TestCase):

@@ -31,11 +31,13 @@ class DailyRoutineEntry:
     daily_config: bool = False
 
 
+_ANOMALY_HUNTER_ID = "daily_anomaly_hunter"
+
 DAILY_ROUTINE_ENTRIES = (
     DailyRoutineEntry("anomaly_pilgrimage", AnomalyPilgrimage, daily_config=True),
     DailyRoutineEntry("daily_anomaly", AnomalyTask, True, "daily_anomaly", daily_config=True),
     DailyRoutineEntry(
-        "daily_anomaly_hunter", AnomalyHunter, False, "daily_anomaly", daily_config=True
+        _ANOMALY_HUNTER_ID, AnomalyHunter, False, "daily_anomaly", daily_config=True
     ),
     DailyRoutineEntry("coffee", CoffeeTask),
     DailyRoutineEntry("daily_claim", DailyClaimTask, True),
@@ -243,6 +245,12 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
             self.TASK_CONFIGS_FILE_NAME,
             self.default_task_configs(),
         )
+        hunter_config = self.routine_task_configs[_ANOMALY_HUNTER_ID]
+        target_key = AnomalyHunter.CONF_HUNTER_TARGET
+        target = hunter_config.get(target_key)
+        migrated = AnomalyHunter.migrate_target(target)
+        if migrated != target:
+            self.routine_task_configs[_ANOMALY_HUNTER_ID] = {**hunter_config, target_key: migrated}
         self.normalize_items()
 
     def normalize_items(self):
