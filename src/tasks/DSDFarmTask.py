@@ -5,36 +5,66 @@ from src.Labels import Labels
 from src.tasks.BaseNTETask import Box
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.ui.icons import task_icon
+from src.utils import html_format as html
 
-SPACE = "&nbsp;" * 4 + "-"
 
-# ruff: noqa: E501
-INST = (
-    "手动传送一次目标篝火后不要转动视角，直接开始任务。\n\n"
-    "巧克力火山-底层最左边的篝火\n"
-    f"{SPACE}火山有两层!!! 目标是*底层*整个地图最靠左的篝火\n"
-    f"{SPACE}这个篝火只有二周目以后才能到达, 推荐在这里刷到100级\n"
-    f"{SPACE}跟跑视频: https://b23.tv/qsEVcDO\n\n"
-    "赤龙古堡-龙之高塔室外篝火\n"
-    f"{SPACE}龙之高塔只有两个篝火，室外旁边有棵树的篝火\n"
-    f"{SPACE}推荐三周目才来这里, 主要目的是刷纽扣\n\n"
-    "赤龙古堡-残丝长巷篝火\n"
-    f"{SPACE}残丝长巷附近只有三个篝火，唯一在室内的篝火\n"
-    f"{SPACE}推荐三周目才来这里, 主要目的是刷纽扣"
+INST = html.join(
+    html.line(
+        "手动传送到目标篝火后, "
+        f"{html.inline('不要转动视角', '#FF5555', bold=True)}, 直接开始任务。",
+    ),
+    html.gap(),
+    html.line("巧克力火山-底层最左边的篝火", bold=True),
+    html.line("火山有两层, 请选择<b>底层</b>地图最左边的篝火。", indent=1),
+    html.line("这个篝火只有二周目以后才能到达, 推荐在这里刷到 100 级。", indent=1),
+    html.line('<a href="https://b23.tv/qsEVcDO">跟跑视频</a>', indent=1),
+    html.gap(),
+    html.line("赤龙古堡-龙之高塔室外篝火", bold=True),
+    html.line("龙之高塔只有两个篝火, 目标是室外旁边有棵树的篝火。", indent=1),
+    html.line("推荐三周目才来这里, 主要目的是刷纽扣。", indent=1),
+    html.gap(),
+    html.line("赤龙古堡-残丝长巷篝火", bold=True),
+    html.line("残丝长巷附近只有三个篝火, 目标是唯一在室内的篝火。", indent=1),
+    html.line("推荐三周目才来这里, 主要目的是刷纽扣。", indent=1),
 )
 
-EN_INST = (
-    "After manually teleporting to the target checkpoint, do not rotate the camera. Start the task immediately.\n\n"
-    "Chocolate Volcano - Leftmost Checkpoint on the Bottom Layer\n"
-    f"{SPACE}The volcano has two layers!!! The target is the leftmost checkpoint on the *Bottom Layer*.\n"
-    f"{SPACE}This checkpoint is only accessible in New Game+ (NG+). Recommended for grinding to Lv.100.\n"
-    f"{SPACE}Video Guide: https://b23.tv/qsEVcDO\n\n"
-    "Red Dragon Castle - Dragon Tower (Outdoor Checkpoint)\n"
-    f"{SPACE}There are only two checkpoints in the Dragon Tower; choose the outdoor one next to a tree.\n"
-    f"{SPACE}Recommended for NG++ (3rd playthrough), mainly for farming Buttons.\n\n"
-    "Red Dragon Castle - Silken Alley Checkpoint\n"
-    f"{SPACE}There are only three checkpoints near Silken Alley; this is the only indoor one.\n"
-    f"{SPACE}Recommended for NG++ (3rd playthrough), mainly for farming Buttons."
+EN_INST = html.join(
+    html.line(
+        "Manually teleport to the target checkpoint. "
+        f"{html.inline('Do not rotate the camera', '#FF5555', bold=True)}. "
+        "Start the task immediately.",
+    ),
+    html.gap(),
+    html.line(
+        "Chocolate Volcano — Leftmost checkpoint on the bottom layer",
+        bold=True,
+    ),
+    html.line(
+        "The volcano has two layers. "
+        "Choose the leftmost checkpoint on the <b>bottom layer</b>.",
+        indent=1,
+    ),
+    html.line(
+        "This checkpoint is only accessible in New Game+ (NG+). "
+        "Recommended for grinding to Lv.100.",
+        indent=1,
+    ),
+    html.line('<a href="https://b23.tv/qsEVcDO">Video Guide</a>', indent=1),
+    html.gap(),
+    html.line("Red Dragon Castle — Dragon Tower outdoor checkpoint", bold=True),
+    html.line(
+        "There are only two checkpoints in the Dragon Tower. "
+        "Choose the outdoor one next to a tree.",
+        indent=1,
+    ),
+    html.line("Recommended for NG++ (3rd playthrough), mainly for farming Buttons.", indent=1),
+    html.gap(),
+    html.line("Red Dragon Castle — Silken Alley checkpoint", bold=True),
+    html.line(
+        "There are only three checkpoints near Silken Alley. Choose the only indoor one.",
+        indent=1,
+    ),
+    html.line("Recommended for NG++ (3rd playthrough), mainly for farming Buttons.", indent=1),
 )
 
 

@@ -11,23 +11,35 @@ from ok import TaskDisabledException, get_path_relative_to_exe
 from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.ui.icons import task_icon
+from src.utils import html_format as html
 
-INS = (
-    "【呗果智能体】\n"
-    "自动模式下将自动发帖回帖点赞；\n"
-    "助手模式下可辅助生成文案。\n"
-    "支持调用支持图片输入的模型生成文案。\n"
-    '本地模型配置教程：<a href="https://github.com/HazukiKaguya/BagelAIToolsDev/blob/main/BagelAIToolsModelDeploy.pdf">'
-    "后端服务器部署教程</a>"
+
+_MODEL_DEPLOYMENT_GUIDE = (
+    "https://github.com/HazukiKaguya/BagelAIToolsDev/blob/main/BagelAIToolsModelDeploy.pdf"
 )
 
-EN_INS = (
-    "【BagelAI Tools】\n"
-    "    Automatic mode will automatically post, reply, and like;\n"
-    "    Assistant mode can help generate text.\n"
-    "    Supports calling models that support image input to generate text.\n"
-    '    Local model configuration tutorial: <a href="https://github.com/HazukiKaguya/BagelAIToolsDev/blob/main/BagelAIToolsModelDeploy.pdf">'
-    "Backend server deployment tutorial</a>"
+INS = html.join(
+    html.line("<b>自动模式</b> — 自动发帖、回帖和点赞。"),
+    html.line("<b>助手模式</b> — 辅助生成文案。"),
+    html.gap(),
+    html.line("模型配置", bold=True),
+    html.line("可调用支持图片输入的模型生成文案。", indent=1),
+    html.line(
+        f'<a href="{_MODEL_DEPLOYMENT_GUIDE}">本地模型部署教程</a>',
+        indent=1,
+    ),
+)
+
+EN_INS = html.join(
+    html.line("<b>Automatic mode</b> — Automatically posts, replies, and likes."),
+    html.line("<b>Assistant mode</b> — Helps generate text."),
+    html.gap(),
+    html.line("Model configuration", bold=True),
+    html.line("You can use models that accept image inputs to generate text.", indent=1),
+    html.line(
+        f'<a href="{_MODEL_DEPLOYMENT_GUIDE}">Local model deployment guide</a>',
+        indent=1,
+    ),
 )
 
 

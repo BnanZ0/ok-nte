@@ -1,6 +1,11 @@
 """Helpers for formatting task instructions as HTML fragments."""
 
 
+def join(*parts: str) -> str:
+    """Concatenate HTML fragments into one string."""
+    return "".join(parts)
+
+
 def line(
     text: str,
     color: str = "",
@@ -31,6 +36,11 @@ def line(
     style = f' style="{"; ".join(styles)};"' if styles else ""
     content = f"<strong>{text}</strong>" if bold else text
     return f"<{tag}{style}>{content}</{tag}>"
+
+
+def inline(text: str, color: str = "", *, bold: bool = False) -> str:
+    """Format a fragment within a line."""
+    return line(text, color, bold=bold, inline=True)
 
 
 def ol(*items: str) -> str:

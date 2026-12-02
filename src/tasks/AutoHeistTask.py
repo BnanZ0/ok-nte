@@ -42,40 +42,38 @@ class CharacterSwitchState:
 
 
 # ruff: disable[E501]
-INST = "".join(
-    [
-        html.line("📍 步骤起点：站在可互动小吱的位置开始", "#FF5555", bold=True),
-        html.line("⚙️ 镜头设置", "#FF5555", bold=True),
-        html.line("┗━ 控制 ➔ 摄像机设置", "#FE821D", bold=True, indent=1),
-        html.line("┣━ 移动镜头修正：禁用", "#FE821D", bold=True, indent=2),
-        html.line("┗━ 按下锁定镜头回正：启用", "#FE821D", bold=True, indent=2),
-        html.line("⚠️ 必备条件：至少有一个复活道具", "#FF5555", bold=True),
-        html.line(
-            "🥷 避战方式：翳【长按 Shift】/ 浔【长按攻击】/ 残虹【点按G】", "#FF5555", bold=True
-        ),
-        html.gap(),
-        html.line("路径1推荐设置", bold=True),
-        html.line("FPS: 60~120", indent=1),
-        html.line("战斗角色: 主角 / 哈尼娅 / 浔", indent=1),
-        html.line("跑图角色: 薄荷", indent=1),
-        html.line("避战角色(可选): 翳 / 浔", indent=1),
-        html.gap(),
-        html.line("路径2推荐设置", bold=True),
-        html.line("画质：性能 | 分辨率: 1080P | FPS: 60 | 插帧: 关闭", indent=1),
-        html.line("跑图角色: 薄荷", indent=1),
-        html.line("早雾避战：", indent=1),
-        html.line(
-            "战斗角色: 早雾（必须，战斗角色中最前，其他战斗角色随意，可塞安魂曲） / 主角 / 哈尼娅",
-            indent=2,
-        ),
-        html.line("避战角色: 翳", indent=2),
-        html.gap(),
-        html.line("路径3推荐设置", bold=True),
-        html.line("画质：性能 | 分辨率: 1080P | FPS: 60 | 插帧: 关闭", indent=1),
-        html.line("跑图角色: 薄荷", indent=1),
-        html.line("避战角色: 残虹(必须)", indent=1),
-        html.line("战斗角色: 随意 (战斗角色随意，可塞安魂曲) / 主角 / 哈尼娅", indent=1),
-    ]
+INST = html.join(
+    html.line("📍 步骤起点：站在可互动小吱的位置开始", "#FF5555", bold=True),
+    html.line("⚙️ 镜头设置", "#FF5555", bold=True),
+    html.line("┗━ 控制 ➔ 摄像机设置", "#FE821D", bold=True, indent=1),
+    html.line("┣━ 移动镜头修正：禁用", "#FE821D", bold=True, indent=2),
+    html.line("┗━ 按下锁定镜头回正：启用", "#FE821D", bold=True, indent=2),
+    html.line("⚠️ 必备条件：至少有一个复活道具", "#FF5555", bold=True),
+    html.line(
+        "🥷 避战方式：翳【长按 Shift】/ 浔【长按攻击】/ 残虹【点按G】", "#FF5555", bold=True
+    ),
+    html.gap(),
+    html.line("路径1推荐设置", bold=True),
+    html.line("FPS: 60~120", indent=1),
+    html.line("战斗角色: 主角 / 哈尼娅 / 浔", indent=1),
+    html.line("跑图角色: 薄荷", indent=1),
+    html.line("避战角色(可选): 翳 / 浔", indent=1),
+    html.gap(),
+    html.line("路径2推荐设置", bold=True),
+    html.line("画质：性能 | 分辨率: 1080P | FPS: 60 | 插帧: 关闭", indent=1),
+    html.line("跑图角色: 薄荷", indent=1),
+    html.line("早雾避战：", indent=1),
+    html.line(
+        "战斗角色: 早雾（必须，战斗角色中最前，其他战斗角色随意，可塞安魂曲） / 主角 / 哈尼娅",
+        indent=2,
+    ),
+    html.line("避战角色: 翳", indent=2),
+    html.gap(),
+    html.line("路径3推荐设置", bold=True),
+    html.line("画质：性能 | 分辨率: 1080P | FPS: 60 | 插帧: 关闭", indent=1),
+    html.line("跑图角色: 薄荷", indent=1),
+    html.line("避战角色: 残虹(必须)", indent=1),
+    html.line("战斗角色: 随意 (战斗角色随意，可塞安魂曲) / 主角 / 哈尼娅", indent=1),
 )
 
 EN_INST = "<br>".join(

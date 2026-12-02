@@ -7,70 +7,60 @@ from src.tasks.trigger.SkipDialogTask import SkipDialogTask
 from src.ui.icons import task_icon
 from src.utils import html_format as html
 
-INST = "".join(
-    [
-        html.line(f"<b>刷经验</b> {html.line('— 进入比赛后开始', '#9AA0A6', inline=True)}"),
-        html.line(
-            "局内自动接传球、移动与扣球, 结束后自动点击「重新开始」循环刷经验",
-            indent=1,
-        ),
-        html.gap(),
-        html.line(f"<b>自动闯关</b> {html.line('— 进入比赛后开始', '#9AA0A6', inline=True)}"),
-        html.line(
-            "局内自动操作, 结算满 3 星自动点击「下一关」, 未满 3 星则「重新开始」重试",
-            indent=1,
-        ),
-        html.gap(),
-        html.line(f"<b>自动周赛</b> {html.line('— 在选择球员界面开始', '#9AA0A6', inline=True)}"),
-        html.ol(
-            f"{html.line('首次使用请勿事先选择球员', '#FF5555', bold=True, inline=True)} "
-            "(需保留空位以触发录制), 开始后等待弹窗提示, "
-            "按指引依次点击球员 1、球员 2 (<b>请勿点击「开始比赛」</b>)",
-            "录制完成后将自动开始并推进周赛; 如需更换球员, 可点击配置中的「重置记录」",
-            "默认仅自动发球与扣球; 如需自动接球/传球, 请开启子配置「复读接球/传球」",
-        ),
-    ]
+INST = html.join(
+    html.line(f"<b>刷经验</b> {html.inline('— 进入比赛后开始', '#9AA0A6')}"),
+    html.line(
+        "局内自动接传球、移动与扣球, 结束后自动点击「重新开始」循环刷经验",
+        indent=1,
+    ),
+    html.gap(),
+    html.line(f"<b>自动闯关</b> {html.inline('— 进入比赛后开始', '#9AA0A6')}"),
+    html.line(
+        "局内自动操作, 结算满 3 星自动点击「下一关」, 未满 3 星则「重新开始」重试",
+        indent=1,
+    ),
+    html.gap(),
+    html.line(f"<b>自动周赛</b> {html.inline('— 在选择球员界面开始', '#9AA0A6')}"),
+    html.ol(
+        f"{html.inline('首次使用请勿事先选择球员', '#FF5555', bold=True)} "
+        "(需保留空位以触发录制), 开始后等待弹窗提示, "
+        "按指引依次点击球员 1、球员 2 (<b>请勿点击「开始比赛」</b>)",
+        "录制完成后将自动开始并推进周赛; 如需更换球员, 可点击配置中的「重置记录」",
+        "默认仅自动发球与扣球; 如需自动接球/传球, 请开启子配置「复读接球/传球」",
+    ),
 )
 
-EN_INST = "".join(
-    [
-        html.line(
-            f"<b>Farm EXP</b> {html.line('— Start after entering a match', '#9AA0A6', inline=True)}"
-        ),
-        html.line(
-            "Automatically receives, passes, moves, and spikes, then clicks [Restart] "
-            "after each match to repeat.",
-            indent=1,
-        ),
-        html.gap(),
-        html.line(
-            "<b>Auto Challenge</b> "
-            f"{html.line('— Start after entering a match', '#9AA0A6', inline=True)}"
-        ),
-        html.line(
-            "Plays automatically. Clicks [Next] after earning 3 stars or [Restart] to retry.",
-            indent=1,
-        ),
-        html.gap(),
-        html.line(
-            "<b>Auto Weekly Contest</b> "
-            f"{html.line('— Start on the player selection screen', '#9AA0A6', inline=True)}"
-        ),
-        html.ol(
-            f"{
-                html.line(
-                    'Do not pre-select players on first use', '#FF5555', bold=True, inline=True
-                )
-            } "
-            "(leave slots empty to trigger recording). After starting, wait for the prompt, "
-            "then follow the instructions to click Player 1 and Player 2 in order "
-            "(<b>do not click [Start Match]</b>)",
-            "After recording, the task automatically starts and advances matches. "
-            "Use [Reset Record] in settings if you need to re-select players",
-            "Only auto-serve and auto-spike are enabled by default. "
-            "Enable [Repeat Receive/Pass] if you also want automatic receiving and passing",
-        ),
-    ]
+EN_INST = html.join(
+    html.line(f"<b>Farm EXP</b> {html.inline('— Start after entering a match', '#9AA0A6')}"),
+    html.line(
+        "Automatically receives, passes, moves, and spikes, then clicks [Restart] "
+        "after each match to repeat.",
+        indent=1,
+    ),
+    html.gap(),
+    html.line(
+        "<b>Auto Challenge</b> "
+        f"{html.inline('— Start after entering a match', '#9AA0A6')}"
+    ),
+    html.line(
+        "Plays automatically. Clicks [Next] after earning 3 stars or [Restart] to retry.",
+        indent=1,
+    ),
+    html.gap(),
+    html.line(
+        "<b>Auto Weekly Contest</b> "
+        f"{html.inline('— Start on the player selection screen', '#9AA0A6')}"
+    ),
+    html.ol(
+        f"{html.inline('Do not pre-select players on first use', '#FF5555', bold=True)} "
+        "(leave slots empty to trigger recording). After starting, wait for the prompt, "
+        "then follow the instructions to click Player 1 and Player 2 in order "
+        "(<b>do not click [Start Match]</b>)",
+        "After recording, the task automatically starts and advances matches. "
+        "Use [Reset Record] in settings if you need to re-select players",
+        "Only auto-serve and auto-spike are enabled by default. "
+        "Enable [Repeat Receive/Pass] if you also want automatic receiving and passing",
+    ),
 )
 
 RECORD_INS = (

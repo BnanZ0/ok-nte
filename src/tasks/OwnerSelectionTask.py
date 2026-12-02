@@ -3,29 +3,48 @@ from ok import TaskDisabledException, WaitFailedException
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.tasks.RecordTask import RecordTask
 from src.ui.icons import task_icon
+from src.utils import html_format as html
 
-INST = (
-    "功能说明：本功能仅负责『自动退出关卡』与『重新开启关卡』的点击循环，"
-    "不包含任何局内的制作食物或招待客人操作。\n\n"
-    "使用方法：\n"
-    "1. 确保您已配置好游戏内的挂机流派。\n"
-    "2. 打开店长特供选好你的目标关卡。\n"
-    "3. 点击[开始]\n\n"
-    "使用录制功能：\n"
-    "1. 站在咖啡店可进行 F 交互的位置。\n"
-    "2. 启用[使用录制功能]。首次启动需录制目标，点击[开始]后请跟随指示操作。"
+
+INST = html.join(
+    html.line("仅循环点击退出与重新开启关卡, 不包含局内制作食物或招待客人的操作。"),
+    html.gap(),
+    html.line("使用方法", bold=True),
+    html.ol(
+        "确保您已配置好游戏内的挂机流派。",
+        "打开店长特供选好你的目标关卡。",
+        "点击[开始]。",
+    ),
+    html.gap(),
+    html.line("使用录制功能", bold=True),
+    html.ol(
+        "站在咖啡店可进行 F 交互的位置。",
+        "启用[使用录制功能]。"
+        "<b>首次启动需录制目标</b>, "
+        "点击[开始]后请跟随指示操作。",
+    ),
 )
 
-EN_INST = (
-    "Feature notes: This feature only handles the click loop for automatically exiting the stage and restarting the stage."  # noqa: E501
-    "It does not perform any in-stage food preparation or customer service actions.\n\n"
-    "How to use:\n"
-    "1. Make sure you have configured your in-game AFK build.\n"
-    "2. Open Owner Selection and select your target level.\n"
-    "3. Click [Start].\n\n"
-    "Using the recording feature:\n"
-    "1. Stand at the cafe where the F interaction is available.\n"
-    "2. Enable [Use recording feature]. On first use, click [Start], then follow the prompts to record the target level."  # noqa: E501
+EN_INST = html.join(
+    html.line(
+        "This task only clicks to exit and restart the stage in a loop. "
+        "It does not prepare food or serve customers."
+    ),
+    html.gap(),
+    html.line("How to use", bold=True),
+    html.ol(
+        "Make sure you have configured your in-game AFK build.",
+        "Open Owner Selection and select your target level.",
+        "Click [Start].",
+    ),
+    html.gap(),
+    html.line("Using the recording feature", bold=True),
+    html.ol(
+        "Stand at the cafe where the F interaction is available.",
+        "Enable [Use recording feature]. "
+        "<b>Record the target level on first use</b>. "
+        "Click [Start], then follow the prompts.",
+    ),
 )
 
 RECORD_INS = (
