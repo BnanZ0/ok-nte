@@ -156,27 +156,34 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
             target_box = self._top_selectable_target()
         else:
             pages = 20
+            page_scroll = 19
             match = re.compile(target, re.IGNORECASE)
+            scroll_at = (0.8391, 0.5333)
             snap_box = self.box_of_screen(0.7234, 0.5463, 0.7714, 0.8741)
 
             for page in range(pages):
-                box = self.box_of_screen(0.772, 0.228, 0.914, 0.905)
+                search_box = self.box_of_screen(0.772, 0.228, 0.914, 0.905)
                 target_boxes = self.ocr(
-                    box=box, frame_processor=gf.isolate_text_to_black, match=match, log=True
+                    box=search_box, frame_processor=gf.isolate_text_to_black, match=match, log=True
                 )
                 if target_boxes:
-                    loc_y = target_boxes[0].y + target_boxes[0].height
+                    name_box = target_boxes[0]
+                    loc_y = name_box.y + name_box.height
                     boxes = self._find_selectable_target()
                     for box in boxes:
                         if loc_y > box.y and loc_y < box.y + box.height:
-                            target_box = target_boxes[0]
+                            target_box = name_box
                             break
                     if target_box:
                         self.log_info(f"找到目标 {target_box}")
+                    elif search_box.y + search_box.height - loc_y < 3 * name_box.height:
+                        if self.scroll_and_is_end(*scroll_at, -int(page_scroll * 0.25), snap_box):
+                            break
+                        continue
                     else:
-                        self.log_warning(f"找到目标 {target_boxes[0]} 但不可用")
+                        self.log_warning(f"找到目标 {name_box} 但不可用")
                     break
-                if self.scroll_and_is_end(0.8391, 0.5333, -19, snap_box):
+                if self.scroll_and_is_end(*scroll_at, -page_scroll, snap_box):
                     self.log_info(f"已滚动 {page + 1} 次, 判断达到末页")
                     break
             else:
@@ -184,9 +191,11 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
 
             if not target_box and self.config.get(self.CONF_TARGET_FALLBACK, True):
                 self.log_info("尝试使用顶部可选目标")
-                for _ in range(page):
+                fallback_scroll = page_scroll if page else -page_scroll
+                fallback_pages = page + 1 if page else pages
+                for _ in range(fallback_pages):
                     target_box = self._top_selectable_target(mark_as_fallback=True)
-                    if target_box or self.scroll_and_is_end(0.8391, 0.5333, 19, snap_box):
+                    if target_box or self.scroll_and_is_end(*scroll_at, fallback_scroll, snap_box):
                         break
 
         if not target_box:
