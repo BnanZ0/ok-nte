@@ -1,8 +1,13 @@
-"""Show configured GitHub repositories in the upstream plugin tab."""
+"""Show configured GitHub repositories and handle release rate limits."""
 
 from contextvars import ContextVar
+from functools import partial
 
 _PATCH_INSTALLED = False
+_RATE_LIMIT_MESSAGE = (
+    "GitHub 请求次数已达上限, 请稍后重试或切换网络。\n"
+    "GitHub rate limit reached. Try again later or switch networks."
+)
 
 
 def install_plugin_repository_patch(repositories):
@@ -38,6 +43,25 @@ def install_plugin_repository_patch(repositories):
     if not configured:
         return
 
+    class GitHubRateLimited(ValueError):
+        pass
+
+    class ReleaseClient:
+        def get(self, url, **kwargs):
+            import requests
+
+            response = requests.get(url, **kwargs)
+            if response.status_code == 429 or (
+                response.status_code == 403
+                and (
+                    response.headers.get("X-RateLimit-Remaining") == "0"
+                    or "Retry-After" in response.headers
+                    or "rate limit" in response.text.lower()
+                )
+            ):
+                raise GitHubRateLimited(_RATE_LIMIT_MESSAGE)
+            return response
+
     # Collect sources already read from installed folders by the upstream refresh.
     installed_sources = ContextVar("installed_plugin_sources", default=None)
     read_plugin_source = plugin_page.read_plugin_source
@@ -58,7 +82,7 @@ def install_plugin_repository_patch(repositories):
             self._listed_plugin_ids = set()
             self._release_versions = {}
             self._version_pills = {}
-            self._checking_release_versions = False
+            self._release_versions_checked = False
             super().__init__()
 
         def _empty_state(self):
@@ -104,16 +128,10 @@ def install_plugin_repository_patch(repositories):
 
         def showEvent(self, event):
             super().showEvent(event)
-            if self._checking_release_versions:
+            if self._release_versions_checked or not self._version_pills:
                 return
-            repositories = {
-                key: self._repositories[key][1]
-                for key in self._version_pills
-                if key not in self._release_versions
-            }
-            if not repositories:
-                return
-            self._checking_release_versions = True
+            self._release_versions_checked = True
+            repositories = {key: self._repositories[key][1] for key in self._version_pills}
 
             def lookup_versions():
                 versions = {}
@@ -122,20 +140,24 @@ def install_plugin_repository_patch(repositories):
                         assets = plugin_page.github_release_assets(repository)
                         if tag := assets[0]["tag"]:
                             versions[key] = tag
+                    except GitHubRateLimited as error:
+                        return versions, str(error)
                     except Exception:
-                        # Download still performs a fresh lookup and reports its own errors.
+                        # Keep showing versions from repositories that responded.
                         continue
-                return versions
+                return versions, None
 
             job = plugin_page._Job(lookup_versions)
             job.signals.finished.connect(self._show_release_versions)
             QThreadPool.globalInstance().start(job)
 
         @Slot(object, object, object)
-        def _show_release_versions(self, _job, versions, _error):
-            self._checking_release_versions = False
-            if not versions:
+        def _show_release_versions(self, _job, result, _error):
+            if result is None:
                 return
+            versions, error = result
+            if error and not self._busy:
+                self.status_label.setText(error)
             self._release_versions.update(versions)
             for key, version in versions.items():
                 if (pill := self._version_pills.get(key)) is not None:
@@ -156,6 +178,13 @@ def install_plugin_repository_patch(repositories):
                     namespace = file_name
             super()._install_release(prepared, asset, namespace)
 
+    release_client = ReleaseClient()
+    plugin_page.github_release_assets = partial(
+        plugin_page.github_release_assets, session=release_client
+    )
+    plugin_page.plugin_update_assets = partial(
+        plugin_page.plugin_update_assets, session=release_client
+    )
     plugin_page.read_plugin_source = collect_plugin_source
     plugin_page.PluginTab = PluginTab
     _PATCH_INSTALLED = True
