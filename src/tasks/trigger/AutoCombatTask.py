@@ -2,8 +2,20 @@ from ok import Logger, TriggerTask
 
 from src.combat.BaseCombatTask import BaseCombatTask, NotInCombatException
 from src.ui.icons import task_icon
+from src.utils import html_format as html
 
 logger = Logger.get_logger(__name__)
+
+INST = html.join(
+    html.line("可去 [角色中心] 配置独立出招表, 否则将使用全角色统一的默认出招表。"),
+)
+
+EN_INST = html.join(
+    html.line(
+        "You can configure an individual combo list in [Char Ctr]; "
+        "otherwise, the unified default combo list will be used for all characters."
+    ),
+)
 
 
 class AutoCombatTask(BaseCombatTask, TriggerTask):
@@ -18,6 +30,7 @@ class AutoCombatTask(BaseCombatTask, TriggerTask):
         self.trigger_interval = 0.1
         self.name = "自动战斗"
         self.description = "适用于大世界、轨外之境、999夜等各类场景与副本"
+        self.instructions = (INST, EN_INST)
         self.icon = task_icon("fight")
         self.default_config.update(
             {
