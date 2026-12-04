@@ -33,4 +33,7 @@ class NTEOneTimeTask:
         if not self.executor.connected():
             return False
         frame = self.executor.next_frame()
-        return frame is not None and getattr(frame, "size", 0) > 0
+        if frame is None:
+            return False
+        size = getattr(frame, "size", 0)
+        return isinstance(size, int) and size > 0
