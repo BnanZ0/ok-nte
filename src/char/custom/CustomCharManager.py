@@ -11,21 +11,22 @@ from typing import TYPE_CHECKING
 
 import cv2
 import numpy as np
-from ok import Logger, get_path_relative_to_exe, og
+from ok import Logger, og
 
 from src.char.custom.CustomCharDb import CustomCharDb
 from src.char.custom.CustomCharDbMigrator import MigrationContext
 from src.Labels import Labels
+from src.runtime.paths import USER_DATA_DIR
 
 if TYPE_CHECKING:
     from src.combat.BaseCombatTask import BaseCombatTask
 
 logger = Logger.get_logger(__name__)
 
-CUSTOM_CHARS_DIR = get_path_relative_to_exe("custom_chars")
-FEATURES_DIR = get_path_relative_to_exe("custom_chars", "features")
-DB_PATH = get_path_relative_to_exe("custom_chars", "db.json")
-EXTERNAL_CHARS_DIR = get_path_relative_to_exe("custom_chars", "external_chars")
+CUSTOM_CHARS_DIR = USER_DATA_DIR / "custom_chars"
+FEATURES_DIR = CUSTOM_CHARS_DIR / "features"
+DB_PATH = CUSTOM_CHARS_DIR / "db.json"
+EXTERNAL_CHARS_DIR = CUSTOM_CHARS_DIR / "external_chars"
 WINDOWS_RESERVED_NAMES = frozenset(
     {"CON", "PRN", "AUX", "NUL"}
     | {f"COM{index}" for index in range(1, 10)}

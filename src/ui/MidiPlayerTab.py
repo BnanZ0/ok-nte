@@ -816,11 +816,7 @@ class MidiPlayerTab(CustomTab):
         for song in self.library.list_songs():
             if show_favorites and not song.favorite:
                 continue
-            try:
-                relative_path = song.path.relative_to(self.library.library_dir)
-                folder_parts = relative_path.parts[:-1]
-            except ValueError:
-                folder_parts = ()
+            folder_parts = song.id.split("/")[:-1]
 
             parent_item = None
             folder_key = ()
@@ -1052,25 +1048,14 @@ class MidiPlayerTab(CustomTab):
                 return
 
     def _song_config_key(self, song_id=None):
-        song_id = song_id or self.selected_song_id
-        song = self.songs_by_id.get(song_id)
-        if song is not None:
-            return self._song_config_key_from_info(song)
-        return song_id or ""
-
-    def _song_config_key_from_info(self, song):
-        try:
-            return song.path.relative_to(self.library.library_dir).as_posix()
-        except ValueError:
-            return song.path.name
+        return song_id or self.selected_song_id or ""
 
     def _prune_missing_song_settings(self):
-        valid_keys = {self._song_config_key_from_info(song) for song in self.songs_by_id.values()}
         for config_key in ("track_selection", "song_analysis_settings"):
             current = self.config.get(config_key, {})
             if not isinstance(current, dict):
                 continue
-            pruned = {key: value for key, value in current.items() if key in valid_keys}
+            pruned = {key: value for key, value in current.items() if key in self.songs_by_id}
             if config_key == "song_analysis_settings":
                 pruned = {
                     key: {"pitch": int(value.get("pitch", self.config.get("pitch", 0)))}

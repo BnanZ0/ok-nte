@@ -140,26 +140,27 @@ class TestMidiUi(unittest.TestCase):
         self.assertEqual(self.config["speed_percent"], slider.value())
 
     def test_populated_library_keeps_native_navigation_and_filtering(self):
-        self.library.library_dir = Path("mid_lib")
+        first_id, second_id = "public/first.mid", "public/second.mid"
         songs = [
-            SongInfo("first", "First song", Path("mid_lib/Folder/first.mid"), 1, 0),
-            SongInfo("second", "Second song", Path("mid_lib/Folder/second.mid"), 1, 0),
+            SongInfo(first_id, "First song", Path("assets/midi/first.mid"), 1, 0),
+            SongInfo(second_id, "Second song", Path("assets/midi/second.mid"), 1, 0),
         ]
         self.library.list_songs.return_value = songs
-        self.tab.songs_by_id = {song.id: song for song in songs}
+        self.config["track_selection"] = {first_id: [1]}
         tree = self.tab.song_tree_widget
 
         with patch.object(self.tab, "_request_analysis_for_current_song"):
-            self.tab.populate_song_list()
+            self.tab._on_library_indexed(None)
+            self.assertEqual(self.config["track_selection"], {first_id: [1]})
             self.tab.show()
             self.app.processEvents()
             tree.setFocus(Qt.FocusReason.TabFocusReason)
             folder = tree.topLevelItem(0)
             self.assertTrue(folder.isExpanded())
-            self.assertEqual(self.tab.selected_song_id, "first")
+            self.assertEqual(self.tab.selected_song_id, first_id)
             send_key(tree, Qt.Key.Key_Down)
-            self.assertEqual(self.tab.selected_song_id, "second")
-            self.assertEqual(tree.currentItem().data(0, Qt.ItemDataRole.UserRole), "second")
+            self.assertEqual(self.tab.selected_song_id, second_id)
+            self.assertEqual(tree.currentItem().data(0, Qt.ItemDataRole.UserRole), second_id)
             send_key(tree, Qt.Key.Key_Left)
             self.assertIs(tree.currentItem(), folder)
             send_key(tree, Qt.Key.Key_Left)
@@ -169,11 +170,11 @@ class TestMidiUi(unittest.TestCase):
             self.tab.song_search_edit.setText("Second")
             self.assertTrue(folder.child(0).isHidden())
             self.assertFalse(folder.child(1).isHidden())
-            self.assertEqual(self.tab._playlist_song_ids(), ["second"])
+            self.assertEqual(self.tab._playlist_song_ids(), [second_id])
             send_key(tree, Qt.Key.Key_Down)
-            self.assertEqual(tree.currentItem().data(0, Qt.ItemDataRole.UserRole), "second")
+            self.assertEqual(tree.currentItem().data(0, Qt.ItemDataRole.UserRole), second_id)
             self.tab.song_search_edit.clear()
-            self.assertEqual(self.tab._playlist_song_ids(), ["first", "second"])
+            self.assertEqual(self.tab._playlist_song_ids(), [first_id, second_id])
 
     def test_dispose_cancels_analysis_and_prevents_playback_restart(self):
         future = Mock()

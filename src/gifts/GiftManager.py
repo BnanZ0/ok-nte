@@ -8,10 +8,11 @@ import numpy as np
 from ok import Logger, og
 
 from src.gifts import GiftDb
+from src.runtime.paths import USER_DATA_DIR
 
 logger = Logger.get_logger(__name__)
 
-GIFT_CONFIG_DIR = "gift_configs"
+GIFT_CONFIG_DIR = USER_DATA_DIR / "gifts"
 FRAMES_DIR = os.path.join(GIFT_CONFIG_DIR, "frames")
 DB_PATH = os.path.join(GIFT_CONFIG_DIR, "db.json")
 
@@ -73,8 +74,10 @@ class GiftManager:
             frame[
                 blur_box.y : blur_box.y + blur_box.height, blur_box.x : blur_box.x + blur_box.width
             ] = 0
-        if not cv2.imwrite(str(path), frame):
-            raise IOError(f"Failed to write gift capture: {path}")
+        encoded, png = cv2.imencode(".png", frame)
+        if not encoded:
+            raise IOError("Failed to encode gift capture")
+        path.write_bytes(png.tobytes())
 
     def save(self) -> None:
         with self._data_lock:
@@ -185,5 +188,9 @@ class GiftManager:
             profile = profile_or_id
         if not profile:
             return None
-        image = cv2.imread(str(self._frame_path(profile["frame_id"])))
-        return image.copy() if image is not None else None
+        try:
+            data = self._frame_path(profile["frame_id"]).read_bytes()
+            pixels = np.frombuffer(data, dtype=np.uint8)
+            return cv2.imdecode(pixels, cv2.IMREAD_COLOR) if pixels.size else None
+        except (OSError, cv2.error):
+            return None

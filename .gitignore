@@ -74,9 +74,7 @@ temp_images/
 .ruff_cache
 site/
 
-#midi
-!mid_lib/
-mid_lib/*
-!mid_lib/public
+/mid_lib/
+/user_data/
 .brooks-lint-history.json
 .sonarlint/

@@ -7,11 +7,14 @@ import threading
 from pathlib import Path
 from typing import Iterable
 
+from src.runtime.paths import APP_DIR, USER_DATA_DIR
+
 from .cache import MappedPitchCache, ParsedSongCache
 from .models import LibrarySnapshot, ParsedSong, SongInfo
 from .parser import parse_midi_file
 
 MIDI_EXTENSIONS = {".mid", ".midi"}
+BUILTIN_MIDI_DIR = APP_DIR / "assets" / "midi"
 
 
 class MidiLibraryService:
@@ -22,7 +25,8 @@ class MidiLibraryService:
         cache: ParsedSongCache | None = None,
         favorites_file: str | Path | None = None,
     ) -> None:
-        self.library_dir = Path(library_dir) if library_dir else self._default_library_dir()
+        self.library_dir = Path(library_dir) if library_dir else USER_DATA_DIR / "mid_lib"
+        self._builtin_dir = None if library_dir else BUILTIN_MIDI_DIR
         self.cache = cache or ParsedSongCache()
         self.mapped_pitch_cache = MappedPitchCache()
         self.favorites_file = (
@@ -35,11 +39,6 @@ class MidiLibraryService:
         self._error: str | None = None
         self._index_task: asyncio.Task[None] | None = None
         self._parse_tasks: dict[tuple[int, str], asyncio.Task[ParsedSong]] = {}
-
-    def _default_library_dir(self) -> Path:
-        from ok import get_path_relative_to_exe
-
-        return Path(get_path_relative_to_exe("mid_lib"))
 
     def start_background_index(self) -> asyncio.Task[None] | None:
         try:
@@ -140,7 +139,7 @@ class MidiLibraryService:
                 continue
             target = self._unique_target(source_path.name)
             shutil.copy2(source_path, target)
-            info = self._song_info_from_path(target)
+            info = self._song_info_from_path(target, target.name)
             with self._lock:
                 self._songs[info.id] = info
             imported.append(info)
@@ -171,15 +170,20 @@ class MidiLibraryService:
         favorites = self._load_favorites()
         with self._lock:
             self._favorites = favorites
+        roots = [(self.library_dir, "")]
+        if self._builtin_dir is not None:
+            # Keep the existing settings keys and let migrated edits replace built-in entries.
+            roots.insert(0, (self._builtin_dir, "public/"))
         songs = []
-        for path in self.library_dir.rglob("*"):
-            if path.suffix.lower() in MIDI_EXTENSIONS and path.is_file():
-                songs.append(self._song_info_from_path(path))
+        for root, prefix in roots:
+            for path in root.rglob("*"):
+                if path.suffix.lower() in MIDI_EXTENSIONS and path.is_file():
+                    song_id = prefix + path.relative_to(root).as_posix()
+                    songs.append(self._song_info_from_path(path, song_id))
         return songs
 
-    def _song_info_from_path(self, path: Path) -> SongInfo:
+    def _song_info_from_path(self, path: Path, song_id: str) -> SongInfo:
         stat = path.stat()
-        song_id = path.resolve().as_posix()
         with self._lock:
             favorite = song_id in self._favorites
         return SongInfo(

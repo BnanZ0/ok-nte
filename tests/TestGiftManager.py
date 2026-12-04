@@ -16,7 +16,7 @@ GiftManager = gift_manager_module.GiftManager
 class TestGiftManager(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        root = Path(self.temp_dir.name) / "gift_configs"
+        root = Path(self.temp_dir.name) / "游戏目录" / "user_data" / "gifts"
         self.patches = [
             patch.object(gift_manager_module, "GIFT_CONFIG_DIR", str(root)),
             patch.object(gift_manager_module, "FRAMES_DIR", str(root / "frames")),

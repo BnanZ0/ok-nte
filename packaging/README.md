@@ -16,7 +16,7 @@ uv pip install --python .venv\Scripts\python.exe -r packaging\requirements.txt
 `uv sync` 可能移除单独安装的构建工具, 后续构建前需要重新执行第二条命令。
 
 输出为 `dist/ok-nte/ok-nte.exe`, 中间文件位于 `build/pyinstaller/`。
-构建会替换旧的 `dist/ok-nte/`, 请先退出其中运行的程序, 将个人配置和日志保存到其他位置。
+构建会替换旧的 `dist/ok-nte/`, 请先退出其中运行的程序, 将 `user_data/`、`configs/` 和日志保存到其他位置。
 构建脚本会在调用 PyInstaller 前, 自动清除旧输出目录 `cache/openvino/*.blob` 的只读属性, 避免 OpenVINO 运行缓存阻止清理。程序仍需先退出, 以释放可能占用的文件。
 分发时压缩整个 `dist/ok-nte/` 目录, 不能只复制 EXE。
 `build/` 和 `dist/` 已由项目 `.gitignore` 排除。
@@ -27,17 +27,16 @@ uv pip install --python .venv\Scripts\python.exe -r packaging\requirements.txt
 dist/ok-nte/
   ok-nte.exe
   _internal/        # Python、第三方库、DLL 和冻结应用模块
-  assets/           # 模型、图片、声音和其他应用资源
+  assets/           # 模型、图片、声音和内置曲目 (midi/)
   icons/
   i18n/
-  mid_lib/public/   # 内置公开曲目
   README.md
   SPONSOR.md
   LICENSE
 ```
 
 `build.ps1` 在 PyInstaller 构建完成后, 将应用资源和说明文件按原目录结构复制到 EXE 旁。单独运行 spec 不会执行此复制步骤; 分发完整包请使用构建脚本。
-个人 MIDI、收藏、配置、日志和自定义角色继续使用 EXE 所在目录。冻结程序启动时将工作目录设为 EXE 所在目录, 避免快捷方式的工作目录影响数据位置。
+个人 MIDI、收藏、送礼资料和自定义角色存放在 EXE 旁的 `user_data/`。备份个人资料和设置时, 请同时复制 `user_data/` 和 `configs/`。冻结程序启动时将工作目录设为 EXE 所在目录, 避免快捷方式的工作目录影响数据位置。
 应用继续使用原有资源路径和 `get_path_relative_to_exe`, 不需要为 `_internal` 改写资源读取或覆盖 ok-script 的路径函数。第三方库自己的运行资源仍随对应库放在 `_internal`。
 
 ## 配置说明

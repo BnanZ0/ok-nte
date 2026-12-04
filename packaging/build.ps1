@@ -12,7 +12,7 @@ $specPath = $specFiles[0].FullName
 $workPath = Join-Path $projectRoot 'build\pyinstaller'
 $distPath = Join-Path $projectRoot 'dist'
 $bundlePath = Join-Path $distPath 'ok-nte'
-$externalResources = @('assets', 'icons', 'i18n', 'mid_lib\public', 'README.md', 'SPONSOR.md', 'LICENSE')
+$externalResources = @('assets', 'icons', 'i18n', 'README.md', 'SPONSOR.md', 'LICENSE')
 
 if (-not (Test-Path -LiteralPath $pythonPath -PathType Leaf)) {
     throw 'Missing .venv. Install the application dependencies first (uv sync).'
