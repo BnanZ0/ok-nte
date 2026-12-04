@@ -3,9 +3,10 @@ from ok.device.intercation import PynputInteraction
 
 
 class NTEOneTimeTask:
-
     def run(self, *args, **kwargs):
-        if not self.scene.game_capture_ready() or not self.executor.connected():
+        job = self.executor.current_job
+        mcp_run = job is not None and (job.owner or "").startswith("mcp:")
+        if not self.executor.connected() or (not mcp_run and not self.scene.game_capture_ready()):
             self.log_warning("Game launch or capture initialization is incomplete; skipping task")
             raise TaskDisabledException("Game capture is not ready")
         if isinstance(self.executor.interaction, PostMessageInteraction):
