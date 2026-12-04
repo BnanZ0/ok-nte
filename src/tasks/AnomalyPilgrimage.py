@@ -28,7 +28,7 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
     WEEKLY_REWARD_LIMIT = 3
     STAMINA_COST = 60
     MAX_ENTRY_ATTEMPTS = 4
-    MAX_COMBAT_RETRIES = 3
+    MAX_TARGET_RETRIES = 3
     MAX_LIST_SCROLLS = 20
     SCROLL_STEP = 12
     SCROLL_SETTLE_TIME = 0.3
@@ -127,15 +127,12 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
                     self.log_info("巡礼剩余次数或体力不足, 停止任务")
                     return None
                 target = queue.pop(0)
-                if not self.run_target_combat(target):
+                if not self.run_target(target):
                     failed_targets.append(target)
                     self.info_set("失败目标", list(failed_targets))
                     queue = [pending for pending in queue if pending != target]
                     self.log_warning(f"巡礼目标重试耗尽, 本轮跳过该目标: {target}")
                 else:
-                    if not self.claim_target_reward():
-                        self.log_warning("未能确认巡礼领奖成功, 停止任务")
-                        return False
                     completed_count += 1
                     self.info_set("完成次数", completed_count)
                     self.info_set("本周剩余次数", remaining - completed_count)
@@ -191,16 +188,21 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
         self.wait_click_confirm(range=self.TEAM_CONFIRM_BOX)
         self.wait_in_team(time_out=300)
 
-    def run_target_combat(self, target: str) -> bool:
-        """Retry team wipes in the arena with a fresh budget for each encounter."""
-        for retry in range(self.MAX_COMBAT_RETRIES + 1):
+    def run_target(self, target: str) -> bool:
+        """Use one retry budget for combat and reward confirmation."""
+        combat_won = False
+        for retry in range(self.MAX_TARGET_RETRIES + 1):
             self.info_set("重新挑战次数", retry)
-            if retry:
-                self.log_info(f"重新挑战巡礼目标 {retry}/{self.MAX_COMBAT_RETRIES}: {target}")
-                self.retry_target()
-            status = self.fight_target_once()
-            if status is not TeamSurvivalStatus.WIPED:
+            if not combat_won:
+                if retry:
+                    self.log_info(f"重新挑战巡礼目标 {retry}/{self.MAX_TARGET_RETRIES}: {target}")
+                    self.retry_target()
+                if self.fight_target_once() is TeamSurvivalStatus.WIPED:
+                    continue
+                combat_won = True
+            if self.claim_target_reward():
                 return True
+            self.log_warning(f"未能确认巡礼领奖成功: {target}")
         return False
 
     def fight_target_once(self) -> TeamSurvivalStatus:
@@ -209,37 +211,27 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
         return self.combat_once(wait_combat_time=60)
 
     def claim_target_reward(self) -> bool:
-        """Claim once and verify success, rather than treating a click as success."""
+        """Verify the result screen before attempting another claim."""
 
         claim_box = self.box_of_screen(*self.REWARD_CLAIM_BOX, hcenter=True)
+        exit_box = self.box_of_screen(*self.REWARD_EXIT_BOX, hcenter=True)
+        retry_box = self.box_of_screen(*self.REWARD_RETRY_BOX, hcenter=True)
 
-        def action():
-            if self.find_confirm(box=claim_box):
-                return True
+        def reward_confirmed():
+            return self.find_confirm(box=exit_box) and self.find_confirm(box=retry_box)
+
+        if reward_confirmed():
+            return True
+        if not self.find_confirm(box=claim_box):
+            self.rotate_and_find(find=self.find_boss_claim, interrupt=self.find_interac, count=8)
             self.walk_to_box(
                 find_function=self.find_boss_claim, end_condition=self.find_interac, x_threshold=0.1
             )
             self.send_interac(handle_claim=False)
-            return self.wait_until(
-                lambda: self.find_confirm(box=claim_box),
-                time_out=5,
-                raise_if_not_found=False,
-            )
-
-        if not self.find_confirm(box=claim_box):
-            self.rotate_and_find(find=self.find_boss_claim, interrupt=self.find_interac, count=8)
-        if not self.retry_on_action(action):
-            return False
-        self.wait_click_confirm(range=self.REWARD_CLAIM_BOX)
-        exit_box = self.box_of_screen(*self.REWARD_EXIT_BOX, hcenter=True)
-        retry_box = self.box_of_screen(*self.REWARD_RETRY_BOX, hcenter=True)
-        return bool(
-            self.wait_until(
-                lambda: self.find_confirm(box=exit_box) and self.find_confirm(box=retry_box),
-                time_out=20,
-                settle_time=0.5,
-            )
-        )
+            if not self.wait_until(lambda: self.find_confirm(box=claim_box), time_out=5):
+                return False
+        self.wait_click_confirm(range=self.REWARD_CLAIM_BOX, raise_if_not_found=False)
+        return bool(self.wait_until(reward_confirmed, time_out=20, settle_time=0.5))
 
     def retry_target(self) -> None:
         """Restart a wiped team in the same arena, without leaving the encounter."""
@@ -255,10 +247,11 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
             time_out=30,
             settle_time=0.5,
         )
-        if not button:
+        if button:
+            self.wait_click_confirm(range=button)
+            self.wait_in_team(time_out=300, settle_time=1)
+        elif not self.exit_anomaly():
             return False
-        self.wait_click_confirm(range=button)
-        self.wait_in_team(time_out=300, settle_time=1)
         self.click_nearest_map_teleport()
         self.wait_in_team(time_out=300, settle_time=1)
         return True
