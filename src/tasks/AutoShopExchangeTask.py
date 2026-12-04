@@ -688,6 +688,8 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
         fail_counts: dict[str, int] = {}
         last_bought_key: str | None = None
         last_balance_before: int | None = None
+        attempted_keys: set[str] = set()
+        aborted = False
         scrolls = 0
         no_change_scrolls = 0
 
@@ -700,6 +702,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
                 balance = self._read_balance()
                 if balance is None:
                     self.log_error("无法读取当前余额, 为防误操作中止兑换", notify=True)
+                    aborted = True
                     break
 
             if last_bought_key is not None and last_balance_before is not None:
@@ -724,9 +727,11 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
                 skip_keywords=skip_keywords,
                 skipped_prices=skipped_prices,
                 fail_counts=fail_counts,
+                attempted=attempted_keys,
             )
 
             if candidate is not None:
+                attempted_keys.add(self._card_key(candidate))
                 if candidate.price is not None and candidate.price > balance:
                     key = self._card_key(candidate)
                     skipped_prices[key] = candidate.price
@@ -753,6 +758,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
                 self.log_info(f"已达到最大滚动次数上限 ({max_scrolls}), 结束扫描")
                 break
 
+            attempted_keys.clear()
             moved = self._scroll_grid_down()
             if not moved:
                 no_change_scrolls += 1
@@ -768,7 +774,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
             + (f" ({', '.join(purchased)})" if purchased else "")
         )
         self._finish_cleanup()
-        return True
+        return not aborted
 
     def _open_gameplay_shop(self, target_shop: str) -> bool:
         """从大世界或商城页导航进入指定的玩法商店子页签."""
@@ -795,7 +801,34 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
                 target_shop, SHOP_TOP_TAB_BOX, timeout=5.0, after_sleep=1.0
             )
         self.operate_click(*tab_pos, after_sleep=1.0)
-        return True
+        if self.wait_until(
+            lambda: self._is_shop_subpage_active(target_shop),
+            time_out=3.0,
+            raise_if_not_found=False,
+            settle_time=0.2,
+        ):
+            return True
+        # 重试一次(点击幂等), 仍无法确认则保守返回 False, 避免在其他子页读取余额或下单
+        self.operate_click(*tab_pos, after_sleep=1.0)
+        self.next_frame()
+        return self._is_shop_subpage_active(target_shop)
+
+    def _is_shop_subpage_active(
+        self, shop_name: str, *, min_mean_v: float = 150.0
+    ) -> bool:
+        """选中子页签整体更亮(实测 V≈205 对未选中≈64), 用于确认目标子页已打开."""
+        pos = SHOP_TOP_TAB_POS.get(shop_name)
+        if pos is None or self.frame is None:
+            return False
+        h, w = self.frame.shape[:2]
+        cx, cy = pos
+        x1, x2 = max(0, int((cx - 0.07) * w)), min(w, int((cx + 0.07) * w))
+        y1, y2 = max(0, int((cy - 0.035) * h)), min(h, int((cy + 0.035) * h))
+        crop = self.frame[y1:y2, x1:x2]
+        if crop.size == 0:
+            return False
+        v = cv.cvtColor(crop, cv.COLOR_BGR2HSV)[:, :, 2]
+        return float(v.mean()) >= min_mean_v
 
     def _finish_cleanup(self) -> None:
         if self.config.get(self.CONF_RETURN_MAIN, False):
@@ -888,14 +921,24 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
     def _scan_visible_cards(self) -> list[ShopCard]:
         self.next_frame()
         boxes = self.ocr(*SHOP_GRID_BOX) or []
-        cards = extract_grid_cards(boxes, self.width, self.height)
-        if cards:
+        cards = list(extract_grid_cards(boxes, self.width, self.height))
+        bars = detect_price_bars(self.frame)
+        if not bars:
             return cards
-        # 文字识别不到卡片时(多语言/漏识)用价格条定位, 名称与价格改由弹窗读取
-        return [
-            ShopCard(None, None, cx, cy, "", None, cx, cy)
-            for cx, cy in detect_price_bars(self.frame)
-        ]
+        if not cards:
+            return [ShopCard(None, None, cx, cy, "", None, cx, cy) for cx, cy in bars]
+
+        # OCR 只识别到部分卡片时, 未被匹配的价格条仍作为无名候选项补充
+        unmatched = list(bars)
+        for card in cards:
+            for pos in unmatched:
+                if abs(pos[0] - card.center_x) <= 0.06 and abs(pos[1] - card.center_y) <= 0.12:
+                    unmatched.remove(pos)
+                    break
+        for cx, cy in unmatched:
+            cards.append(ShopCard(None, None, cx, cy, "", None, cx, cy))
+        cards.sort(key=lambda c: (round(c.center_y, 2), c.center_x))
+        return cards
 
     @staticmethod
     def _card_key(card: ShopCard) -> str:
@@ -911,10 +954,16 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
         skip_keywords: Sequence[str],
         skipped_prices: dict[str, int | None],
         fail_counts: dict[str, int],
+        attempted: set[str] | None = None,
     ) -> ShopCard | None:
         for card in cards:
             key = self._card_key(card)
-            if card.name and should_skip_item(card.name, skip_keywords):
+            if attempted and key in attempted:
+                continue
+            if not card.name:
+                # 无名卡片的位置键会随滚动指向别的商品, 只用于本屏定位, 不参与跨轮跳过
+                return card
+            if should_skip_item(card.name, skip_keywords):
                 continue
             if fail_counts.get(key, 0) >= self.MAX_ITEM_RETRIES:
                 continue
@@ -946,10 +995,15 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
             return None
 
         info = self._read_dialog_info()
-        item_name = info.name or card.name or key
+        reliable_name = info.name or card.name
+        if not reliable_name and skip_keywords:
+            self.log_warning(f"无法识别商品名称且已启用跳过规则, 安全跳过 {key}")
+            if self._is_buy_dialog_open():
+                self._close_buy_dialog()
+            return None
+        item_name = reliable_name or key
         if should_skip_item(item_name, skip_keywords):
             self.log_info(f"按关键字跳过商品: {item_name}")
-            skipped_prices[key] = None
             skipped_prices[item_name] = None
             self._close_buy_dialog()
             return None
@@ -990,7 +1044,13 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
         final_info = self._read_dialog_info()
         final_qty = final_info.quantity or target_qty or 1
         final_cost = final_info.total_cost
-        if final_cost is not None and final_cost > cur_balance:
+        if final_cost is None and unit_price is not None and final_info.quantity:
+            final_cost = unit_price * final_info.quantity
+        if final_cost is None:
+            self.log_warning(f"{item_name} 无法确认最终总价, 安全取消")
+            self._close_buy_dialog()
+            return None
+        if final_cost > cur_balance:
             self.log_warning(
                 f"{item_name} 最终总价 {final_cost} 超过余额 {cur_balance}, 安全取消"
             )
@@ -1012,18 +1072,22 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
 
         if self._wait_reward_popup():
             self._close_reward_popup()
-            fail_counts.pop(key, None)
             return f"{item_name}x{final_qty}"
 
-        if self._purchase_not_charged(cur_balance):
-            self.log_info(f"兑换 {item_name} 后未扣款, 视为余额不足或购买失败, 跳过")
-            skipped_prices[key] = unit_price
-            skipped_prices[item_name] = unit_price
+        state = self._purchase_state(cur_balance)
+        if state == "not_charged":
+            self.log_info(f"兑换 {item_name} 后未扣款, 视为余额不足或购买被拒, 跳过")
+            if reliable_name:
+                skipped_prices[item_name] = unit_price
+            fail_counts[key] = fail_counts.get(key, 0) + 1
             self._close_buy_dialog()
             return None
+        if state == "charged":
+            self.log_warning(f"兑换 {item_name} 未检测到获得物品弹窗, 但余额已下降, 按成功计")
+            return f"{item_name}x{final_qty}"
 
         fail_counts[key] = fail_counts.get(key, 0) + 1
-        self.log_warning(f"兑换 {item_name} 后未检测到获得物品弹窗")
+        self.log_warning(f"兑换 {item_name} 后未检测到获得物品弹窗且余额无法确认")
         if self._is_buy_dialog_open():
             self._close_buy_dialog()
         return None
@@ -1066,10 +1130,12 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
                 self.sleep(0.25)
                 self.next_frame()
                 checked = self._read_dialog_info()
-                return checked.total_cost is None or checked.total_cost <= balance
+                return checked.total_cost is not None and checked.total_cost <= balance
 
         if target_qty - 1 <= self.MAX_STEP_CLICKS:
-            self._close_buy_dialog()
+            if not self._close_buy_dialog():
+                self.log_warning("购买弹窗未能关闭, 放弃本次数量调整")
+                return False
             self.operate_click(card.click_x, card.click_y, after_sleep=0.5)
             if not self._wait_buy_dialog():
                 return False
@@ -1078,7 +1144,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
             self.sleep(0.25)
             self.next_frame()
             checked = self._read_dialog_info()
-            return checked.total_cost is None or checked.total_cost <= balance
+            return checked.total_cost is not None and checked.total_cost <= balance
 
         return False
 
@@ -1134,9 +1200,9 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
                 self.operate_click(box, after_sleep=0.8)
                 return
 
-    def _close_buy_dialog(self) -> None:
+    def _close_buy_dialog(self) -> bool:
         if not self._is_buy_dialog_open():
-            return
+            return True
         self.operate_click(*SHOP_CANCEL_POS, after_sleep=0.4)
         self.next_frame()
         if self.wait_until(
@@ -1145,17 +1211,18 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
             raise_if_not_found=False,
             settle_time=0.1,
         ):
-            return
+            return True
 
         # 兜底: 固定坐标未关闭弹窗时按当前客户端文案定位取消按钮, 见 auto-shop-exchange-notes 5
         boxes = self.ocr(*SHOP_CANCEL_BOX) or []
         for box in boxes:
             if "取消" in (getattr(box, "name", "") or ""):
                 self.operate_click(box, after_sleep=0.4)
-                return
+                return not self._is_buy_dialog_open()
         self.operate_click(*SHOP_CANCEL_POS, after_sleep=0.4)
         if self._is_buy_dialog_open():
             self.send_key("esc", after_sleep=0.4)
+        return not self._is_buy_dialog_open()
 
     def _has_reward_popup(self) -> bool:
         reward_box = self.box_of_screen(*SHOP_REWARD_TEMPLATE_BOX, name="shop_reward_popup")
@@ -1182,13 +1249,17 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
                 return
         self.send_key("esc", after_sleep=0.4)
 
-    def _purchase_not_charged(self, balance_before: int | None) -> bool:
-        """奖励弹窗缺失时用余额是否下降判断购买失败, 语言无关; 余额读不到时回退文字提示."""
+    def _purchase_state(self, balance_before: int | None) -> str:
+        """奖励弹窗缺失时用余额变化判断结果, 语言无关: charged / not_charged / unknown."""
         if balance_before is not None:
             after = self._read_balance(timeout=1.5)
             if after is not None:
-                return after >= balance_before
-        return self._has_insufficient_hint()
+                return "not_charged" if after >= balance_before else "charged"
+        return "not_charged" if self._has_insufficient_hint() else "unknown"
+
+    def _purchase_not_charged(self, balance_before: int | None) -> bool:
+        """兼容旧调用: 仅在确认未扣款时为 True."""
+        return self._purchase_state(balance_before) == "not_charged"
 
     def _has_insufficient_hint(self) -> bool:
         boxes = self.ocr(0.30, 0.10, 0.70, 0.85) or []

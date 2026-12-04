@@ -424,7 +424,10 @@ def parse_substat_line(text: str | None) -> SubStat | None:
     if not text:
         return None
     cleaned = text.replace(" ", "").replace("％", "%").strip()
-    cleaned = RE_DRIVE_SUB_NOISE.sub("", cleaned).strip()
+    stripped = RE_DRIVE_SUB_NOISE.sub("", cleaned).strip()
+    # 仅当剥离后仍有数值时才视为强化等级后缀, 避免吞掉唯一数值(如 ATK+20)
+    if stripped != cleaned and RE_FLOAT.search(stripped):
+        cleaned = stripped
     if not cleaned:
         return None
 
@@ -650,6 +653,18 @@ def evaluate_drive_block(
         )
 
     if total_score < eff_discard:
+        max_weight = max((float(w) for w in weights.values()), default=0.0)
+        missing = max(0, 4 - len(info.substats))
+        if total_score + missing * max_weight >= eff_discard:
+            return EvaluationResult(
+                score=total_score,
+                action=DecisionAction.UNCERTAIN,
+                stat_scores=tuple(stat_scores),
+                reason=(
+                    f"仅读到 {len(info.substats)}/4 条词条, "
+                    f"未读词条可能改变弃用结论, 防误弃跳过"
+                ),
+            )
         if action_mode in (ACTION_MODE_BOTH, ACTION_MODE_DISCARD_ONLY):
             return EvaluationResult(
                 score=total_score,
@@ -1000,6 +1015,9 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                 lock_threshold=lock_threshold,
                 discard_threshold=discard_threshold,
             )
+            if round_stat is None:
+                self.log_error("已有结算界面布局无法确认, 保留界面并中止", notify=True)
+                return False
             self._merge_stats(stats, round_stat)
             if not self._close_settlement():
                 self.log_error("关闭已有结算界面失败, 任务中止", notify=True)
@@ -1152,7 +1170,11 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
         """区分代币不足与触发保留下限, 生成精简原因与提示文案."""
         if balance < needed_cost:
             detail = f"代币不足(当前={balance}, 需要={needed_cost})"
-            if pull_mode == PULL_MODE_10 and not fallback_single and balance >= single_cost:
+            if (
+                pull_mode == PULL_MODE_10
+                and not fallback_single
+                and balance - single_cost >= min_coins
+            ):
                 detail += ", 可开启「余额不足10连时改单抽」或改选投币1次"
             return "代币不足", detail
         detail = f"触发保留代币下限(当前={balance}, 消耗={needed_cost}, 保留下限={min_coins})"
@@ -1395,6 +1417,26 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
 
     # ── 结算页遍历与处理 ───────────────────────────────────────────────────
 
+    def _detect_ten_layout(self) -> bool:
+        """判断当前「倒带获得」页面是否已有十连槽位选中框."""
+        frame = self.frame
+        for idx in range(10):
+            _, _, x1, y1, x2, y2 = slot_rect_for_layout(idx, single=False)
+            if compute_pink_border_ratio(frame, x1, y1, x2, y2) >= self.PINK_SELECT_MIN_RATIO:
+                return True
+        return False
+
+    def _wait_settlement_layout(self) -> str | None:
+        """确认残留结算页是单抽还是十连, 未确认时返回 None 而不是默认按十连处理."""
+        for _ in range(3):
+            self.next_frame()
+            if self._detect_single_layout():
+                return "single"
+            if self._detect_ten_layout():
+                return "ten"
+            self.sleep(0.4)
+        return None
+
     def _detect_single_layout(self) -> bool:
         """判断当前「倒带获得」页面是否为单抽(1格)布局."""
         frame = self.frame
@@ -1417,9 +1459,13 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
         action_mode: str,
         lock_threshold: float,
         discard_threshold: float,
-    ) -> dict[str, int]:
+    ) -> dict[str, int] | None:
         if expected_slots is None:
-            single = self._detect_single_layout()
+            layout = self._wait_settlement_layout()
+            if layout is None:
+                self.log_warning("结算页布局未确认, 保留结算页不执行槽位操作")
+                return None
+            single = layout == "single"
             slot_count = 1 if single else 10
         else:
             single = expected_slots == 1
