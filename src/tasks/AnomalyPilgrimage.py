@@ -223,7 +223,9 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
         if reward_confirmed():
             return True
         if not self.find_confirm(box=claim_box):
-            self.rotate_and_find(find=self.find_boss_claim, interrupt=self.find_interac, count=8)
+            self.rotate_and_find(
+                find=self.find_boss_claim, interrupt=self.find_interac, count=8, recenter_delay=0.05
+            )
             self.walk_to_box(
                 find_function=self.find_boss_claim, end_condition=self.find_interac, x_threshold=0.1
             )
