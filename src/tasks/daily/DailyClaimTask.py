@@ -88,6 +88,9 @@ class DailyClaimTask(BaseStaminaTask):
 
         target = self.get_activity_reward_box()
         if not target:
+            if self.find_one(Labels.f1_activity_claimed, box=Labels.box_f1_activity_reward):
+                self.log_info("活跃度奖励已领取")
+                return True
             self.log_error("无法找到活跃度奖励领取框")
             return False
         self.wait_until(
