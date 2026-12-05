@@ -4,10 +4,9 @@ import time
 from ok import TaskDisabledException
 
 from src.Labels import Labels
-from src.tasks.BaseNTETask import BaseNTETask, interac_pink_color
+from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.tasks.trigger.SkipDialogTask import SkipDialogTask
-from src.utils import image_utils as iu
 
 
 class FountainTask(NTEOneTimeTask, BaseNTETask):
@@ -19,7 +18,7 @@ class FountainTask(NTEOneTimeTask, BaseNTETask):
     PHONE_BOOTH_BOX = (0.348, 0.426, 0.437, 0.574)
     ICECAR_LIGHT_BOX = (0.650, 0.350, 0.885, 0.600)
     FOUNTAIN_SIGN_COUNT_BOX = (0.695, 0.492, 0.771, 0.650)
-    FOUNTAIN_SIGN_BTN_BOX = (0.655, 0.570, 0.790, 0.645)
+    FOUNTAIN_OPTION_BOX = (0.655, 0.570, 0.790, 0.715)
     BOOKSHOP_ICON_TIMEOUT = 15
     INTERAC_TIMEOUT = 30
     SIGN_SKIP_TIMEOUT = 20
@@ -251,13 +250,16 @@ class FountainTask(NTEOneTimeTask, BaseNTETask):
                     lambda: self.operate(lambda: merged_action(box), block=True), interval=2
                 )
 
-        sign_btn = self.wait_until(
-            self.find_sign_in_btn,
+        option = Labels.fountain_coin if sign_mode == self.SIGN_MODE_COIN else Labels.fountain_sign
+        target = self.wait_feature(
+            option,
+            box=self.box_of_screen(*self.FOUNTAIN_OPTION_BOX),
             pre_action=pre_action,
             time_out=self.INTERAC_TIMEOUT,
             raise_if_not_found=True,
         )
-        self.click_sign_action(sign_btn, sign_mode)
+        self.log_info("识别确定点击选项")
+        self.operate_click(target, after_sleep=1)
         if not self.wait_skip_dialog_until_world(self.SIGN_SKIP_TIMEOUT):
             self.log_warning("对话异常，无法返回大世界")
             return False
@@ -269,28 +271,6 @@ class FountainTask(NTEOneTimeTask, BaseNTETask):
 
         self.log_warning(f"喷泉签到失败, 当前可签到次数={signed_count}")
         return False
-
-    def find_sign_in_btn(self):
-        box = self.box_of_screen(*self.FOUNTAIN_SIGN_BTN_BOX, name="fountain_sign_btn_area")
-        regions = iu.find_color_enriched_regions(
-            interac_pink_color,
-            box,
-            self.frame,
-            min_area=0.03,
-        )
-        if not regions:
-            return None
-        return max(regions, key=lambda region: region.width * region.height)
-
-    def click_sign_action(self, sign_btn, sign_mode):
-        self.log_info("识别确定点击选项")
-        target = sign_btn
-        if sign_mode == self.SIGN_MODE_COIN:
-            target = sign_btn.copy(
-                y_offset=self.height_of_screen(0.07),
-                name="fountain_sign_coin_target",
-            )
-        self.operate_click(target, after_sleep=1)
 
     def find_skip(self):
         return SkipDialogTask.find_skip(self)
