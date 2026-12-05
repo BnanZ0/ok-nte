@@ -443,8 +443,7 @@ def extract_grid_cards(
         if price is None or price <= 0:
             continue
         if any(
-            abs(sx - px) <= col_tolerance and 0.0 <= (py - sy) <= 0.13
-            for sx, sy in limited_anchors
+            abs(sx - px) <= col_tolerance and 0.0 <= (py - sy) <= 0.13 for sx, sy in limited_anchors
         ):
             continue
         if any(
@@ -577,7 +576,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = self.NAME
-        self.icon = task_icon("shop")
+        self.icon = task_icon("mall")
         self.description = (
             "自动兑换商店内的道具与材料: 按从左到右顺序拉满兑换, "
             "一页兑完自动滚动, 直到兑换币不足或全部兑完"
@@ -638,7 +637,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
             raise AssertionError("当前界面不是商店页面, 请先打开目标商店后再运行")
         return True
 
-    def run(self):
+    def run(self): # pyright: ignore[reportIncompatibleMethodOverride]
         super().run()
         return self.do_run()
 
@@ -730,9 +729,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
                 if candidate.price is not None and candidate.price > balance:
                     key = self._card_key(candidate)
                     skipped_prices[key] = candidate.price
-                    self.log_info(
-                        f"跳过 {key}: 单价 {candidate.price} > 当前余额 {balance}"
-                    )
+                    self.log_info(f"跳过 {key}: 单价 {candidate.price} > 当前余额 {balance}")
                     continue
 
                 bought_desc = self._buy_card(
@@ -808,9 +805,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
         self.next_frame()
         return self._is_shop_subpage_active(target_shop)
 
-    def _is_shop_subpage_active(
-        self, shop_name: str, *, min_mean_v: float = 150.0
-    ) -> bool:
+    def _is_shop_subpage_active(self, shop_name: str, *, min_mean_v: float = 150.0) -> bool:
         """选中子页签整体更亮(实测 V≈205 对未选中≈64), 用于确认目标子页已打开."""
         pos = SHOP_TOP_TAB_POS.get(shop_name)
         if pos is None or self.frame is None:
@@ -1046,9 +1041,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
             self._close_buy_dialog()
             return None
         if final_cost > cur_balance:
-            self.log_warning(
-                f"{item_name} 最终总价 {final_cost} 超过余额 {cur_balance}, 安全取消"
-            )
+            self.log_warning(f"{item_name} 最终总价 {final_cost} 超过余额 {cur_balance}, 安全取消")
             skipped_prices[key] = unit_price
             skipped_prices[item_name] = unit_price
             self._close_buy_dialog()
@@ -1106,11 +1099,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
 
         self.next_frame()
         after_info = self._read_dialog_info()
-        if (
-            balance is None
-            or after_info.total_cost is None
-            or after_info.total_cost <= balance
-        ):
+        if balance is None or after_info.total_cost is None or after_info.total_cost <= balance:
             return True
 
         if target_qty is None or target_qty <= 0 or unit_price is None or unit_price <= 0:

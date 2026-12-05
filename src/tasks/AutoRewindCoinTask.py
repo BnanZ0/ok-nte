@@ -661,8 +661,7 @@ def evaluate_drive_block(
                 action=DecisionAction.UNCERTAIN,
                 stat_scores=tuple(stat_scores),
                 reason=(
-                    f"仅读到 {len(info.substats)}/4 条词条, "
-                    f"未读词条可能改变弃用结论, 防误弃跳过"
+                    f"仅读到 {len(info.substats)}/4 条词条, 未读词条可能改变弃用结论, 防误弃跳过"
                 ),
             )
         if action_mode in (ACTION_MODE_BOTH, ACTION_MODE_DISCARD_ONLY):
@@ -720,10 +719,7 @@ def compute_pink_border_ratio(
         return 0.0
     hsv = cv.cvtColor(crop, cv.COLOR_BGR2HSV)
     pink = (
-        (hsv[:, :, 0] >= 150)
-        & (hsv[:, :, 0] <= 176)
-        & (hsv[:, :, 1] > 120)
-        & (hsv[:, :, 2] > 140)
+        (hsv[:, :, 0] >= 150) & (hsv[:, :, 0] <= 176) & (hsv[:, :, 1] > 120) & (hsv[:, :, 2] > 140)
     )
     ring = np.zeros_like(pink, dtype=bool)
     border = max(4, min(10, min(pink.shape[0], pink.shape[1]) // 6))
@@ -752,10 +748,7 @@ def compute_magenta_tab_ratio(
         return 0.0
     hsv = cv.cvtColor(crop, cv.COLOR_BGR2HSV)
     mask = (
-        (hsv[:, :, 0] >= 155)
-        & (hsv[:, :, 0] <= 178)
-        & (hsv[:, :, 1] > 140)
-        & (hsv[:, :, 2] > 140)
+        (hsv[:, :, 0] >= 155) & (hsv[:, :, 0] <= 178) & (hsv[:, :, 1] > 140) & (hsv[:, :, 2] > 140)
     )
     return float(mask.mean())
 
@@ -861,7 +854,7 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = self.NAME
-        self.icon = task_icon("wish")
+        self.icon = task_icon("kongmu")
         self.description = (
             "自动倒带投币刷驱动块: 选择难度与投币次数, 自动跳过动画并按词条权重"
             "上锁出货或弃用低质驱动块"
@@ -946,7 +939,7 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
             raise AssertionError("无法获取游戏实时画面")
         return True
 
-    def run(self):
+    def run(self): # pyright: ignore[reportIncompatibleMethodOverride]
         super().run()
         return self.do_run()
 
@@ -1486,8 +1479,7 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
             )
             stat["inspected"] += 1
             sub_summary = ", ".join(
-                f"{s.stat_type.value}:{s.value}{'%' if s.is_percent else ''}"
-                for s in info.substats
+                f"{s.stat_type.value}:{s.value}{'%' if s.is_percent else ''}" for s in info.substats
             )
 
             if result.action == DecisionAction.LOCK:
