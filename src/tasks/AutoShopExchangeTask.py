@@ -82,10 +82,10 @@ RE_NUMBER = re.compile(r"(\d[\d,]*)")
 RE_STRICT_NUMBER = re.compile(r"^\d[\d,]*$")
 RE_STOCK_HINT = re.compile(r"(?:库存|庫存|限购|限購|剩余|剩餘|Stock)", re.IGNORECASE)
 RE_STOCK_LABELED = re.compile(
-    r"(?:库存|庫存|限购|限購|剩余|剩餘|Stock)\s*[:：]?\s*(\d+)\s*/\s*(\d+)",
+    r"(?:库存|庫存|限购|限購|剩余|剩餘|Stock)\s{0,3}[:：]?\s{0,3}(\d+)\s{0,3}/\s{0,3}(\d+)",
     re.IGNORECASE,
 )
-RE_STOCK_RATIO = re.compile(r"(\d+)\s*/\s*(\d+)")
+RE_STOCK_RATIO = re.compile(r"(\d+)\s{0,3}/\s{0,3}(\d+)")
 RE_SOLD_OUT = re.compile(r"(?:已售罄|售罄|已兑完|已兌完|Sold\s*Out|^罄$)", re.IGNORECASE)
 RE_DIALOG_TITLE = re.compile(r"购\s*买|購\s*買|Buy|Purchase", re.IGNORECASE)
 RE_REWARD_TEXT = re.compile(
@@ -639,12 +639,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
         return True
 
     def run(self):
-        try:
-            super().run()
-        except TaskDisabledException:
-            if not self._live_frame_available():
-                raise
-            self.log_info("捕获标志未就绪但实时帧可用(MCP 模式), 继续执行")
+        super().run()
         return self.do_run()
 
     def do_run(self) -> bool:

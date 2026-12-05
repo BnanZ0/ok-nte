@@ -124,8 +124,8 @@ STRATEGY_OPTIONS = (
 
 RE_NUMBER = re.compile(r"(\d[\d,]*)")
 RE_STRICT_NUMBER = re.compile(r"^\d[\d,]*$")
-RE_DRIVE_SUB_NOISE = re.compile(r"(?:\+\s*(?:5|10|15|20))$")
-RE_PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
+RE_DRIVE_SUB_NOISE = re.compile(r"\+(?:5|10|15|20)$")
+RE_PERCENT = re.compile(r"(\d+(?:\.\d+)?)%")
 RE_FLOAT = re.compile(r"(\d+(?:\.\d+)?)")
 RE_STORAGE_FULL = re.compile(r"满|上限|已满|Full|Space", re.IGNORECASE)
 RE_SETTLE_TITLE = re.compile(r"倒\s*带\s*获\s*得")
@@ -352,7 +352,7 @@ def parse_pull_cost(
     if not ocr_boxes:
         return fallback
     joined = " ".join((getattr(b, "name", "") or "").strip() for b in ocr_boxes)
-    match = re.search(r"[×xX*]?\s*(\d{2,4})", joined)
+    match = re.search(r"[×xX*]?\s{0,3}(\d{2,4})", joined)
     if match:
         try:
             val = int(match.group(1))
@@ -558,7 +558,7 @@ def parse_custom_weights(raw: str | None) -> dict[SubStatType, float]:
         if ":" in normalized_part:
             name_str, val_str = normalized_part.split(":", 1)
         else:
-            eq_match = re.match(r"^(.+?)\s*=\s*(-?\d+(?:\.\d+)?)$", normalized_part)
+            eq_match = re.match(r"^([^=]+?)\s*=\s*(-?\d+(?:\.\d+)?)$", normalized_part)
             if not eq_match:
                 continue
             name_str, val_str = eq_match.group(1), eq_match.group(2)
@@ -824,7 +824,7 @@ def find_skip_icon_pos(frame: np.ndarray | None) -> tuple[float, float] | None:
     if sub.size == 0:
         return None
     white = (sub[:, :, 0] > 210) & (sub[:, :, 1] > 210) & (sub[:, :, 2] > 210)
-    wy, wx = np.where(white)
+    wy, wx = np.nonzero(white)
     if len(wx) < 30:
         return None
     return (float(wx.mean()) + px1) / w, (float(wy.mean()) + py1) / h
@@ -947,12 +947,7 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
         return True
 
     def run(self):
-        try:
-            super().run()
-        except TaskDisabledException:
-            if not self._live_frame_available():
-                raise
-            self.log_info("捕获标志未就绪但实时帧可用(MCP 模式), 继续执行")
+        super().run()
         return self.do_run()
 
     def do_run(self) -> bool:
@@ -1030,12 +1025,11 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                 self.log_info(f"{stop_detail}, 结束任务")
                 break
 
-            if not self._is_arcade_screen():
-                if not self._ensure_arcade_screen():
-                    self.log_error("未检测到倒带投币主界面, 安全退出", notify=True)
-                    error_notified = True
-                    stop_reason = "未检测到倒带界面"
-                    break
+            if not self._is_arcade_screen() and not self._ensure_arcade_screen():
+                self.log_error("未检测到倒带投币主界面, 安全退出", notify=True)
+                error_notified = True
+                stop_reason = "未检测到倒带界面"
+                break
 
             if not self._ensure_difficulty_selected(difficulty):
                 self.log_error(f"切换至 {difficulty} 失败, 安全退出", notify=True)
@@ -1289,7 +1283,8 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
             if float(frame.mean()) < self.SETTLE_DIM_MAX_MEAN:
                 for idx in range(1, 10):
                     _, _, x1, y1, x2, y2 = slot_rect_for_layout(idx, single=False)
-                    if compute_pink_border_ratio(frame, x1, y1, x2, y2) >= self.PINK_SELECT_MIN_RATIO:
+                    ratio = compute_pink_border_ratio(frame, x1, y1, x2, y2)
+                    if ratio >= self.PINK_SELECT_MIN_RATIO:
                         return True
 
         # 兜底: 选中框尚未渲染时按当前客户端文案判定, 见 auto-rewind-coin-notes 5
