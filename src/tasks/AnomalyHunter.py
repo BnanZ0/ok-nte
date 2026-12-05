@@ -95,7 +95,9 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
                 value = self.migrate_target(value)
             return self.validate(key, value)
 
-        config = Config(self.__class__.__name__, self.default_config, validator=validate_saved_value)
+        config = Config(
+            self.__class__.__name__, self.default_config, validator=validate_saved_value
+        )
         config.validator = self.validate
         config[target_key] = self.migrate_target(config[target_key])
         self.config = config

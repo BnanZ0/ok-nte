@@ -206,14 +206,71 @@ class TestAnomalyPilgrimage(unittest.TestCase):
                 self.assertEqual(task.info["完成次数"], expected)
                 self.assertEqual(task.info["本周剩余次数"], remaining - expected)
 
-    def test_unconfirmed_reward_stops_the_queue_without_spending_its_budget(self):
-        task = FakePilgrimage(("A", "B"))
-        task.claim_target_reward.side_effect = [True, False]
+    def test_unconfirmed_reward_retries_in_the_same_encounter(self):
+        task = FakePilgrimage(remaining=1)
+        task.claim_target_reward.side_effect = [False, True]
+
+        self.assertTrue(task.do_run())
+        task.enter_target_from_list.assert_called_once_with("A")
+        task.fight_target_once.assert_called_once_with()
+        task.retry_target.assert_not_called()
+        self.assertEqual(task.claim_target_reward.call_count, 2)
+        self.assertEqual(task.info["完成次数"], 1)
+        self.assertEqual(task.info["本周剩余次数"], 0)
+        self.assertEqual(task.info["消耗体力"], 60)
+
+    def test_reward_retry_recognizes_a_late_result_without_clicking_again(self):
+        task = FakePilgrimage(remaining=1)
+        del task.claim_target_reward
+        task.box_of_screen = Mock(side_effect=lambda *coords, **kwargs: coords)
+        visible_buttons = {task.REWARD_CLAIM_BOX}
+        task.find_confirm = Mock(side_effect=lambda box: box in visible_buttons)
+        task.wait_click_confirm = Mock(return_value=True)
+        task.rotate_and_find = Mock()
+
+        def wait_for_result(condition, **kwargs):
+            self.assertFalse(condition())
+            visible_buttons.clear()
+            visible_buttons.update((task.REWARD_EXIT_BOX, task.REWARD_RETRY_BOX))
+            return False
+
+        task.wait_until = Mock(side_effect=wait_for_result)
+
+        self.assertTrue(task.do_run())
+        self.assertEqual(task.wait_click_confirm.call_count, 1)
+        self.assertEqual(task.info["完成次数"], 1)
+
+    def test_wipes_and_unconfirmed_rewards_share_the_target_retry_budget(self):
+        task = FakePilgrimage(("A", "B", "A"))
+        task.fight_target_once.side_effect = [
+            TeamSurvivalStatus.WIPED,
+            TeamSurvivalStatus.NO_DEATHS,
+            TeamSurvivalStatus.NO_DEATHS,
+        ]
+        task.claim_target_reward.side_effect = [False] * 3 + [True]
 
         self.assertFalse(task.do_run())
+        self.assertEqual(task.enter_target_from_list.call_args_list, [call("A"), call("B")])
+        task.retry_target.assert_called_once_with()
+        self.assertEqual(task.claim_target_reward.call_count, 4)
+        self.assertEqual(task.info["失败目标"], ["A"])
         self.assertEqual(task.info["完成次数"], 1)
         self.assertEqual(task.info["本周剩余次数"], 2)
-        self.assertEqual(task.claim_target_reward.call_count, 2)
+
+    def test_missing_result_screen_exits_through_the_arena_menu(self):
+        task = FakePilgrimage(remaining=1)
+        del task.exit_target
+        task.claim_target_reward.return_value = False
+        task.box_of_screen = Mock()
+        task.wait_until = Mock(return_value=False)
+        task.exit_anomaly = Mock(return_value=True)
+        task.click_nearest_map_teleport = Mock()
+        task.wait_in_team = Mock()
+
+        self.assertFalse(task.do_run())
+        task.exit_anomaly.assert_called_once_with()
+        task.click_nearest_map_teleport.assert_called_once_with()
+        self.assertEqual(task.info["失败目标"], ["A"])
 
     def test_wipe_retry_budget_resets_after_a_successful_encounter(self):
         task = FakePilgrimage(remaining=2)
@@ -252,5 +309,5 @@ class TestAnomalyPilgrimage(unittest.TestCase):
         task.wait_click_confirm = Mock(side_effect=WaitFailedException())
 
         with self.assertRaises(WaitFailedException):
-            task.run_target_combat("A")
+            task.do_run()
         task.fight_target_once.assert_called_once_with()

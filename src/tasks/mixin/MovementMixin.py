@@ -35,13 +35,13 @@ class MovementMixin(BaseTask):
             x_threshold=x_threshold,
         )
 
-    def rotate_and_find(self, find, interrupt, count=4):
+    def rotate_and_find(self, find, interrupt, count=4, recenter_delay=0.3):
         def sleep(sec):
             timer = self.clock.timer(timeout=sec)
             while not timer.expired():
                 if interrupt():
                     return True
-                self.sleep(0.1)
+                self.sleep(0.01)
 
         if interrupt():
             return
@@ -50,7 +50,7 @@ class MovementMixin(BaseTask):
 
         for _ in range(count):
             self.send_key("a")
-            if sleep(0.3):
+            if sleep(recenter_delay):
                 return
             self.middle_click()
             if sleep(1):

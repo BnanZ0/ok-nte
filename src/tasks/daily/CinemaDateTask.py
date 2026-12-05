@@ -65,6 +65,9 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
         self.sleep(2)
 
         def post():
+            if self.is_in_team():
+                return
+
             def merged_action():
                 try:
                     self.send_key_down("lalt")
@@ -76,7 +79,7 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
 
             self.run_with_interval(lambda: self.operate(merged_action, block=True), interval=2)
 
-        ret = bool(self.wait_until(self.is_in_team, post_action=post, time_out=30))
+        ret = bool(self.wait_until(self.is_in_team, post_action=post, time_out=30, settle_time=1))
 
         return not self.fallback_target and ret
 
