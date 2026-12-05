@@ -84,7 +84,7 @@ class BaseNTETask(
         if isinstance(text, tuple):
             chinese, english = text
             return chinese if self.is_chinese() else english
-        return text
+        return self.tr(text)
 
     @instructions.setter
     def instructions(self, text: str | tuple[str, str] | None) -> None:
