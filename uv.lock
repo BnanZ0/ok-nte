@@ -449,7 +449,7 @@ requires-dist = [
     { name = "comtypes", specifier = ">=1.5.0" },
     { name = "librosa", specifier = ">=1.0.1" },
     { name = "mido", specifier = ">=1.3.3" },
-    { name = "ok-script", extras = ["ocr", "qt"], specifier = "==3.0.16" },
+    { name = "ok-script", extras = ["ocr", "qt"], specifier = "==3.0.18" },
     { name = "onnxocr-ppocrv6", specifier = "==0.0.1" },
     { name = "opencc", specifier = ">=1.4.2" },
     { name = "opencv-python", specifier = ">=5.0.0.93" },
@@ -487,7 +487,7 @@ wheels = [
 
 [[package]]
 name = "ok-script"
-version = "3.0.16"
+version = "3.0.18"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mouse" },
@@ -500,9 +500,9 @@ dependencies = [
     { name = "requests" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/93/6f/885ad729e3b5a91e5ac75d1fa76a19de83b05e1cec3b20489654bf982b70/ok_script-3.0.16.tar.gz", hash = "sha256:688381f8e98e279b1ee440462b7e80e84afd31fa2b7aff0e82d39d21ca3bf6d3", size = 1279783, upload-time = "2026-11-30T02:49:57.447Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/57/ce/18d9f6da28f9ac3a330be09378e259f8d30222c36fc71408435d8729c4db/ok_script-3.0.18.tar.gz", hash = "sha256:0bdeba809ac90e98dab0130268153360b6e96f342022be558fc2ec75824dd10a", size = 1303331, upload-time = "2026-12-04T05:40:17.785Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2f/e9/9819cb42bc7b6e1b2a0c207f5c9530cec09bb404da4c5b661a1e0770cf25/ok_script-3.0.16-py3-none-any.whl", hash = "sha256:bb11af399d5d98ba9de4fcf3ce96b94f4db40c70d0269cee76886aa33929d0c6", size = 1226528, upload-time = "2026-11-30T02:49:55.712Z" },
+    { url = "https://files.pythonhosted.org/packages/89/dc/e0e24e7ce86d75547731235939e1771b4a8a447b46f5c133e8996c185a57/ok_script-3.0.18-py3-none-any.whl", hash = "sha256:b0fd2255fbd00e55cb90cbee8f76359eb7718efaee3ce63626438fa3a1258020", size = 1242017, upload-time = "2026-12-04T05:40:16.097Z" },
 ]
 
 [package.optional-dependencies]
