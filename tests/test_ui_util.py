@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import shiboken6
 from ok.core.events import EventSignal
+from ok.ui.qt.events import QtEventDispatcher
 from ok.ui.qt.kit import Dialog, theme
 from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, Qt, QThread, QTimer
 from PySide6.QtWidgets import (
@@ -66,6 +67,9 @@ class DialogBehaviorTest(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        self.exit_event = self.enterContext(
+            patch.object(dialogs.og, "exit_event", threading.Event(), create=True)
+        )
         self.parent = QWidget()
         self.parent.resize(800, 600)
         self.parent.show()
@@ -185,13 +189,13 @@ class DialogBehaviorTest(unittest.TestCase):
             patch.object(old_request, "resolve", wraps=old_request.resolve) as old_resolve,
             patch.object(new_request, "resolve", wraps=new_request.resolve) as new_resolve,
         ):
-            stale_handler = dialogs.install_confirmation_handler(self.parent)
-            self.assertIs(dialogs.install_confirmation_handler(self.parent), stale_handler)
+            dialogs.install_confirmation_handler(self.parent)
+            dialogs.install_confirmation_handler(self.parent)
             signal.emit(old_request)
             shiboken6.delete(self.parent)
             self.parent = QWidget()
-            handler = dialogs.install_confirmation_handler(self.parent)
-            self.assertIs(dialogs.install_confirmation_handler(self.parent), handler)
+            dialogs.install_confirmation_handler(self.parent)
+            dialogs.install_confirmation_handler(self.parent)
             self.app.processEvents()
             old_resolve.assert_called_once_with(False)
             self.assertFalse(old_request._response.result(timeout=0))
@@ -209,19 +213,21 @@ class DialogBehaviorTest(unittest.TestCase):
         replacement = QWidget()
         old_request = ConfirmationRequested("Old confirmation", "Message")
         new_request = ConfirmationRequested("New confirmation", "Message")
+        queued = []
         try:
             with (
                 patch.object(dialogs.communicate, "confirmation_requested", signal),
+                patch("ok.core.events._dispatcher", side_effect=lambda *args: queued.append(args)),
                 patch.object(dialogs, "show_dialog_and_wait", return_value=True) as show,
-                patch.object(new_request, "resolve", wraps=new_request.resolve) as resolve,
             ):
-                old_handler = dialogs.install_confirmation_handler(self.parent)
-                new_handler = dialogs.install_confirmation_handler(replacement)
-                self.assertIs(dialogs.install_confirmation_handler(replacement), new_handler)
-                old_handler(old_request)
-                self.assertFalse(old_request._response.result(timeout=0))
+                dialogs.install_confirmation_handler(self.parent)
+                signal.emit(old_request)
+                dialogs.install_confirmation_handler(replacement)
                 signal.emit(new_request)
-                resolve.assert_called_once_with(True)
+                for callback, args, kwargs in queued:
+                    callback(*args, **kwargs)
+                self.assertFalse(old_request._response.result(timeout=0))
+                self.assertTrue(new_request._response.result(timeout=0))
                 show.assert_called_once()
                 self.assertIs(show.call_args.kwargs["parent"], replacement)
         finally:
@@ -311,7 +317,9 @@ class DialogBehaviorTest(unittest.TestCase):
 
     def _run_worker_confirmation(self, owner, create_dialog):
         result = []
-        dispatcher = dialogs._DialogDispatcher(self.app)
+        dispatcher = QtEventDispatcher()
+        signal = EventSignal("confirmation_requested")
+        request = ConfirmationRequested("Confirm", "Message")
         loop = QEventLoop()
         poll = QTimer(loop)
         poll.setInterval(5)
@@ -319,33 +327,30 @@ class DialogBehaviorTest(unittest.TestCase):
         watchdog = QTimer(loop)
         watchdog.setSingleShot(True)
         watchdog.timeout.connect(loop.quit)
-        worker = threading.Thread(
-            target=lambda: result.append(
-                dialogs.show_dialog_and_wait("Confirm", "Message", parent=owner)
-            ),
-            daemon=True,
-        )
+
+        def confirm():
+            signal.emit(request)
+            result.append(request.wait_for_response())
+
+        worker = threading.Thread(target=confirm, daemon=True)
         try:
             with (
-                patch.object(dialogs, "_dialog_dispatcher", dispatcher),
+                patch.object(dialogs.communicate, "confirmation_requested", signal),
+                patch("ok.core.events._dispatcher", dispatcher.dispatch),
+                patch.object(dialogs.og, "main_window", owner),
                 patch.object(dialogs, "_create_dialog", side_effect=create_dialog),
             ):
+                dialogs.install_confirmation_handler(owner)
                 poll.start()
                 watchdog.start(2000)
                 worker.start()
                 loop.exec()
                 worker.join(timeout=0.1)
             self.assertFalse(worker.is_alive())
-            self.assertEqual(dispatcher._pending, {})
-            self.assertEqual(dispatcher._dialogs, {})
             return result
         finally:
             poll.stop()
             watchdog.stop()
-            dispatcher._shutdown()
-            if worker.is_alive():
-                worker.join(timeout=0.1)
-            shiboken6.delete(dispatcher)
 
     def test_worker_confirmation_is_built_on_ui_thread(self):
         created_threads = []
@@ -360,9 +365,9 @@ class DialogBehaviorTest(unittest.TestCase):
         self.assertEqual(self._run_worker_confirmation(self.parent, create), [True])
         self.assertEqual(created_threads, [self.app.thread()])
 
-    def test_worker_wait_ends_on_owner_deletion_quit_and_creation_failure(self):
+    def test_worker_wait_reports_cancel_owner_deletion_quit_and_creation_failure(self):
         original_create = dialogs._create_dialog
-        for outcome in ("owner_destroyed", "quit", "error"):
+        for outcome in ("cancel", "owner_destroyed", "quit", "error"):
             with self.subTest(outcome=outcome), patch.object(dialogs.logger, "error"):
                 owner = QWidget(self.parent)
 
@@ -370,68 +375,44 @@ class DialogBehaviorTest(unittest.TestCase):
                     if outcome == "error":
                         raise RuntimeError("creation failed")
                     dialog = original_create(*args, **kwargs)
-                    callback = (
-                        owner.deleteLater
-                        if outcome == "owner_destroyed"
-                        else self.app.aboutToQuit.emit
-                    )
+                    callback = {
+                        "cancel": dialog.reject,
+                        "owner_destroyed": owner.deleteLater,
+                        "quit": self.app.aboutToQuit.emit,
+                    }[outcome]
                     QTimer.singleShot(0, callback)
                     return dialog
 
                 self.assertEqual(self._run_worker_confirmation(owner, create), [False])
 
-    def test_accept_then_reject_and_shutdown_resolve_exactly_once(self):
-        dispatcher = dialogs._DialogDispatcher(self.app)
-        request = dialogs._DialogRequest(
-            {"title": "Confirm", "content": "Message", "parent": self.parent}
-        )
-        try:
-            with patch.object(request.event, "set", wraps=request.event.set) as finish:
-                dispatcher.submit(request)
-                dialog = dispatcher._dialogs[id(request)][0]
-                dialog.accept()
-                dialog.reject()
-                dispatcher._shutdown()
-            self.assertTrue(request.accepted)
-            self.assertTrue(request.event.is_set())
-            finish.assert_called_once_with()
-        finally:
-            shiboken6.delete(dispatcher)
-
     def test_shutdown_resolves_request_before_queued_dialog_is_created(self):
-        dispatcher = dialogs._DialogDispatcher(self.app)
-        request = dialogs._DialogRequest(
-            {"title": "Confirm", "content": "Message", "parent": self.parent}
-        )
-        worker = threading.Thread(target=lambda: dispatcher.submit(request), daemon=True)
-        try:
-            with patch.object(dialogs, "_create_dialog") as create:
-                worker.start()
-                worker.join(timeout=0.1)
-                self.assertFalse(worker.is_alive())
-                self.assertFalse(request.event.is_set())
-                dispatcher._shutdown()
-                self.app.processEvents()
-                self.assertTrue(request.event.is_set())
-                self.assertFalse(request.accepted)
-                create.assert_not_called()
-        finally:
-            shiboken6.delete(dispatcher)
-
-    def test_worker_without_ui_initialized_dispatcher_is_unconfirmed(self):
+        dispatcher = QtEventDispatcher()
+        emitted = threading.Event()
+        signal = EventSignal("confirmation_requested")
+        request = ConfirmationRequested("Confirm", "Message")
         result = []
-        worker = threading.Thread(
-            target=lambda: result.append(
-                dialogs.show_dialog_and_wait("Confirm", "Message", parent=self.parent)
-            ),
-            daemon=True,
-        )
-        with patch.object(dialogs, "_dialog_dispatcher", None):
+
+        def confirm():
+            signal.emit(request)
+            emitted.set()
+            result.append(request.wait_for_response())
+
+        worker = threading.Thread(target=confirm, daemon=True)
+        with (
+            patch.object(dialogs.communicate, "confirmation_requested", signal),
+            patch("ok.core.events._dispatcher", dispatcher.dispatch),
+            patch.object(dialogs.og, "main_window", self.parent),
+            patch.object(dialogs, "_create_dialog") as create,
+        ):
+            dialogs.install_confirmation_handler(self.parent)
             worker.start()
-            worker.join(timeout=0.1)
+            self.assertTrue(emitted.wait(timeout=1))
+            self.exit_event.set()
+            worker.join(timeout=1)
             self.assertFalse(worker.is_alive())
             self.assertEqual(result, [False])
-            self.assertIsNone(dialogs._dialog_dispatcher)
+            self.app.processEvents()
+            create.assert_not_called()
 
 
 class SearchBehaviorTest(unittest.TestCase):

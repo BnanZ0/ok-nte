@@ -79,6 +79,12 @@ class ConfirmationRequested:
             self._response.set_result(accepted)
 
     def wait_for_response(self) -> bool:
-        if getattr(og, "main_window", None) is None:
-            return False
-        return self._response.result()
+        exit_event = getattr(og, "exit_event", None)
+        while getattr(og, "main_window", None) is not None:
+            if exit_event is not None and exit_event.is_set():
+                break
+            try:
+                return self._response.result(timeout=0.1)
+            except TimeoutError:
+                continue
+        return False

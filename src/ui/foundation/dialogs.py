@@ -1,15 +1,13 @@
 """Project confirmations and lifecycle-safe waiting for kit dialogs."""
 
 import math
-import threading
 from contextlib import contextmanager
-from dataclasses import dataclass, field
 
 import shiboken6
 from ok import Logger, og
 from ok.ui.qt.kit import Dialog
 from ok.ui.qt.kit.theme import set_style_property
-from PySide6.QtCore import QEvent, QEventLoop, QObject, Qt, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QEvent, QEventLoop, Qt, QThread, QTimer
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QSizePolicy, QWidget
 
 from src.events import ConfirmationRequested, communicate
@@ -230,101 +228,6 @@ def _create_dialog(
     return dialog
 
 
-@dataclass
-class _DialogRequest:
-    options: dict
-    event: threading.Event = field(default_factory=threading.Event)
-    accepted: bool = False
-
-
-class _DialogDispatcher(QObject):
-    show_requested = Signal(object)
-
-    def __init__(self, app):
-        super().__init__()
-        self._lock = threading.Lock()
-        self._pending = {}
-        self._dialogs = {}
-        self._stopping = False
-        self.moveToThread(app.thread())
-        self.show_requested.connect(self._show_dialog)
-        app.aboutToQuit.connect(self._shutdown)
-        app.destroyed.connect(self._shutdown)
-
-    def submit(self, request):
-        with self._lock:
-            if self._stopping:
-                request.event.set()
-                return
-            self._pending[id(request)] = request
-        try:
-            self.show_requested.emit(request)
-        except RuntimeError:
-            with self._lock:
-                self._pending.pop(id(request), None)
-                request.event.set()
-
-    def _finish(self, request, accepted=False):
-        with self._lock:
-            if self._pending.pop(id(request), None) is None:
-                return
-            request.accepted = accepted
-            request.event.set()
-        active = self._dialogs.pop(id(request), None)
-        if active is not None:
-            dialog, lifetime = active
-            lifetime.disconnect()
-            if _valid(dialog):
-                dialog.hide()
-                dialog.deleteLater()
-
-    @Slot()
-    def _shutdown(self, *_):
-        with self._lock:
-            self._stopping = True
-            pending = list(self._pending.values())
-        for request in pending:
-            self._finish(request)
-
-    @Slot(object)
-    def _show_dialog(self, request):
-        if request.event.is_set():
-            return
-        dialog = None
-        try:
-            app = QApplication.instance()
-            parent = request.options["parent"]
-            if not _valid(app) or app.closingDown() or not _valid(parent):
-                self._finish(request)
-                return
-            dialog = _create_dialog(**request.options)
-            lifetime = _DialogLifetime(
-                dialog, parent, app, lambda accepted: self._finish(request, accepted)
-            )
-            self._dialogs[id(request)] = (dialog, lifetime)
-            _fill_dialog_footer(dialog)
-            dialog.open()
-        except Exception as error:
-            logger.error(_SHOW_DIALOG_FAILED, error)
-            self._finish(request)
-            if _valid(dialog):
-                dialog.deleteLater()
-
-
-_dialog_dispatcher = None
-_dialog_dispatcher_lock = threading.Lock()
-
-
-def _get_dialog_dispatcher(app):
-    global _dialog_dispatcher
-    with _dialog_dispatcher_lock:
-        if not _valid(_dialog_dispatcher):
-            if QThread.currentThread() != app.thread():
-                return None
-            _dialog_dispatcher = _DialogDispatcher(app)
-        return _dialog_dispatcher
-
-
 def show_dialog_and_wait(
     title: str,
     content: str,
@@ -338,83 +241,71 @@ def show_dialog_and_wait(
     width: int = 440,
     message_role: str = "secondary",
 ) -> bool:
+    """Show a confirmation on the UI thread and return the user's choice."""
     app = QApplication.instance()
-    if not _valid(app) or app.closingDown() or not _valid(parent):
+    if (
+        not _valid(app)
+        or app.closingDown()
+        or QThread.currentThread() != app.thread()
+        or not _valid(parent)
+    ):
         return False
-    options = {
-        "title": title,
-        "content": content,
-        "parent": parent,
-        "copyable": copyable,
-        "rich_text": rich_text,
-        "open_external_links": open_external_links,
-        "hide_cancel": hide_cancel,
-        "close_delay_seconds": close_delay_seconds,
-        "width": width,
-        "message_role": message_role,
-    }
-    if QThread.currentThread() == app.thread():
-        try:
-            with exec_owned_dialog(_create_dialog(**options), owner=parent) as accepted:
-                return accepted
-        except Exception as error:
-            logger.error(_SHOW_DIALOG_FAILED, error)
-            return False
-    request = _DialogRequest(options)
-    dispatcher = _get_dialog_dispatcher(app)
-    if dispatcher is None:
+    try:
+        dialog = _create_dialog(
+            title,
+            content,
+            parent=parent,
+            copyable=copyable,
+            rich_text=rich_text,
+            open_external_links=open_external_links,
+            hide_cancel=hide_cancel,
+            close_delay_seconds=close_delay_seconds,
+            width=width,
+            message_role=message_role,
+        )
+        with exec_owned_dialog(dialog, owner=parent) as accepted:
+            return accepted
+    except Exception as error:
+        logger.error(_SHOW_DIALOG_FAILED, error)
         return False
-    dispatcher.submit(request)
-    request.event.wait()
-    return request.accepted
 
 
-def install_confirmation_handler(parent: QWidget):
-    """Bind project confirmation events to dialogs owned by the main window."""
-    installed = getattr(parent, "_confirmation_handler", None)
-    if installed is not None:
-        return installed
+def install_confirmation_handler(parent: QWidget) -> None:
+    """Subscribe on the UI event bus and replace any previous window's subscription."""
     app = QApplication.instance()
-    if _valid(app):
-        _get_dialog_dispatcher(app)
-        previous_disconnect = getattr(app, "_confirmation_disconnect", None)
-        if previous_disconnect is not None:
-            previous_disconnect()
-    active = True
+    previous = getattr(app, "_confirmation_subscription", None)
+    if previous is not None:
+        previous_parent, previous_disconnect = previous
+        if previous_parent is parent:
+            return
+        previous_disconnect()
+
     signal = communicate.confirmation_requested
 
     def handle_confirmation(request: ConfirmationRequested) -> None:
-        if not active:
+        exit_event = getattr(og, "exit_event", None)
+        if app._confirmation_subscription is not subscription or (
+            exit_event is not None and exit_event.is_set()
+        ):
             request.resolve(False)
             return
-        try:
-            accepted = show_dialog_and_wait(
-                request.title,
-                request.content,
-                parent=parent,
-                copyable=request.copyable,
-                rich_text=request.rich_text,
-                hide_cancel=request.hide_cancel,
-                close_delay_seconds=request.close_delay_seconds or 0,
-            )
-        except Exception:
-            accepted = False
-        request.resolve(accepted if active else False)
+        accepted = show_dialog_and_wait(
+            request.title,
+            request.content,
+            parent=parent,
+            copyable=request.copyable,
+            rich_text=request.rich_text,
+            hide_cancel=request.hide_cancel,
+            close_delay_seconds=request.close_delay_seconds or 0,
+        )
+        request.resolve(accepted and app._confirmation_subscription is subscription)
 
     def disconnect(*_):
-        nonlocal active
-        if not active:
-            return
-        active = False
         signal.disconnect(handle_confirmation)
-        if _valid(parent):
-            parent._confirmation_handler = None
-        if _valid(app) and getattr(app, "_confirmation_disconnect", None) is disconnect:
-            app._confirmation_disconnect = None
+        if app._confirmation_subscription is subscription:
+            app._confirmation_subscription = None
 
+    subscription = (parent, disconnect)
+    app._confirmation_subscription = subscription
     signal.connect(handle_confirmation)
     parent.destroyed.connect(disconnect)
-    parent._confirmation_handler = handle_confirmation
-    if _valid(app):
-        app._confirmation_disconnect = disconnect
-    return handle_confirmation
