@@ -1847,3 +1847,225 @@ msgstr "Stay in dungeon on reward claim failure"
 
 msgid "领奖失败时停留在副本并通知"
 msgstr "Stay in the dungeon and notify if reward claiming fails."
+
+msgid "自动倒带投币"
+msgstr "Auto Rewind Coin"
+
+msgid "自动倒带投币刷驱动块: 选择难度与投币次数, 自动跳过动画并按词条权重上锁出货或弃用低质驱动块"
+msgstr "Auto-farm drive blocks via Rewind arcade: select difficulty and pull count, skip animations, and lock good rolls or discard low-score blocks by substat weights"
+
+msgid "可从大世界, 空幕页, 倒带街机界面或结算界面直接启动. 默认选择高级难度 + 投币10次 + 蛇形顺序(上排左到右, 下排右到左). 若仅需保留优质胚子可调整「处理动作模式」或阈值; 设置「保留代币下限」可避免把代币刷光."
+msgstr "Can be started from the overworld, Cassette screen, Rewind arcade, or results screen. Defaults to High difficulty, 10x coins, and snake scan order (top left-to-right, bottom right-to-left). Adjust Action Mode or thresholds to customize locking/discarding, and set Min Coins to Keep to preserve tokens."
+
+msgid "难度"
+msgstr "Difficulty"
+
+msgid "投币方式"
+msgstr "Coin Pull Mode"
+
+msgid "投币模式"
+msgstr "Arcade Mode"
+
+msgid "最大投币轮次"
+msgstr "Max Rounds"
+
+msgid "保留代币下限"
+msgstr "Min Coins to Keep"
+
+msgid "余额不足10连时改单抽"
+msgstr "Fallback to Single Pull"
+
+msgid "评分策略"
+msgstr "Scoring Strategy"
+
+msgid "自定义词条权重"
+msgstr "Custom Substat Weights"
+
+msgid "处理动作模式"
+msgstr "Action Mode"
+
+msgid "出货上锁阈值"
+msgstr "Lock Score Threshold"
+
+msgid "弃用阈值"
+msgstr "Discard Score Threshold"
+
+msgid "扫描顺序"
+msgstr "Scan Order"
+
+msgid "完成后返回主界面"
+msgstr "Return to Main Screen After"
+
+msgid "选择倒带街机难度(高级/中级/初级难度)"
+msgstr "Select Rewind arcade difficulty (High / Medium / Low)"
+
+msgid "选择每次投币10次或投币1次"
+msgstr "Choose 10-coin or 1-coin pull per round"
+
+msgid "随机选择或保持当前模式(初级难度无模式切换)"
+msgstr "Use Random mode or keep current selection (no mode toggle on Low difficulty)"
+
+msgid "最多投币轮次(0 表示不限轮次, 直到代币不足)"
+msgstr "Maximum rounds to run (0 = unlimited until tokens run out)"
+
+msgid "剩余代币低于或扣款后低于此值时停止投币"
+msgstr "Stop pulling if remaining tokens after cost would drop below this floor"
+
+msgid "选择投币10次但余额不足时自动改为投币1次"
+msgstr "Automatically switch to 1-coin pull when tokens are insufficient for 10x"
+
+msgid "选择驱动块副词条评分预设或使用自定义权重"
+msgstr "Choose a drive block substat scoring preset or custom weights"
+
+msgid "当评分策略选「自定义权重」时生效, 格式如: 暴击率:35,伤害增加:30,暴击伤害:28,攻击力%:20,固定攻击:10"
+msgstr "Active when Scoring Strategy is Custom Weights, e.g. 暴击率:35,伤害增加:30,暴击伤害:28,攻击力%:20,固定攻击:10"
+
+msgid "控制对出货/低质驱动块执行上锁, 弃用或仅记录"
+msgstr "Control whether to lock high-score blocks, discard low-score blocks, or log only"
+
+msgid "总分大于等于该值视为出货(触发上锁)"
+msgstr "Blocks with total score >= this threshold are locked"
+
+msgid "总分低于该值视为低质(触发弃用)"
+msgstr "Blocks with total score < this threshold are discarded"
+
+msgid "十连结算页遍历顺序(默认上排从左到右, 下排从右到左)"
+msgstr "10-pull results scan order (defaults to top left-to-right, bottom right-to-left)"
+
+msgid "任务结束后按 Esc 返回大世界主界面"
+msgstr "Press Esc to return to overworld main screen after completion"
+
+msgid "初级难度"
+msgstr "Low Difficulty"
+
+msgid "中级难度"
+msgstr "Medium Difficulty"
+
+msgid "高级难度"
+msgstr "High Difficulty"
+
+msgid "投币10次"
+msgstr "Insert 10 Coins"
+
+msgid "投币1次"
+msgstr "Insert 1 Coin"
+
+msgid "随机选择"
+msgstr "Random"
+
+msgid "保持当前"
+msgstr "Keep Current"
+
+msgid "蛇形(上左到右/下右到左)"
+msgstr "Snake (Top L->R, Bottom R->L)"
+
+msgid "逐行(从左到右)"
+msgstr "Row by Row (Left to Right)"
+
+msgid "上锁出货并弃用低质"
+msgstr "Lock Good & Discard Low"
+
+msgid "仅上锁出货"
+msgstr "Lock Good Only"
+
+msgid "仅弃用低质"
+msgstr "Discard Low Only"
+
+msgid "全部不操作(仅记录)"
+msgstr "Do Nothing (Log Only)"
+
+msgid "输出通用"
+msgstr "DPS General"
+
+msgid "源码启发式(NTE-Tuner)"
+msgstr "Heuristic (NTE-Tuner)"
+
+msgid "双暴优先(严格)"
+msgstr "Double Crit Priority (Strict)"
+
+msgid "功能辅助(环合/侵陷)"
+msgstr "Utility Support (Ring / Rupture)"
+
+msgid "生命/奶妈"
+msgstr "HP / Healer"
+
+msgid "防御向"
+msgstr "Defense Focus"
+
+msgid "自定义权重"
+msgstr "Custom Weights"
+
+msgid "自动商店兑换"
+msgstr "Auto Shop Exchange"
+
+msgid "自动兑换商店内的道具与材料: 按从左到右顺序拉满兑换, 一页兑完自动滚动, 直到兑换币不足或全部兑完"
+msgstr "Automatically exchange shop items and materials at max quantity from left to right, scrolling down page by page until currency runs out or all items are sold out"
+
+msgid "默认兑换当前已打开的商店页; 如需从大世界自动进店, 可在配置中选择物流商店, 呗果商店, 勋章商店或异境回收站. 默认全部兑换(包含不限购商品); 如需保留部分商品不兑换, 可在「不兑换商品」中勾选或补充关键字."
+msgstr "Exchanges items on the currently open shop page by default. To navigate automatically from the overworld, choose Logistics, Beiguo, Medal, or Rift Recycling Shop in config. Exchanges all items (including unlimited ones) by default; select or enter keywords below to skip specific items."
+
+msgid "目标商店"
+msgstr "Target Shop"
+
+msgid "从顶部开始"
+msgstr "Start from Top"
+
+msgid "最大滚动次数"
+msgstr "Max Scrolls"
+
+msgid "不兑换商品"
+msgstr "Do Not Exchange Items"
+
+msgid "跳过商品关键字"
+msgstr "Skip Item Keywords"
+
+msgid "选择当前已打开的商店页, 或指定玩法商店自动前往"
+msgstr "Use the currently open shop page, or select a gameplay shop to open automatically"
+
+msgid "启动后先将商店商品列表滚回顶部再开始兑换"
+msgstr "Scroll back to the top of the shop list before exchanging items"
+
+msgid "向下滚动的最大页数上限, 防止异常页面无限滚动"
+msgstr "Maximum downward scroll steps to prevent infinite scrolling on unexpected pages"
+
+msgid "勾选不需要自动兑换的商品名称(默认不勾选即全部兑换)"
+msgstr "Check item names you do not want to exchange automatically (leave unchecked to exchange all)"
+
+msgid "补充要跳过的自定义商品名称或关键字(英文逗号分隔, 与上方不兑换商品合并生效)"
+msgstr "Additional comma-separated custom item names or keywords to skip (combined with above selection)"
+
+msgid "兑换完成后按 Esc 返回大世界主界面"
+msgstr "Press Esc to return to the overworld main screen after exchange finishes"
+
+msgid "当前商店页"
+msgstr "Current Shop Page"
+
+msgid "物流商店"
+msgstr "Logistics Shop"
+
+msgid "呗果商店"
+msgstr "Beiguo Shop"
+
+msgid "勋章商店"
+msgstr "Medal Shop"
+
+msgid "异境回收站"
+msgstr "Rift Recycling Station"
+
+msgid "方斯"
+msgstr "Fangs"
+
+msgid "染剂"
+msgstr "Dye"
+
+msgid "猎人攻略"
+msgstr "Hunter Guide"
+
+msgid "井屑达人"
+msgstr "Well-Scrap Ace"
+
+msgid "超屑井主"
+msgstr "Super Scrap Lord"
+
+msgid "捏造骰子"
+msgstr "Forged Dice"

@@ -1590,3 +1590,225 @@ msgstr "Ficar na masmorra se falhar ao coletar a recompensa"
 
 msgid "领奖失败时停留在副本并通知"
 msgstr "Se falhar ao coletar a recompensa, ficar na masmorra e notificar."
+
+msgid "自动倒带投币"
+msgstr "Auto Retroceder com Moedas"
+
+msgid "自动倒带投币刷驱动块: 选择难度与投币次数, 自动跳过动画并按词条权重上锁出货或弃用低质驱动块"
+msgstr "Farm automático de blocos de impulso no Retroceder: escolha dificuldade e jogadas, pule animações e bloqueie os bons ou descarte os de baixa pontuação por pesos"
+
+msgid "可从大世界, 空幕页, 倒带街机界面或结算界面直接启动. 默认选择高级难度 + 投币10次 + 蛇形顺序(上排左到右, 下排右到左). 若仅需保留优质胚子可调整「处理动作模式」或阈值; 设置「保留代币下限」可避免把代币刷光."
+msgstr "Pode ser iniciado do mundo aberto, tela do Cassete, arcade ou tela de resultados. Padrão: dificuldade Alta, 10 moedas e ordem serpente (cima esq-dir, baixo dir-esq). Ajuste o modo de ação ou limites e defina o mínimo de moedas a manter para evitar gastar tudo."
+
+msgid "难度"
+msgstr "Dificuldade"
+
+msgid "投币方式"
+msgstr "Modo de Jogada"
+
+msgid "投币模式"
+msgstr "Modo do Arcade"
+
+msgid "最大投币轮次"
+msgstr "Máximo de Rodadas"
+
+msgid "保留代币下限"
+msgstr "Mínimo de Moedas a Manter"
+
+msgid "余额不足10连时改单抽"
+msgstr "Alternar para Jogada Única se Faltar Moedas"
+
+msgid "评分策略"
+msgstr "Estratégia de Pontuação"
+
+msgid "自定义词条权重"
+msgstr "Pesos de Subatributos Personalizados"
+
+msgid "处理动作模式"
+msgstr "Modo de Ação"
+
+msgid "出货上锁阈值"
+msgstr "Limite para Bloquear"
+
+msgid "弃用阈值"
+msgstr "Limite para Descartar"
+
+msgid "扫描顺序"
+msgstr "Ordem de Varredura"
+
+msgid "完成后返回主界面"
+msgstr "Voltar à tela principal ao concluir"
+
+msgid "选择倒带街机难度(高级/中级/初级难度)"
+msgstr "Escolha a dificuldade do arcade Retroceder (Alta / Média / Baixa)"
+
+msgid "选择每次投币10次或投币1次"
+msgstr "Escolha 10 moedas ou 1 moeda por rodada"
+
+msgid "随机选择或保持当前模式(初级难度无模式切换)"
+msgstr "Usar Seleção Aleatória ou manter modo atual (sem troca na Baixa)"
+
+msgid "最多投币轮次(0 表示不限轮次, 直到代币不足)"
+msgstr "Máximo de rodadas (0 = ilimitado até acabar as moedas)"
+
+msgid "剩余代币低于或扣款后低于此值时停止投币"
+msgstr "Para de jogar se as moedas restantes após o custo ficarem abaixo deste valor"
+
+msgid "选择投币10次但余额不足时自动改为投币1次"
+msgstr "Alterna automaticamente para 1 moeda quando faltar saldo para 10"
+
+msgid "选择驱动块副词条评分预设或使用自定义权重"
+msgstr "Escolha uma predefinição de pontuação ou pesos personalizados"
+
+msgid "当评分策略选「自定义权重」时生效, 格式如: 暴击率:35,伤害增加:30,暴击伤害:28,攻击力%:20,固定攻击:10"
+msgstr "Ativo com Pesos Personalizados, ex.: 暴击率:35,伤害增加:30,暴击伤害:28,攻击力%:20,固定攻击:10"
+
+msgid "控制对出货/低质驱动块执行上锁, 弃用或仅记录"
+msgstr "Controla se bloqueia os bons, descarta os fracos ou apenas registra"
+
+msgid "总分大于等于该值视为出货(触发上锁)"
+msgstr "Blocos com pontuação total >= este limite serão bloqueados"
+
+msgid "总分低于该值视为低质(触发弃用)"
+msgstr "Blocos com pontuação total < este limite serão descartados"
+
+msgid "十连结算页遍历顺序(默认上排从左到右, 下排从右到左)"
+msgstr "Ordem de varredura nos resultados de 10 (padrão serpente)"
+
+msgid "任务结束后按 Esc 返回大世界主界面"
+msgstr "Pressiona Esc para voltar à tela principal após concluir"
+
+msgid "初级难度"
+msgstr "Dificuldade Baixa"
+
+msgid "中级难度"
+msgstr "Dificuldade Média"
+
+msgid "高级难度"
+msgstr "Dificuldade Alta"
+
+msgid "投币10次"
+msgstr "10 Moedas"
+
+msgid "投币1次"
+msgstr "1 Moeda"
+
+msgid "随机选择"
+msgstr "Aleatório"
+
+msgid "保持当前"
+msgstr "Manter Atual"
+
+msgid "蛇形(上左到右/下右到左)"
+msgstr "Serpente (Cima E->D, Baixo D->E)"
+
+msgid "逐行(从左到右)"
+msgstr "Por Linha (Esquerda para Direita)"
+
+msgid "上锁出货并弃用低质"
+msgstr "Bloquear Bons e Descartar Fracos"
+
+msgid "仅上锁出货"
+msgstr "Apenas Bloquear Bons"
+
+msgid "仅弃用低质"
+msgstr "Apenas Descartar Fracos"
+
+msgid "全部不操作(仅记录)"
+msgstr "Não Fazer Nada (Apenas Registrar)"
+
+msgid "输出通用"
+msgstr "DPS Geral"
+
+msgid "源码启发式(NTE-Tuner)"
+msgstr "Heurística (NTE-Tuner)"
+
+msgid "双暴优先(严格)"
+msgstr "Prioridade Duplo Crítico (Estrito)"
+
+msgid "功能辅助(环合/侵陷)"
+msgstr "Suporte Funcional (Anel / Ruptura)"
+
+msgid "生命/奶妈"
+msgstr "Vida / Curandeiro"
+
+msgid "防御向"
+msgstr "Foco em Defesa"
+
+msgid "自定义权重"
+msgstr "Pesos Personalizados"
+
+msgid "自动商店兑换"
+msgstr "Troca Automática da Loja"
+
+msgid "自动兑换商店内的道具与材料: 按从左到右顺序拉满兑换, 一页兑完自动滚动, 直到兑换币不足或全部兑完"
+msgstr "Troca automaticamente itens e materiais da loja na quantidade máxima da esquerda para a direita, rolando página por página até acabar a moeda ou esgotar o estoque"
+
+msgid "默认兑换当前已打开的商店页; 如需从大世界自动进店, 可在配置中选择物流商店, 呗果商店, 勋章商店或异境回收站. 默认全部兑换(包含不限购商品); 如需保留部分商品不兑换, 可在「不兑换商品」中勾选或补充关键字."
+msgstr "Por padrão troca os itens da loja aberta atualmente. Para entrar automaticamente a partir do mundo, selecione Loja de Logística, Beiguo, Medalhas ou Reciclagem. Troca tudo por padrão (incluindo itens ilimitados); marque ou informe palavras-chave abaixo para pular."
+
+msgid "目标商店"
+msgstr "Loja de destino"
+
+msgid "从顶部开始"
+msgstr "Iniciar do topo"
+
+msgid "最大滚动次数"
+msgstr "Máximo de rolagens"
+
+msgid "不兑换商品"
+msgstr "Itens para não trocar"
+
+msgid "跳过商品关键字"
+msgstr "Palavras-chave para pular"
+
+msgid "选择当前已打开的商店页, 或指定玩法商店自动前往"
+msgstr "Use a página atual ou escolha uma loja de modo de jogo para abrir automaticamente"
+
+msgid "启动后先将商店商品列表滚回顶部再开始兑换"
+msgstr "Rola a lista da loja para o topo antes de iniciar as trocas"
+
+msgid "向下滚动的最大页数上限, 防止异常页面无限滚动"
+msgstr "Limite máximo de rolagens para baixo para evitar loops infinitos"
+
+msgid "勾选不需要自动兑换的商品名称(默认不勾选即全部兑换)"
+msgstr "Marque os nomes de itens que não deseja trocar automaticamente (nenhum marcado = trocar tudo)"
+
+msgid "补充要跳过的自定义商品名称或关键字(英文逗号分隔, 与上方不兑换商品合并生效)"
+msgstr "Nomes ou palavras-chave adicionais separados por vírgula para pular (combinados com a seleção acima)"
+
+msgid "兑换完成后按 Esc 返回大世界主界面"
+msgstr "Pressiona Esc para voltar à tela principal após concluir as trocas"
+
+msgid "当前商店页"
+msgstr "Página da loja atual"
+
+msgid "物流商店"
+msgstr "Loja de Logística"
+
+msgid "呗果商店"
+msgstr "Loja Beiguo"
+
+msgid "勋章商店"
+msgstr "Loja de Medalhas"
+
+msgid "异境回收站"
+msgstr "Estação de Reciclagem"
+
+msgid "方斯"
+msgstr "Fangs"
+
+msgid "染剂"
+msgstr "Tinta"
+
+msgid "猎人攻略"
+msgstr "Guia de Caçador"
+
+msgid "井屑达人"
+msgstr "As da Sucata"
+
+msgid "超屑井主"
+msgstr "Mestre da Sucata"
+
+msgid "捏造骰子"
+msgstr "Dado Forjado"
