@@ -1847,3 +1847,225 @@ msgstr "Quedarse en la mazmorra si falla la recogida de recompensas"
 
 msgid "领奖失败时停留在副本并通知"
 msgstr "Si falla la recogida de recompensas, quedarse en la mazmorra y avisar."
+
+msgid "自动倒带投币"
+msgstr "Auto Rebobinado con Monedas"
+
+msgid "自动倒带投币刷驱动块: 选择难度与投币次数, 自动跳过动画并按词条权重上锁出货或弃用低质驱动块"
+msgstr "Farmeo automático de bloques de impulso en Rebobinado: elige dificultad y tiradas, omite animaciones y bloquea los buenos o descarta los de baja puntuación por pesos"
+
+msgid "可从大世界, 空幕页, 倒带街机界面或结算界面直接启动. 默认选择高级难度 + 投币10次 + 蛇形顺序(上排左到右, 下排右到左). 若仅需保留优质胚子可调整「处理动作模式」或阈值; 设置「保留代币下限」可避免把代币刷光."
+msgstr "Puede iniciarse desde el mundo abierto, la pantalla de Casete, el arcade o la pantalla de resultados. Por defecto usa dificultad Alta, 10 monedas y orden serpiente (arriba izq-der, abajo der-izq). Ajusta el modo de acción o umbrales y fija un mínimo de monedas a conservar."
+
+msgid "难度"
+msgstr "Dificultad"
+
+msgid "投币方式"
+msgstr "Modo de Tirada"
+
+msgid "投币模式"
+msgstr "Modo de Arcade"
+
+msgid "最大投币轮次"
+msgstr "Rondas Máximas"
+
+msgid "保留代币下限"
+msgstr "Mínimo de Monedas a Conservar"
+
+msgid "余额不足10连时改单抽"
+msgstr "Cambiar a Tirada Única si Faltan Monedas"
+
+msgid "评分策略"
+msgstr "Estrategia de Puntuación"
+
+msgid "自定义词条权重"
+msgstr "Pesos de Subatributos Personalizados"
+
+msgid "处理动作模式"
+msgstr "Modo de Acción"
+
+msgid "出货上锁阈值"
+msgstr "Umbral de Bloqueo"
+
+msgid "弃用阈值"
+msgstr "Umbral de Descarte"
+
+msgid "扫描顺序"
+msgstr "Orden de Escaneo"
+
+msgid "完成后返回主界面"
+msgstr "Volver al menú principal al finalizar"
+
+msgid "选择倒带街机难度(高级/中级/初级难度)"
+msgstr "Elige la dificultad del arcade Rebobinado (Alta / Media / Baja)"
+
+msgid "选择每次投币10次或投币1次"
+msgstr "Elige entre 10 monedas o 1 moneda por ronda"
+
+msgid "随机选择或保持当前模式(初级难度无模式切换)"
+msgstr "Usa Selección Aleatoria o mantén el modo actual (sin cambio en Baja)"
+
+msgid "最多投币轮次(0 表示不限轮次, 直到代币不足)"
+msgstr "Rondas máximas (0 = ilimitadas hasta agotar monedas)"
+
+msgid "剩余代币低于或扣款后低于此值时停止投币"
+msgstr "Detiene las tiradas si las monedas restantes bajarían de este mínimo"
+
+msgid "选择投币10次但余额不足时自动改为投币1次"
+msgstr "Cambia automáticamente a 1 moneda cuando no alcance para 10"
+
+msgid "选择驱动块副词条评分预设或使用自定义权重"
+msgstr "Elige un perfil de puntuación de subatributos o pesos personalizados"
+
+msgid "当评分策略选「自定义权重」时生效, 格式如: 暴击率:35,伤害增加:30,暴击伤害:28,攻击力%:20,固定攻击:10"
+msgstr "Válido con Pesos Personalizados, ej.: 暴击率:35,伤害增加:30,暴击伤害:28,攻击力%:20,固定攻击:10"
+
+msgid "控制对出货/低质驱动块执行上锁, 弃用或仅记录"
+msgstr "Controla si bloquear los buenos, descartar los malos o solo registrar"
+
+msgid "总分大于等于该值视为出货(触发上锁)"
+msgstr "Los bloques con puntuación >= este umbral se bloquean"
+
+msgid "总分低于该值视为低质(触发弃用)"
+msgstr "Los bloques con puntuación < este umbral se descartan"
+
+msgid "十连结算页遍历顺序(默认上排从左到右, 下排从右到左)"
+msgstr "Orden de escaneo en resultados de 10 (por defecto serpiente)"
+
+msgid "任务结束后按 Esc 返回大世界主界面"
+msgstr "Pulsa Esc para volver a la pantalla principal al finalizar"
+
+msgid "初级难度"
+msgstr "Dificultad Baja"
+
+msgid "中级难度"
+msgstr "Dificultad Media"
+
+msgid "高级难度"
+msgstr "Dificultad Alta"
+
+msgid "投币10次"
+msgstr "10 Monedas"
+
+msgid "投币1次"
+msgstr "1 Moneda"
+
+msgid "随机选择"
+msgstr "Aleatorio"
+
+msgid "保持当前"
+msgstr "Mantener Actual"
+
+msgid "蛇形(上左到右/下右到左)"
+msgstr "Serpiente (Arriba I->D, Abajo D->I)"
+
+msgid "逐行(从左到右)"
+msgstr "Por Filas (Izquierda a Derecha)"
+
+msgid "上锁出货并弃用低质"
+msgstr "Bloquear Buenos y Descartar Malos"
+
+msgid "仅上锁出货"
+msgstr "Solo Bloquear Buenos"
+
+msgid "仅弃用低质"
+msgstr "Solo Descartar Malos"
+
+msgid "全部不操作(仅记录)"
+msgstr "No Hacer Nada (Solo Registrar)"
+
+msgid "输出通用"
+msgstr "DPS General"
+
+msgid "源码启发式(NTE-Tuner)"
+msgstr "Heurística (NTE-Tuner)"
+
+msgid "双暴优先(严格)"
+msgstr "Prioridad Doble Crítico (Estricto)"
+
+msgid "功能辅助(环合/侵陷)"
+msgstr "Soporte Funcional (Anillo / Ruptura)"
+
+msgid "生命/奶妈"
+msgstr "Vida / Sanador"
+
+msgid "防御向"
+msgstr "Enfoque Defensa"
+
+msgid "自定义权重"
+msgstr "Pesos Personalizados"
+
+msgid "自动商店兑换"
+msgstr "Canje Automático de Tienda"
+
+msgid "自动兑换商店内的道具与材料: 按从左到右顺序拉满兑换, 一页兑完自动滚动, 直到兑换币不足或全部兑完"
+msgstr "Canjea automáticamente objetos y materiales de la tienda al máximo de izquierda a derecha, desplazándose página por página hasta agotar las monedas o el inventario"
+
+msgid "默认兑换当前已打开的商店页; 如需从大世界自动进店, 可在配置中选择物流商店, 呗果商店, 勋章商店或异境回收站. 默认全部兑换(包含不限购商品); 如需保留部分商品不兑换, 可在「不兑换商品」中勾选或补充关键字."
+msgstr "Canjea por defecto en la tienda abierta actualmente. Para ir automáticamente desde el mundo abierto, elige Tienda de Logística, Beiguo, Medallas o Reciclaje. Por defecto canjea todo (incluidos artículos sin límite); marca o indica palabras clave para omitir."
+
+msgid "目标商店"
+msgstr "Tienda objetivo"
+
+msgid "从顶部开始"
+msgstr "Empezar desde arriba"
+
+msgid "最大滚动次数"
+msgstr "Desplazamientos máximos"
+
+msgid "不兑换商品"
+msgstr "Artículos a omitir"
+
+msgid "跳过商品关键字"
+msgstr "Omitir palabras clave"
+
+msgid "选择当前已打开的商店页, 或指定玩法商店自动前往"
+msgstr "Usa la página abierta o elige una tienda de modo de juego para ir automáticamente"
+
+msgid "启动后先将商店商品列表滚回顶部再开始兑换"
+msgstr "Desplaza la lista de la tienda al inicio antes de empezar a canjear"
+
+msgid "向下滚动的最大页数上限, 防止异常页面无限滚动"
+msgstr "Límite máximo de desplazamientos hacia abajo para evitar bucles infinitos"
+
+msgid "勾选不需要自动兑换的商品名称(默认不勾选即全部兑换)"
+msgstr "Marca los nombres de artículos que no deseas canjear automáticamente (vacío = canjear todo)"
+
+msgid "补充要跳过的自定义商品名称或关键字(英文逗号分隔, 与上方不兑换商品合并生效)"
+msgstr "Palabras clave o nombres personalizados adicionales a omitir separados por comas (combinado con la selección)"
+
+msgid "兑换完成后按 Esc 返回大世界主界面"
+msgstr "Pulsa Esc para volver a la pantalla principal tras completar el canje"
+
+msgid "当前商店页"
+msgstr "Página de tienda actual"
+
+msgid "物流商店"
+msgstr "Tienda de Logística"
+
+msgid "呗果商店"
+msgstr "Tienda Beiguo"
+
+msgid "勋章商店"
+msgstr "Tienda de Medallas"
+
+msgid "异境回收站"
+msgstr "Estación de Reciclaje"
+
+msgid "方斯"
+msgstr "Fangs"
+
+msgid "染剂"
+msgstr "Tinte"
+
+msgid "猎人攻略"
+msgstr "Guía de Cazador"
+
+msgid "井屑达人"
+msgstr "As de Chatarra"
+
+msgid "超屑井主"
+msgstr "Señor Superchatarra"
+
+msgid "捏造骰子"
+msgstr "Dado Forjado"
