@@ -20,10 +20,10 @@ jobs:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
           # 多久无活动后标记为 stale
-          days-before-stale: 30
+          days-before-stale: 11
 
           # 标记为 stale 后，多久自动关闭
-          days-before-close: 7
+          days-before-close: 3
 
           # stale 标签名
           stale-issue-label: stale
