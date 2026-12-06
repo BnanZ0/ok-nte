@@ -215,7 +215,9 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
 
     def is_hunter_page_open(self) -> bool:
         """Return whether the hunter list shows at least one worldboss material icon."""
-        return self.has_domain_target(WORLDBOSS_ITEM, threshold=self.PAGE_PROBE_THRESHOLD)
+        return self.has_domain_target(
+            WORLDBOSS_ITEM, threshold=self.PAGE_PROBE_THRESHOLD, label="追猎"
+        )
 
     def normalize_target(self, target: str | None) -> str:
         names = WORLDBOSS_ITEM.list_names()

@@ -232,13 +232,16 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
         templates: "GameTemplateSet",
         *,
         threshold: float,
+        label: str = "目标",
     ) -> bool:
         """Return whether any template of the set is visible in the current list region.
 
         Used to confirm a domain page actually switched: the list only shows material
-        icons once the matching tab is selected.
+        icons once the matching tab is selected. Single unusable templates are skipped,
+        but a set without any usable template raises instead of reporting "not visible".
         """
         box = self.get_target_list_box()
+        usable = 0
         for name in templates.list_names():
             prepared = templates.get_template(name, self.height)
             if prepared is None:
@@ -246,6 +249,7 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
             template, mask = prepared
             if template.shape[1] > box.width or template.shape[0] > box.height:
                 continue
+            usable += 1
             if self.find_one(
                 name,
                 template=template,
@@ -254,6 +258,8 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
                 mask_function=(lambda _: mask) if mask is not None else None,
             ):
                 return True
+        if usable == 0:
+            raise ValueError(f"没有可用的{label}素材, 请检查资源是否完整")
         return False
 
 

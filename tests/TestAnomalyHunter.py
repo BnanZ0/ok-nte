@@ -251,3 +251,29 @@ class TestAnomalyHunterPageSwitch(unittest.TestCase):
             hunter.find_one.side_effect = [None, Box(1, 2, 50, 50)]
             self.assertTrue(hunter.is_hunter_page_open())
             self.assertEqual(hunter.find_one.call_count, 2)
+
+    def test_is_hunter_page_open_raises_when_no_template_is_usable(self):
+        hunter = self._make_hunter(page_open=True)
+        hunter.find_one = Mock(return_value=None)
+
+        with patch("src.tasks.AnomalyHunter.WORLDBOSS_ITEM") as templates:
+            templates.list_names.return_value = ("Broken Material",)
+            templates.get_template.return_value = None
+
+            with self.assertRaisesRegex(ValueError, "追猎素材"):
+                hunter.is_hunter_page_open()
+
+        hunter.find_one.assert_not_called()
+
+    def test_is_hunter_page_open_skips_unreadable_template_and_keeps_matching(self):
+        hunter = self._make_hunter(page_open=True)
+        template = np.zeros((50, 50, 3), dtype=np.uint8)
+        hunter.find_one = Mock(return_value=None)
+
+        with patch("src.tasks.AnomalyHunter.WORLDBOSS_ITEM") as templates:
+            templates.list_names.return_value = ("Broken Material", "Good Material")
+            templates.get_template.side_effect = [None, (template, None)]
+
+            self.assertFalse(hunter.is_hunter_page_open())
+
+        self.assertEqual(hunter.find_one.call_count, 1)
