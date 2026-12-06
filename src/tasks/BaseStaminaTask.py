@@ -255,7 +255,7 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
                 template=template,
                 box=box,
                 threshold=threshold,
-                mask_function=(lambda _: mask) if mask is not None else None,
+                mask_function=(lambda _, mask=mask: mask) if mask is not None else None,
             ):
                 return True
         if usable == 0:
