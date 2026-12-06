@@ -162,6 +162,7 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
 
             self.start_hunter_attempt(target, reopen_page=attempt_count > 1)
             self.wait_in_team(settle_time=0.25)
+            self.sleep(1)
 
             if self.do_combat_and_claim():
                 success_count += 1
