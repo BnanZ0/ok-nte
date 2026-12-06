@@ -17,7 +17,7 @@ class Position_6_panels__2_f1__6_domain:
     entry = ScreenRatio(0.055469, 0.5625)
     exp = ScreenRatio(0.171094, 0.15)
     goto = ScreenRatio(0.916797, 0.290972)
-    hunter = ScreenRatio(0.913281, 0.151389)
+    hunter = ScreenRatio(0.786979, 0.151389)
     pilgrimage = ScreenRatio(0.664063, 0.152778)
     scroll_area = ScreenRatio(0.419922, 0.415278, 0.494141, 0.680556)
     search_area = ScreenRatio(0.679297, 0.211111, 0.735547, 0.809722)

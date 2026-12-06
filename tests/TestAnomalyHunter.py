@@ -197,3 +197,57 @@ class TestAnomalyHunterWorldBossIntegration(unittest.TestCase):
             templates.get_template.return_value = (template, None)
             with self.assertRaises(CannotFindException):
                 hunter.find_hunter_target("Tear of the Sea")
+
+
+class TestAnomalyHunterPageSwitch(unittest.TestCase):
+    def _make_hunter(self, *, page_open):
+        hunter = object.__new__(AnomalyHunter)
+        hunter._executor = SimpleNamespace(
+            method=SimpleNamespace(width=2560, height=1440),
+            device_manager=SimpleNamespace(supported_ratio=16 / 9),
+        )
+        hunter.pos = PositionMap(hunter)
+        hunter.ensure_main = Mock()
+        hunter.log_info = Mock()
+        hunter.open_f1_domain = Mock()
+        hunter.operate_click = Mock()
+        hunter.wait_until = Mock(return_value=page_open)
+        return hunter
+
+    def test_open_hunter_page_clicks_position_map_tab_and_checks_page(self):
+        hunter = self._make_hunter(page_open=True)
+
+        hunter.open_hunter_page()
+
+        tab = hunter.pos.panels.f1.domain.hunter
+        hunter.open_f1_domain.assert_called_once_with()
+        hunter.operate_click.assert_called_once_with(*tab, after_sleep=1.5)
+        hunter.wait_until.assert_called_once_with(
+            hunter.is_hunter_page_open,
+            time_out=hunter.PAGE_PROBE_TIMEOUT,
+            raise_if_not_found=False,
+        )
+
+    def test_open_hunter_page_raises_when_tab_did_not_switch(self):
+        hunter = self._make_hunter(page_open=False)
+
+        with self.assertRaisesRegex(CannotFindException, "页签"):
+            hunter.open_hunter_page()
+
+    def test_is_hunter_page_open_matches_any_template_in_list(self):
+        hunter = self._make_hunter(page_open=True)
+        hunter.find_one = Mock(return_value=None)
+        template = np.zeros((50, 50, 3), dtype=np.uint8)
+        mask = np.full((50, 50), 255, dtype=np.uint8)
+
+        with patch("src.tasks.AnomalyHunter.WORLDBOSS_ITEM") as templates:
+            templates.list_names.return_value = ("First Material", "Second Material")
+            templates.get_template.return_value = (template, mask)
+
+            self.assertFalse(hunter.is_hunter_page_open())
+            self.assertEqual(hunter.find_one.call_count, 2)
+
+            hunter.find_one.reset_mock()
+            hunter.find_one.side_effect = [None, Box(1, 2, 50, 50)]
+            self.assertTrue(hunter.is_hunter_page_open())
+            self.assertEqual(hunter.find_one.call_count, 2)

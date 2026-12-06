@@ -52,6 +52,8 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
     SCROLL_STEP = 20
     SCROLL_SETTLE_TIME = 0.3
     MATCH_THRESHOLD = 0.8
+    PAGE_PROBE_THRESHOLD = 0.7
+    PAGE_PROBE_TIMEOUT = 5
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -202,6 +204,18 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
         self.log_info("打开F1面板并切换至异象追猎页签")
         self.open_f1_domain()
         self.operate_click(*self.pos.panels.f1.domain.hunter, after_sleep=1.5)
+        if not self.wait_until(
+            self.is_hunter_page_open,
+            time_out=self.PAGE_PROBE_TIMEOUT,
+            raise_if_not_found=False,
+        ):
+            raise CannotFindException(
+                "切换异象追猎页签失败, 请按当前分辨率与客户端语言重新标定页签位置"
+            )
+
+    def is_hunter_page_open(self) -> bool:
+        """Return whether the hunter list shows at least one worldboss material icon."""
+        return self.has_domain_target(WORLDBOSS_ITEM, threshold=self.PAGE_PROBE_THRESHOLD)
 
     def normalize_target(self, target: str | None) -> str:
         names = WORLDBOSS_ITEM.list_names()

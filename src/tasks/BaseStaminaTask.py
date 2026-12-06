@@ -227,5 +227,34 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
             end_reached = self.scroll_target_list(box, -self.SCROLL_STEP)
         raise CannotFindException(f"{label}列表中未找到目标: {target}")
 
+    def has_domain_target(
+        self,
+        templates: "GameTemplateSet",
+        *,
+        threshold: float,
+    ) -> bool:
+        """Return whether any template of the set is visible in the current list region.
+
+        Used to confirm a domain page actually switched: the list only shows material
+        icons once the matching tab is selected.
+        """
+        box = self.get_target_list_box()
+        for name in templates.list_names():
+            prepared = templates.get_template(name, self.height)
+            if prepared is None:
+                continue
+            template, mask = prepared
+            if template.shape[1] > box.width or template.shape[0] > box.height:
+                continue
+            if self.find_one(
+                name,
+                template=template,
+                box=box,
+                threshold=threshold,
+                mask_function=(lambda _: mask) if mask is not None else None,
+            ):
+                return True
+        return False
+
 
 register_i18n_format(BaseStaminaTask.DESC_STAMINA_TARGET_FMT)
