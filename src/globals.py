@@ -66,7 +66,6 @@ class Globals:
 
         _install_bot_notification_filter(main_window)
         install_info_bar_handler(main_window)
-        main_window.setMinimumSize(1200, 800)
         install_confirmation_handler(main_window)
         install_overlay_window(main_window)
 

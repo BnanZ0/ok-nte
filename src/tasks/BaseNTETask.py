@@ -255,11 +255,6 @@ class BaseNTETask(
         return super().send_key(
             key, down_time=down_time, interval=interval, after_sleep=after_sleep
         )
-
-    def scroll(self, x, y, count):
-        if isinstance(x, float) and isinstance(y, float):
-            x, y = min(x, 1.0) * self.width, min(y, 1.0) * self.height
-        return super().scroll(x=x, y=y, count=count)
     # fmt: on
 
     def _check_action_interval(self, action_name: Any, interval: float) -> bool:

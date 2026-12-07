@@ -3,9 +3,11 @@ import re
 import time
 
 import psutil
+import pywintypes
 import win32con
 import win32gui
 import win32process
+import win32ts
 from ok import FinishedException, TaskDisabledException, og
 from ok.util.process import execute, is_admin
 
@@ -388,6 +390,7 @@ class LauncherTask(BaseNTETask):
             else self.capture_config.LAUNCHER_CAPTURE_CONFIG
         )["windows"]
 
+        session_id = win32ts.ProcessIdToSessionId(os.getpid())
         first_process = None
         for process in psutil.process_iter(["pid", "name", "exe"]):
             try:
@@ -395,7 +398,9 @@ class LauncherTask(BaseNTETask):
                 name = (proc.get("name") or "").lower()
                 if name not in exe_names:
                     continue
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                if win32ts.ProcessIdToSessionId(proc["pid"]) != session_id:
+                    continue
+            except (psutil.NoSuchProcess, psutil.AccessDenied, pywintypes.error):
                 continue
 
             if first_process is None:

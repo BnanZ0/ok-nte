@@ -84,7 +84,7 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
                 break
             if attempt == 0:
                 self.operate(
-                    lambda: self.scroll_relative(0.2379, 0.7285, -42),
+                    lambda: self.scroll(0.2379, 0.7285, -42),
                     block=True,
                 )
                 self.sleep(0.25)

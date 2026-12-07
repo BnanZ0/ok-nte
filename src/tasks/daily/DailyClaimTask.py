@@ -82,6 +82,11 @@ class DailyClaimTask(BaseStaminaTask):
     def claim_activity_rewards(self):
         self.log_info("正在领取活跃度奖励")
         self.open_f1_activity()
+        self.operate(
+            lambda: self.scroll(0.2379, 0.7285, 200),
+            block=True,
+        )
+        self.sleep(1)
         if self.find_one(Labels.f1_activity_mission):
             self.operate_click(0.2348, 0.7653)
             self.sleep(2)

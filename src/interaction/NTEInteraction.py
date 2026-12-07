@@ -81,24 +81,7 @@ class NTEInteraction(PostMessageInteraction):
 
     def scroll(self, x, y, scroll_amount):
         with self._input_lock:
-            self.try_activate()
-            # logger.debug(f"scroll {x}, {y}, {scroll_amount}")
-
-            base_hwnd = (
-                self.hwnd_window.top_hwnd if self.hwnd_window.top_hwnd else self.hwnd_window.hwnd
-            )
-            if x > 0 and y > 0:
-                top_x, top_y = self.hwnd_window.get_top_window_cords(x, y)
-                abs_x, abs_y = win32gui.ClientToScreen(base_hwnd, (int(top_x), int(top_y)))
-                self.bg_mouse_pos = (top_x, top_y)
-                self._dynamic_target_hwnd = self._target_hwnd_at(abs_x, abs_y, base_hwnd)
-                long_position = win32api.MAKELONG(abs_x, abs_y)
-            else:
-                self._dynamic_target_hwnd = base_hwnd
-                long_position = 0
-
-            wparam = win32api.MAKELONG(0, win32con.WHEEL_DELTA * scroll_amount)
-            self.post(win32con.WM_MOUSEWHEEL, wparam, long_position)
+            return super().scroll(x=x, y=y, scroll_amount=scroll_amount)
 
     def _target_hwnd_at(self, abs_x, abs_y, fallback_hwnd):
         for hwnd_info in getattr(self.hwnd_window, "hwnds", []):

@@ -58,9 +58,9 @@ class TestLauncherTask(unittest.TestCase):
         proc = {"pid": 1, "name": LAUNCHER_EXE[0]}
         task._find_window_for_process = Mock(return_value=123)
 
-        with patch(
-            "src.tasks.LauncherTask.psutil.process_iter",
-            return_value=[Mock(info=proc)],
+        with (
+            patch("src.tasks.LauncherTask.psutil.process_iter", return_value=[Mock(info=proc)]),
+            patch("src.tasks.LauncherTask.win32ts.ProcessIdToSessionId", return_value=2),
         ):
             self.assertEqual(task._find_process_window(LAUNCHER_EXE), (proc, 123))
 
@@ -69,6 +69,27 @@ class TestLauncherTask(unittest.TestCase):
             hwnd_class="Qt51517QWindowOwnDC",
             require_title=False,
         )
+
+    def test_find_process_window_only_detects_processes_in_current_session(self):
+        task = self._make_task()
+        other_process = {"pid": 101, "name": LAUNCHER_EXE[0]}
+        local_process = {"pid": 102, "name": LAUNCHER_EXE[0]}
+        task._find_window_for_process = Mock(return_value=0)
+        sessions = {100: 2, 101: 1, 102: 2}
+
+        with (
+            patch("src.tasks.LauncherTask.os.getpid", return_value=100),
+            patch(
+                "src.tasks.LauncherTask.win32ts.ProcessIdToSessionId",
+                side_effect=sessions.__getitem__,
+            ),
+            patch("src.tasks.LauncherTask.psutil.process_iter") as process_iter,
+        ):
+            process_iter.return_value = [Mock(info=other_process)]
+            self.assertEqual(task._find_process_window(LAUNCHER_EXE), (None, 0))
+
+            process_iter.return_value.append(Mock(info=local_process))
+            self.assertEqual(task._find_process_window(LAUNCHER_EXE), (local_process, 0))
 
     def test_find_window_callback_continues_after_visible_match(self):
         task = self._make_task()

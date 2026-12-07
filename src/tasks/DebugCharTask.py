@@ -40,7 +40,7 @@ class DebugCharTask(NTEOneTimeTask, BaseCombatTask):
         super().__init__(*args, **kwargs)
         self.name = "角色工具"
         self.description = "角色特征扫描和出招表测试"
-        self.visible = False
+        self.visible = self.debug
         self.char = None
         self.is_char_loaded = False
         implementations = iter_char_implementations()
