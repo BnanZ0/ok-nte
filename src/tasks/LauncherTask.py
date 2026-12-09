@@ -90,7 +90,7 @@ class LauncherTask(BaseNTETask):
             return True
         executor = getattr(self, "executor", None)
         for task in getattr(executor, "onetime_tasks", ()) or ():
-            if getattr(task, "exit_after_task", False):
+            if getattr(task, "enabled", False) and getattr(task, "exit_after_task", False):
                 return True
         return False
 
@@ -219,10 +219,10 @@ class LauncherTask(BaseNTETask):
                 continue
 
             if not button:
-                self.log_info_gated(
-                    f"launcher button not found ({self._format_launcher_diagnostics()})",
-                    interval=10,
-                )
+                if self._log_gate.allow("launcher_button_not_found", interval=10):
+                    self.log_info(
+                        f"launcher button not found ({self._format_launcher_diagnostics()})"
+                    )
                 self.sleep(1)
                 continue
 
