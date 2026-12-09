@@ -2069,3 +2069,9 @@ msgstr "Señor Superchatarra"
 
 msgid "捏造骰子"
 msgstr "Dado Forjado"
+
+msgid "渔获大作战"
+msgstr "Frenesí de pesca"
+
+msgid "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
+msgstr "Solo sube de nivel sin vender pescado automáticamente; inicie la tarea en una posición donde pueda interactuar con el PNJ"

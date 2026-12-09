@@ -2069,3 +2069,9 @@ msgstr "Super Scrap Lord"
 
 msgid "捏造骰子"
 msgstr "Forged Dice"
+
+msgid "渔获大作战"
+msgstr "Fishing Frenzy"
+
+msgid "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
+msgstr "Farms level only without automatically selling fish; start the task at a location where NPC interaction is available"

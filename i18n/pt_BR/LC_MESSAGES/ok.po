@@ -1812,3 +1812,9 @@ msgstr "Mestre da Sucata"
 
 msgid "捏造骰子"
 msgstr "Dado Forjado"
+
+msgid "渔获大作战"
+msgstr "Frenesi de Pesca"
+
+msgid "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
+msgstr "Apenas farma nível sem vender peixes automaticamente; inicie a tarefa em um local onde a interação com NPC esteja disponível"

@@ -2038,3 +2038,9 @@ msgstr ""
 
 msgid "捏造骰子"
 msgstr ""
+
+msgid "渔获大作战"
+msgstr ""
+
+msgid "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
+msgstr ""
