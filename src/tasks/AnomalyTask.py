@@ -360,10 +360,13 @@ class AnomalyTask(BaseStaminaTask, BaseCombatTask):
         def action():
             self.walk_to_treasure()
             self.send_interac(handle_claim=False)
-            return self.find_all_claim()
+            return self.wait_until(self.find_all_claim, time_out=2)
+
+        def reset():
+            self.operate_click(0.839, 0.347, after_sleep=2)
 
         self.rotate_and_find_treasure()
-        claims = self.retry_on_action(action)
+        claims = self.retry_on_action(action, reset_action=reset)
         if not claims:
             return False
 
