@@ -76,8 +76,23 @@ class LauncherTask(BaseNTETask):
             raise
         except Exception as e:
             self.log_error("LauncherTask Error", e, notify=True)
+            if self._has_exit_after_task():
+                self.log_info(
+                    "Exiting app after LauncherTask failure because exit_after_task is enabled"
+                )
+                communicate.quit.emit()
+                raise FinishedException() from e
             self.executor.pause()
             raise
+
+    def _has_exit_after_task(self):
+        if getattr(self, "exit_after_task", False):
+            return True
+        executor = getattr(self, "executor", None)
+        for task in getattr(executor, "onetime_tasks", ()) or ():
+            if getattr(task, "exit_after_task", False):
+                return True
+        return False
 
     def do_run(self):
         self.scene.set_game_capture_ready(False)
@@ -204,7 +219,10 @@ class LauncherTask(BaseNTETask):
                 continue
 
             if not button:
-                self.log_info_gated("launcher button not found", interval=10)
+                self.log_info_gated(
+                    f"launcher button not found ({self._format_launcher_diagnostics()})",
+                    interval=10,
+                )
                 self.sleep(1)
                 continue
 
@@ -232,8 +250,65 @@ class LauncherTask(BaseNTETask):
                     continue
 
             self.sleep(1)
-        self.log_warning("click start game timeout")
+        self.log_warning(f"click start game timeout ({self._format_launcher_diagnostics()})")
+        self._save_launcher_timeout_screenshot()
         return False
+
+    def _format_launcher_diagnostics(self):
+        parts = []
+        executor = getattr(self, "executor", None)
+        device_manager = getattr(executor, "device_manager", None)
+        capture_method = getattr(device_manager, "capture_method", None)
+        if capture_method is not None:
+            parts.append(f"capture={type(capture_method).__name__}")
+        hwnd_window = getattr(device_manager, "hwnd_window", None)
+        if hwnd_window is not None:
+            parts.append(
+                f"hwnd={getattr(hwnd_window, 'hwnd', 0)} "
+                f"win={getattr(hwnd_window, 'width', 0)}x{getattr(hwnd_window, 'height', 0)}"
+            )
+        frame = self._current_launcher_frame()
+        if frame is not None and hasattr(frame, "shape"):
+            parts.append(f"frame={tuple(frame.shape)}")
+        else:
+            parts.append("frame=None")
+
+        scores = []
+        for feature_name in (Labels.launcher_start, Labels.launcher_update):
+            try:
+                match = self.find_one(
+                    feature_name,
+                    horizontal_variance=0.1,
+                    vertical_variance=0.1,
+                    threshold=0.01,
+                )
+            except Exception as e:
+                scores.append(f"{feature_name}=err({e})")
+                continue
+            if match is not None and hasattr(match, "confidence"):
+                scores.append(f"{feature_name}={match.confidence:.3f}")
+            else:
+                scores.append(f"{feature_name}=none")
+        parts.append("scores=[" + ", ".join(scores) + "]")
+        return ", ".join(parts)
+
+    def _current_launcher_frame(self):
+        executor = getattr(self, "executor", None)
+        if executor is not None:
+            frame = getattr(executor, "_frame", None)
+            if frame is not None:
+                return frame
+            return getattr(executor, "_last_frame", None)
+        return None
+
+    def _save_launcher_timeout_screenshot(self):
+        frame = self._current_launcher_frame()
+        if frame is None:
+            return
+        try:
+            self.screenshot("launcher_click_start_game_timeout", frame=frame, show_box=True)
+        except Exception as e:
+            self.log_warning(f"Failed to save launcher timeout screenshot: {e}")
 
     def _launcher_button_state(self):
         self.next_frame()

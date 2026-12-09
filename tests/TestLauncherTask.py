@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from ok import TaskDisabledException
+from ok import FinishedException, TaskDisabledException
 
 from src import LAUNCHER_EXE
 from src.tasks.LauncherTask import LauncherTask
@@ -109,3 +109,62 @@ class TestLauncherTask(unittest.TestCase):
             patch("src.tasks.LauncherTask.win32gui.IsWindowVisible", side_effect=[True, False]),
         ):
             self.assertEqual(task._find_window_for_process({"pid": 1}), 101)
+
+    def test_run_exits_app_on_error_when_exit_after_task_is_enabled(self):
+        task = self._make_task()
+        task.log_error = Mock()
+        task._executor = Mock(onetime_tasks=[Mock(exit_after_task=True)])
+        task.do_run = Mock(side_effect=TaskDisabledException("Timed out"))
+
+        with (
+            patch("src.tasks.LauncherTask.BaseNTETask.run", return_value=None),
+            patch("src.tasks.LauncherTask.communicate.quit.emit") as quit_emit,
+        ):
+            with self.assertRaises(FinishedException):
+                task.run()
+
+        quit_emit.assert_called_once()
+        task.executor.pause.assert_not_called()
+
+    def test_run_pauses_executor_on_error_without_exit_after_task(self):
+        task = self._make_task()
+        task.log_error = Mock()
+        task._executor = Mock(onetime_tasks=[Mock(exit_after_task=False)])
+        task.do_run = Mock(side_effect=TaskDisabledException("Timed out"))
+
+        with (
+            patch("src.tasks.LauncherTask.BaseNTETask.run", return_value=None),
+            patch("src.tasks.LauncherTask.communicate.quit.emit") as quit_emit,
+        ):
+            with self.assertRaisesRegex(TaskDisabledException, "Timed out"):
+                task.run()
+
+        quit_emit.assert_not_called()
+        task.executor.pause.assert_called_once()
+
+    def test_format_launcher_diagnostics_and_timeout_screenshot(self):
+        task = self._make_task()
+        frame = Mock(shape=(720, 1280, 3))
+        capture_method = type("BitBltCaptureMethod", (), {})()
+        hwnd_window = Mock(hwnd=263218, width=1280, height=720)
+        task._executor = Mock(
+            _frame=frame,
+            _last_frame=None,
+            device_manager=Mock(capture_method=capture_method, hwnd_window=hwnd_window),
+        )
+        task.find_one = Mock(side_effect=[Mock(confidence=0.612), None])
+        task.screenshot = Mock()
+
+        summary = task._format_launcher_diagnostics()
+        self.assertIn("capture=BitBltCaptureMethod", summary)
+        self.assertIn("hwnd=263218 win=1280x720", summary)
+        self.assertIn("frame=(720, 1280, 3)", summary)
+        self.assertIn("0.612", summary)
+        self.assertIn("=none", summary)
+
+        task._save_launcher_timeout_screenshot()
+        task.screenshot.assert_called_once_with(
+            "launcher_click_start_game_timeout",
+            frame=frame,
+            show_box=True,
+        )
