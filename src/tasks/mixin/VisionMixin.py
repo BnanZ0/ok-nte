@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 from ok import BaseTask, Box
 from ok.feature.Feature import Feature
-from ok.feature.FeatureSet import read_from_json
+from ok.feature.FeatureSet import TemplateFormatError, read_feature_crops
 
 from src.Labels import Labels
 from src.utils import clock
@@ -36,7 +36,7 @@ type SiftTemplateCacheValue = tuple[tuple[cv2.KeyPoint, ...], np.ndarray | None]
 
 
 class OriginalFeatureCacheKey(NamedTuple):
-    coco_json: str
+    template_folder: str
     feature_name: object
 
 
@@ -59,7 +59,7 @@ class VisionMixin(BaseTask):
     # feature/template fingerprint/SIFT options -> (template keypoints, template descriptors)
     _sift_template_cache: dict[SiftTemplateCacheKey, SiftTemplateCacheValue] = {}
 
-    # coco json path/feature name -> original, unscaled feature
+    # template folder/feature name -> original, unscaled feature
     _original_feature_cache: dict[OriginalFeatureCacheKey, Feature] = {}
 
     @staticmethod
@@ -234,7 +234,7 @@ class VisionMixin(BaseTask):
         trim_template=-1.0,
     ) -> Box | None:
         """
-        使用 SIFT 在指定区域内查找原始 COCO crop 特征，适合模板和画面存在缩放差异的场景。
+        使用 SIFT 在指定区域内查找原尺寸 PNG 模板, 适合模板和画面存在缩放差异的场景。
 
         :param feature_name: ok feature 名称。
         :param box: 搜索区域；None 表示整张图，也可传 box 名称。
@@ -250,6 +250,9 @@ class VisionMixin(BaseTask):
         :param trim_template: >= 0 时按该比例裁掉模板外圈背景；-1 表示不裁剪。
         :return: 匹配到的 Box；未找到时返回 None。Box 上额外带有 scale/match_count/inlier_count。
         """
+        if isinstance(feature_name, Labels):
+            feature_name = feature_name.value
+
         start_time = self.clock.now()
         diagnostics = {}
 
@@ -287,8 +290,6 @@ class VisionMixin(BaseTask):
         else:
             search_x, search_y = box.x, box.y
             scene = box.crop_frame(frame)
-            if isinstance(feature_name, Labels):
-                feature_name = feature_name.name
             box.name = "search_" + feature_name
             self.draw_boxes(boxes=box, color="blue")
 
@@ -472,28 +473,25 @@ class VisionMixin(BaseTask):
         return finish(None, last_reason)
 
     def get_original_feature_by_name(self, feature_name) -> Feature | None:
-        """读取 COCO 标注中的原始 crop，不按当前游戏分辨率缩放。"""
-        feature_set = getattr(getattr(self, "executor", None), "feature_set", None)
-        coco_json = getattr(feature_set, "coco_json", None)
-        if not coco_json:
+        """读取原尺寸的 PNG 模板。"""
+        feature_set = self.executor.feature_set
+        if feature_set is None or not feature_set.template_folder:
             return None
+        template_folder = feature_set.template_folder
 
-        cache_key = OriginalFeatureCacheKey(coco_json=coco_json, feature_name=feature_name)
+        cache_key = OriginalFeatureCacheKey(template_folder, feature_name)
         cached = self._original_feature_cache.get(cache_key)
         if cached is not None:
             return cached
 
         try:
-            features, _, _, load_success, _ = read_from_json(
-                coco_json,
+            features, _, _, _, _ = read_feature_crops(
+                template_folder,
                 adjust=False,
                 target_category_name=feature_name,
             )
-        except Exception as e:
+        except (OSError, TemplateFormatError) as e:
             self.log_debug(f"load original feature {feature_name} failed: {e}")
-            return None
-
-        if not load_success:
             return None
 
         feature = features.get(feature_name)
