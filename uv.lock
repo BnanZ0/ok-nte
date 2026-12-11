@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -449,7 +449,7 @@ requires-dist = [
     { name = "comtypes", specifier = ">=1.5.0" },
     { name = "librosa", specifier = ">=1.0.1" },
     { name = "mido", specifier = ">=1.3.3" },
-    { name = "ok-script", extras = ["ocr", "qt"], specifier = "==3.0.24" },
+    { name = "ok-script", extras = ["ocr", "qt"], specifier = "==3.0.26" },
     { name = "onnxocr-ppocrv6", specifier = "==0.0.1" },
     { name = "opencc", specifier = ">=1.4.2" },
     { name = "opencv-python", specifier = ">=5.0.0.93" },
@@ -487,7 +487,7 @@ wheels = [
 
 [[package]]
 name = "ok-script"
-version = "3.0.24"
+version = "3.0.26"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mouse" },
@@ -500,9 +500,9 @@ dependencies = [
     { name = "requests" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b4/34/6c06259b699665b0e52810a468705e55bca338f5364b38ea3f688bbec68e/ok_script-3.0.24.tar.gz", hash = "sha256:0060eb03934a98a58f932b55f4ad614918c9270befb3fd7d7348cbf415c9f393", size = 1349523, upload-time = "2026-12-10T01:38:12.731Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/84/e2/5015c131608dacbee88ffc8b3bac926b8013dbdd4f9250c0c075f9a8f402/ok_script-3.0.26.tar.gz", hash = "sha256:7c6a3bdc78f463590803bb8061eb4cf7568d8a003763c407fa7bd2912400f46a", size = 1351787, upload-time = "2026-12-11T01:48:21.928Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d8/bb/1e5e8c4c2dfda03787700b9d2c18c23c8c2fb87e8861d0a9a8b0e1b31ead/ok_script-3.0.24-py3-none-any.whl", hash = "sha256:4fa04775445dfe828f028a2ae1e8110f031582e0067621b72c7437861f4a9a10", size = 953824, upload-time = "2026-12-10T01:38:10.733Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/5a/2c18247199d5339ce2e1221ddb716d11ef0f0ef9daa50b892777303e41d3/ok_script-3.0.26-py3-none-any.whl", hash = "sha256:36f7e2e370406723e175a9233631b16a776fb35c081bc84a9f0b692a7cd099c6", size = 955448, upload-time = "2026-12-11T01:48:20.522Z" },
 ]
 
 [package.optional-dependencies]
