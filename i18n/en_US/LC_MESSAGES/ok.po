@@ -2069,3 +2069,63 @@ msgstr "Super Scrap Lord"
 
 msgid "捏造骰子"
 msgstr "Forged Dice"
+
+msgid "自动轨外之境"
+msgstr "Auto Beyond the Rails"
+
+msgid "自动打轨外之境: 从最低未满星站开始, 自动套用预设编队并连续挑战"
+msgstr "Auto-clear Beyond the Rails: starts from the lowest non-3-star station, applies presets, and challenges continuously"
+
+msgid "目标路线"
+msgstr "Target Route"
+
+msgid "从最低未满星站开始"
+msgstr "Start from the lowest incomplete station"
+
+msgid "起始站序"
+msgstr "Starting Station Index"
+
+msgid "连打站数"
+msgstr "Consecutive Station Count"
+
+msgid "上行线预设队伍"
+msgstr "Upbound Preset Team"
+
+msgid "下行线预设队伍"
+msgstr "Downbound Preset Team"
+
+msgid "每站重新套用预设编队"
+msgstr "Reapply preset formation every station"
+
+msgid "满星后自动领取奖励"
+msgstr "Auto-claim rewards at full stars"
+
+msgid "节理环线"
+msgstr "Joint Loop"
+
+msgid "限时环线"
+msgstr "Time-limited Loop"
+
+msgid "节理环线 = 全日路线; 限时环线每赛季换名, 按卡片位置识别"
+msgstr "Joint Loop = All-day route; Time-limited loop changes name each season and is matched by card position"
+
+msgid "打开时忽略起始站序, 从最低未满星站开始打"
+msgstr "When enabled, ignore the start station index and begin at the lowest non-full-star station"
+
+msgid "关闭自动选站时从第几站开始 (1 = 始发站)"
+msgstr "Starting station number when auto-select is off (1 = First Station)"
+
+msgid "从起始站开始连续挑战的站数 (12 = 打到最后一站)"
+msgstr "Number of consecutive stations to challenge from start (12 = up to the final station)"
+
+msgid "上行线套用的预设队伍编号 (1-4)"
+msgstr "Preset squad index for the Upbound route (1-4)"
+
+msgid "下行线套用的预设队伍编号 (1-4)"
+msgstr "Preset squad index for the Downbound route (1-4)"
+
+msgid "关闭 (默认) 时沿用上一层编队, 只在首次/不一致时进编队界面; 打开则每站都重新套用预设"
+msgstr "Off (default): reuse previous floor squad and only enter lineup on first/mismatch; On: reapply preset at every station"
+
+msgid "打开后满星时在路线图自动打开累计奖励面板并逐项领取"
+msgstr "When enabled, automatically open the accumulated rewards panel on the route map at full stars and claim each reward"
