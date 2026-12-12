@@ -250,6 +250,7 @@ config = {
         ["src.tasks.DartTask", "DartTask"],
         ["src.tasks.AutoRewindCoinTask", "AutoRewindCoinTask"],
         ["src.tasks.AutoShopExchangeTask", "AutoShopExchangeTask"],
+        ["src.tasks.TracklessRealmTask", "TracklessRealmTask"],
         ["src.tasks.FishFrenzyTask", "FishFrenzyTask"],
         # 测试相关
         ["src.tasks.CombatDetectionTestTask", "CombatDetectionTestTask"],
