@@ -190,6 +190,8 @@ def parse_star_total(text, expected_total=None):
             current, total = int(match.group(1)), int(match.group(2))
         except ValueError:
             return None
+        if expected_total is not None and total != expected_total:
+            return None
         if not (0 <= current <= total <= 60):
             return None
         return current
@@ -484,7 +486,10 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
 
     def run(self):
         super().run()
+        self.start_rounds()
         self._confirm_dialog_stuck = 0
+        self._preset_refs = {}
+        self._preset_baselines = {}
         self._migrate_route_config()
         try:
             self.do_run()
@@ -710,9 +715,9 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             raise RoundAbort("teleport button")
         self.operate_click(tp, after_sleep=3)
         self.log_info("已点击传送, 等待到达轨外之境站台")
-        # 传送落地会自动打开路线图面板 (面板盖住世界 HUD), 两种状态都算到位
+        # 传送落地会自动打开路线图面板 (面板盖住世界 HUD), 面板出现才算到位
         if not self.wait_until(
-            lambda: self.is_route_panel_open() or bool(self.is_in_team()),
+            self.is_route_panel_open,
             time_out=self.LOADING_WAIT_TIMEOUT,
             raise_if_not_found=False,
         ):
@@ -744,7 +749,11 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             buttons = self.find_confirms(box=box, threshold=0.72)
             if not buttons:
                 return None
-            return min(buttons, key=lambda b: abs(b.center()[1] - label.center()[1]))
+            best = min(buttons, key=lambda b: abs(b.center()[1] - label.center()[1]))
+            # 只接受与目标环线名同一行的按钮, 不拿另一行的[前往]顶替
+            if abs(best.center()[1] - label.center()[1]) > label.height * 3:
+                return None
+            return best
 
         return self.wait_until(find, time_out=6, raise_if_not_found=False, settle_time=0.3)
 
@@ -1455,8 +1464,8 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             else:
                 self.middle_click(after_sleep=0.2)
                 self.send_key_down("w")
-                self.send_key("lshift")
                 try:
+                    self.send_key("lshift")
                     self.wait_until(
                         lambda: self.in_combat() or self.is_route_panel_open(),
                         time_out=self.TRIGGER_WALK_TIMEOUT,
@@ -1599,7 +1608,6 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                 end_only = 0
                 self.log_info("NPC 对话: 点击[去下一站]")
                 self.operate_click(nxt, after_sleep=3)
-                timer = self.clock.timer(timeout=self.POST_STATION_TIMEOUT)
                 if self.wait_until(
                     self.is_prep_open,
                     time_out=self.LOADING_WAIT_TIMEOUT,
