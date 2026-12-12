@@ -1818,3 +1818,63 @@ msgstr "Frenesi de Pesca"
 
 msgid "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
 msgstr "Apenas farma nível sem vender peixes automaticamente; inicie a tarefa em um local onde a interação com NPC esteja disponível"
+
+msgid "自动轨外之境"
+msgstr "Automático Beyond the Rails"
+
+msgid "自动打轨外之境: 从最低未满星站开始, 自动套用预设编队并连续挑战"
+msgstr "Completa automaticamente Beyond the Rails: começa na estação mais baixa sem todas as estrelas e aplica predefinições"
+
+msgid "目标路线"
+msgstr "Rota alvo"
+
+msgid "从最低未满星站开始"
+msgstr "Começar da estação incompleta mais baixa"
+
+msgid "起始站序"
+msgstr "Índice da estação inicial"
+
+msgid "连打站数"
+msgstr "Número de estações consecutivas"
+
+msgid "上行线预设队伍"
+msgstr "Equipe predefinida de subida"
+
+msgid "下行线预设队伍"
+msgstr "Equipe predefinida de descida"
+
+msgid "每站重新套用预设编队"
+msgstr "Reaplicar formação predefinida em cada estação"
+
+msgid "满星后自动领取奖励"
+msgstr "Resgatar recompensas automaticamente ao completar as estrelas"
+
+msgid "节理环线"
+msgstr "Loop de junção"
+
+msgid "限时环线"
+msgstr "Loop por tempo limitado"
+
+msgid "节理环线 = 全日路线; 限时环线每赛季换名, 按卡片位置识别"
+msgstr "Linha articular = rota diária; a rota limitada muda de nome por temporada e é reconhecida pela posição do cartão"
+
+msgid "打开时忽略起始站序, 从最低未满星站开始打"
+msgstr "Quando ativado, ignora o índice inicial e começa pela estação mais baixa sem todas as estrelas"
+
+msgid "关闭自动选站时从第几站开始 (1 = 始发站)"
+msgstr "Estação inicial quando a seleção automática está desativada (1 = Primeira)"
+
+msgid "从起始站开始连续挑战的站数 (12 = 打到最后一站)"
+msgstr "Quantidade de estações consecutivas para desafiar desde o início (12 = até a última)"
+
+msgid "上行线套用的预设队伍编号 (1-4)"
+msgstr "Número da equipe predefinida para a rota ascendente (1-4)"
+
+msgid "下行线套用的预设队伍编号 (1-4)"
+msgstr "Número da equipe predefinida para a rota descendente (1-4)"
+
+msgid "关闭 (默认) 时沿用上一层编队, 只在首次/不一致时进编队界面; 打开则每站都重新套用预设"
+msgstr "Desativado (padrão): reutiliza a equipe anterior; Ativado: reaplica a predefinição em cada estação"
+
+msgid "打开后满星时在路线图自动打开累计奖励面板并逐项领取"
+msgstr "Quando ativado, abre automaticamente o painel de recompensas acumuladas no mapa de rotas ao completar todas as estrelas e resgata cada recompensa"

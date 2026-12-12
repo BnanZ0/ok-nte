@@ -2075,3 +2075,63 @@ msgstr "Frenesí de pesca"
 
 msgid "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
 msgstr "Solo sube de nivel sin vender pescado automáticamente; inicie la tarea en una posición donde pueda interactuar con el PNJ"
+
+msgid "自动轨外之境"
+msgstr "Automático Beyond the Rails"
+
+msgid "自动打轨外之境: 从最低未满星站开始, 自动套用预设编队并连续挑战"
+msgstr "Completa automáticamente Beyond the Rails: empieza en la estación más baja sin todas las estrellas y aplica formaciones"
+
+msgid "目标路线"
+msgstr "Ruta objetivo"
+
+msgid "从最低未满星站开始"
+msgstr "Empezar desde la estación incompleta más baja"
+
+msgid "起始站序"
+msgstr "Índice de estación inicial"
+
+msgid "连打站数"
+msgstr "Número de estaciones consecutivas"
+
+msgid "上行线预设队伍"
+msgstr "Equipo predefinido de ida"
+
+msgid "下行线预设队伍"
+msgstr "Equipo predefinido de vuelta"
+
+msgid "每站重新套用预设编队"
+msgstr "Volver a aplicar la formación predefinida en cada estación"
+
+msgid "满星后自动领取奖励"
+msgstr "Reclamar recompensas automáticamente con todas las estrellas"
+
+msgid "节理环线"
+msgstr "Bucle de juntura"
+
+msgid "限时环线"
+msgstr "Bucle por tiempo limitado"
+
+msgid "节理环线 = 全日路线; 限时环线每赛季换名, 按卡片位置识别"
+msgstr "Línea articular = ruta permanente; la ruta temporal cambia de nombre cada temporada y se detecta por posición"
+
+msgid "打开时忽略起始站序, 从最低未满星站开始打"
+msgstr "Si se activa, ignora la estación inicial y empieza desde la estación más baja incompleta"
+
+msgid "关闭自动选站时从第几站开始 (1 = 始发站)"
+msgstr "Estación inicial cuando la selección automática está desactivada (1 = Primera)"
+
+msgid "从起始站开始连续挑战的站数 (12 = 打到最后一站)"
+msgstr "Cantidad de estaciones consecutivas a desafiar desde el inicio (12 = hasta la última)"
+
+msgid "上行线套用的预设队伍编号 (1-4)"
+msgstr "Número de formación predefinida para la ruta ascendente (1-4)"
+
+msgid "下行线套用的预设队伍编号 (1-4)"
+msgstr "Número de formación predefinida para la ruta descendente (1-4)"
+
+msgid "关闭 (默认) 时沿用上一层编队, 只在首次/不一致时进编队界面; 打开则每站都重新套用预设"
+msgstr "Desactivado (predeterminado): reutiliza la formación anterior; Activado: reaplica el preajuste en cada estación"
+
+msgid "打开后满星时在路线图自动打开累计奖励面板并逐项领取"
+msgstr "Si se activa, abre automáticamente el panel de recompensas acumuladas en el mapa de rutas al completar todas las estrellas y reclama cada recompensa"

@@ -2044,3 +2044,63 @@ msgstr ""
 
 msgid "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
 msgstr ""
+
+msgid "自动轨外之境"
+msgstr ""
+
+msgid "自动打轨外之境: 从最低未满星站开始, 自动套用预设编队并连续挑战"
+msgstr ""
+
+msgid "目标路线"
+msgstr ""
+
+msgid "从最低未满星站开始"
+msgstr ""
+
+msgid "起始站序"
+msgstr ""
+
+msgid "连打站数"
+msgstr ""
+
+msgid "上行线预设队伍"
+msgstr ""
+
+msgid "下行线预设队伍"
+msgstr ""
+
+msgid "每站重新套用预设编队"
+msgstr ""
+
+msgid "满星后自动领取奖励"
+msgstr ""
+
+msgid "节理环线"
+msgstr ""
+
+msgid "限时环线"
+msgstr ""
+
+msgid "节理环线 = 全日路线; 限时环线每赛季换名, 按卡片位置识别"
+msgstr ""
+
+msgid "打开时忽略起始站序, 从最低未满星站开始打"
+msgstr ""
+
+msgid "关闭自动选站时从第几站开始 (1 = 始发站)"
+msgstr ""
+
+msgid "从起始站开始连续挑战的站数 (12 = 打到最后一站)"
+msgstr ""
+
+msgid "上行线套用的预设队伍编号 (1-4)"
+msgstr ""
+
+msgid "下行线套用的预设队伍编号 (1-4)"
+msgstr ""
+
+msgid "关闭 (默认) 时沿用上一层编队, 只在首次/不一致时进编队界面; 打开则每站都重新套用预设"
+msgstr ""
+
+msgid "打开后满星时在路线图自动打开累计奖励面板并逐项领取"
+msgstr ""
