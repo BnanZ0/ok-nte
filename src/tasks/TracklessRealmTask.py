@@ -699,7 +699,10 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             raise RoundAbort("map popup")
 
         tp = self.wait_until(
-            lambda: self.find_one(
+            lambda: self.find_confirm(
+                box=self.box_of_screen(*TELEPORT_BTN_BOX, name="teleport_btn")
+            )
+            or self.find_one(
                 Labels.trackless_teleport_button,
                 box=self.box_of_screen(*TELEPORT_BTN_BOX, name="teleport_btn"),
                 threshold=0.72,
@@ -742,9 +745,10 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                 label = max(labels, key=lambda b: b.center()[1])
             if label is None:
                 return None
-            buttons = self.find_feature(
+            box = self.box_of_screen(*GOTO_ROW_BOX, name="goto_buttons")
+            buttons = self.find_confirms(box=box, threshold=0.72) or self.find_feature(
                 Labels.trackless_goto_button,
-                box=self.box_of_screen(*GOTO_ROW_BOX, name="goto_buttons"),
+                box=box,
                 threshold=0.72,
                 limit=5,
             )
@@ -1340,7 +1344,10 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
 
     def click_start_challenge(self) -> bool:
         btn = self.wait_until(
-            lambda: self.find_one(
+            lambda: self.find_confirm(
+                box=self.box_of_screen(0.78, 0.855, 0.99, 0.975, name="start_btn")
+            )
+            or self.find_one(
                 Labels.trackless_start_challenge,
                 box=self.box_of_screen(0.78, 0.855, 0.99, 0.975, name="start_btn"),
                 threshold=0.72,
