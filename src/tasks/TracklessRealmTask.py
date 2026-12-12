@@ -597,7 +597,11 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                     name="esc_quit_icon",
                 )
                 self.operate_click(icon, after_sleep=1.5)
-                ok = self.ocr_text_box(re.compile(r"确\s*认"), CONFIRM_OK_BOX)
+                ok = self.find_confirm(
+                    self.box_of_screen(*CONFIRM_OK_BOX, name="confirm_ok")
+                )
+                if ok is None:
+                    ok = self.ocr_text_box(re.compile(r"确\s*认"), CONFIRM_OK_BOX)
                 if ok is not None:
                     self.operate_click(ok, after_sleep=2.5)
             if all(
@@ -1745,10 +1749,13 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             self._confirm_dialog_stuck = 0
             return False
         self._confirm_dialog_stuck += 1
-        ok = self.ocr(
-            box=self.box_of_screen(*CONFIRM_OK_BOX, name="confirm_ok"),
-            match=re.compile(r"确\s*认"),
-        )
+        ok = self.find_confirm(self.box_of_screen(*CONFIRM_OK_BOX, name="confirm_ok"))
+        if ok is None:
+            found_ok = self.ocr(
+                box=self.box_of_screen(*CONFIRM_OK_BOX, name="confirm_ok"),
+                match=re.compile(r"确\s*认"),
+            )
+            ok = found_ok[0] if found_ok else None
         if self._confirm_dialog_stuck > 3:
             self.log_warning("确认弹窗连续点击无效, 用 ESC 菜单重置输入状态")
             self.send_key("esc", after_sleep=1.5)
@@ -1768,9 +1775,9 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                 self.operate_click(icon, after_sleep=2)
             self._confirm_dialog_stuck = 0
             return True
-        if ok:
+        if ok is not None:
             self.log_info("检测到覆盖成绩确认弹窗, 点击[确认]")
-            self.operate_click(ok[0], after_sleep=2)
+            self.operate_click(ok, after_sleep=2)
         else:
             self.log_warning("确认弹窗未找到[确认]按钮")
         return True
