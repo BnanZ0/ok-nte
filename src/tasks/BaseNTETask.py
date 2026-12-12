@@ -382,8 +382,11 @@ class BaseNTETask(
         return True, current, exist_count
 
     def in_world(self) -> bool:
+        return self.world_angle() is not None
+
+    def world_angle(self) -> float | None:
         res = self.check_mini_map_arrow()
-        return len(res) == 1
+        return res[0]["angle"] if len(res) == 1 else None
 
     def check_mini_map_arrow(self) -> list[dict]:
         frame = self.frame

@@ -348,12 +348,39 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
         self.sleep(1)
         self.operate_click(0.609, 0.659, after_sleep=2)
 
+    def _restore_heading(self, initial_angle: float | None) -> None:
+        if initial_angle is None:
+            return
+        for remaining in range(3, -1, -1):
+            current_angle = self.world_angle()
+            delta = (
+                self._normalize_angle(initial_angle - current_angle)
+                if current_angle is not None
+                else None
+            )
+            if delta is not None and abs(delta) <= 45:
+                return
+            if not remaining:
+                break
+            if delta is None:
+                self.sleep(0.2)
+            else:
+                key = "s" if abs(delta) > 135 else ("a" if delta > 0 else "d")
+                self.send_key(key)
+                self.sleep(0.3)
+                self.middle_click()
+                self.sleep(0.75)
+            self.next_frame()
+        self.log_warning("未能确认朝向恢复, 继续战斗流程")
+
     def do_combat_and_claim(self):
         self.log_info("战斗前检查是否有上次未领取的BOSS宝箱")
+        initial_angle = self.world_angle()
         if self.rotate_and_find_treasure():
             self.log_info("发现BOSS宝箱, 跳过战斗")
         else:
             self.log_info("未发现BOSS宝箱, 调用战斗模块")
+            self._restore_heading(initial_angle)
             if self.walk_until_combat(run=True, delay=1):
                 if self.combat_once(retarget_turn=False) is TeamSurvivalStatus.WIPED:
                     self.log_warning("检测到团灭")
