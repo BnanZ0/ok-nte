@@ -9,7 +9,7 @@ from src.char.BaseChar import BaseChar
 from src.char.core.CharRegistry import CharRegistry
 from src.combat.BaseCombatTask import BaseCombatTask, NotInCombatException, SleepCheckSkip
 from src.combat.planner import CombatPlanner
-from src.tasks.DSDFarmTask import DSDFarmTask
+from src.tasks.onetime.DSDFarmTask import DSDFarmTask
 from src.utils.clock import TimePoint
 
 

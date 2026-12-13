@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import src.patches.i18n_patch as i18n_patch
 from src.patches.i18n_patch import _translate_key
-from src.tasks.AnomalyTask import AnomalyTask
+from src.tasks.onetime.AnomalyTask import AnomalyTask
 from src.tasks.BaseStaminaTask import BaseStaminaTask
 
 

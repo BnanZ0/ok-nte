@@ -2,7 +2,7 @@ import unittest
 from itertools import count
 from unittest.mock import patch
 
-from src.tasks.FishingTask import FishingSession, FishingTask
+from src.tasks.onetime.FishingTask import FishingSession, FishingTask
 from src.tasks.flow.scene_flow import SceneFlow, SceneReplan
 from src.tasks.mixin.RoundMixin import RoundState
 

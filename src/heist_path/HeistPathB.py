@@ -183,7 +183,7 @@ class HeistPathB(HeistPathA):
             if self.find_interac():
                 is_open_door = self.lobby_open_door_check()
                 if not is_open_door:
-                    from src.tasks.AutoHeistTask import AbortException
+                    from src.tasks.onetime.AutoHeistTask import AbortException
 
                     raise AbortException("timeout for wait_and_interact")  # 考虑之后加复位或其他
                 else:

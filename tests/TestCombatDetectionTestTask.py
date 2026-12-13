@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from src.tasks.CombatDetectionTestTask import (
+from src.tasks.debug.CombatDetectionTestTask import (
     CombatDetectionTestStats,
     _Avx2BypassYOLO26OpenVINOAsyncDetector,
 )

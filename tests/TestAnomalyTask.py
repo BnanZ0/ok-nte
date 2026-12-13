@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 from ok import CannotFindException, TaskDisabledException, WaitFailedException
 
-from src.tasks.AnomalyTask import AnomalyTask
+from src.tasks.onetime.AnomalyTask import AnomalyTask
 
 
 class FakeDailyTask(AnomalyTask):

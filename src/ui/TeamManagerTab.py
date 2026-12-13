@@ -30,7 +30,7 @@ from src.char.workshop.service import (
     WorkshopPackageService,
 )
 from src.events import communicate
-from src.tasks.DebugCharTask import DebugCharTask, TeamScanResult
+from src.tasks.debug.DebugCharTask import DebugCharTask, TeamScanResult
 from src.ui.features.characters.safety_dialog import confirm_external_code_import
 from src.ui.features.characters.workshop_dialog import (
     BackgroundCall,

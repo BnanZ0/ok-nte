@@ -6,7 +6,7 @@ from unittest.mock import Mock, call, patch
 from ok import CannotFindException, TaskDisabledException, WaitFailedException
 
 from src.combat.BaseCombatTask import TeamSurvivalStatus
-from src.tasks.AnomalyPilgrimage import AnomalyPilgrimage
+from src.tasks.onetime.AnomalyPilgrimage import AnomalyPilgrimage
 
 
 class FakePilgrimage(AnomalyPilgrimage):
@@ -32,11 +32,11 @@ class FakePilgrimage(AnomalyPilgrimage):
 
 class TestAnomalyPilgrimage(unittest.TestCase):
     def setUp(self):
-        templates = self.enterContext(patch("src.tasks.AnomalyPilgrimage.WEEKLYBOSS_ITEM"))
+        templates = self.enterContext(patch("src.tasks.onetime.AnomalyPilgrimage.WEEKLYBOSS_ITEM"))
         templates.list_names.return_value = ("A", "B", "C", "D", "E")
 
     def set_run_date(self, day):
-        now = self.enterContext(patch("src.tasks.AnomalyPilgrimage.datetime"))
+        now = self.enterContext(patch("src.tasks.onetime.AnomalyPilgrimage.datetime"))
         now.now.return_value.astimezone.return_value.date.return_value = day
 
     def test_rotation_settings_are_daily_only(self):

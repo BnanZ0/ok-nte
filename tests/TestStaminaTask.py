@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock
 
 from src.combat.BaseCombatTask import SleepCheckSkip
-from src.tasks.AnomalyTask import AnomalyTask
+from src.tasks.onetime.AnomalyTask import AnomalyTask
 from src.tasks.BaseStaminaTask import BaseStaminaTask, DailyActivity
 
 

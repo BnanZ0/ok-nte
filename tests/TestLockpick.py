@@ -5,7 +5,7 @@ import unittest
 from ok.test.TaskTestCase import TaskTestCase
 
 from src.config import config
-from src.tasks.AutoHeistTask import AutoHeistTask
+from src.tasks.onetime.AutoHeistTask import AutoHeistTask
 
 
 class TestOcrLv(TaskTestCase):

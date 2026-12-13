@@ -104,7 +104,7 @@ class HeistPathC(HeistPathB):
                 self.send_key_down("w")
                 self.wait_and_interact(direction="w", is_lock=False, time_out=5.0)
             else:
-                from src.tasks.AutoHeistTask import AbortException
+                from src.tasks.onetime.AutoHeistTask import AbortException
 
                 raise AbortException("路径中断")
 

@@ -6,9 +6,9 @@ from enum import StrEnum
 from ok import TaskDisabledException
 from ok.util.config import Config
 
-from src.tasks.AnomalyHunter import AnomalyHunter
-from src.tasks.AnomalyPilgrimage import AnomalyPilgrimage
-from src.tasks.AnomalyTask import AnomalyTask
+from src.tasks.onetime.AnomalyHunter import AnomalyHunter
+from src.tasks.onetime.AnomalyPilgrimage import AnomalyPilgrimage
+from src.tasks.onetime.AnomalyTask import AnomalyTask
 from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.daily.CinemaDateTask import CinemaDateTask
 from src.tasks.daily.CoffeeTask import CoffeeTask

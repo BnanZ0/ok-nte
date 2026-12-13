@@ -10,7 +10,7 @@ from ok.util.file import read_json_file, write_json_file
 
 from src.combat.BaseCombatTask import TeamSurvivalStatus
 from src.scene.PositionMap import PositionMap
-from src.tasks.AnomalyHunter import AnomalyHunter
+from src.tasks.onetime.AnomalyHunter import AnomalyHunter
 from src.tasks.BaseStaminaTask import BaseStaminaTask
 from src.utils.game_templates import WORLDBOSS_ITEM
 
@@ -182,7 +182,7 @@ class TestAnomalyHunterWorldBossIntegration(unittest.TestCase):
 
         template = np.zeros((50, 50, 3), dtype=np.uint8)
         mask = np.full((50, 50), 255, dtype=np.uint8)
-        with patch("src.tasks.AnomalyHunter.WORLDBOSS_ITEM") as templates:
+        with patch("src.tasks.onetime.AnomalyHunter.WORLDBOSS_ITEM") as templates:
             templates.get_template.return_value = (template, mask)
             hunter.travel_to_hunter_target("Tear of the Sea")
 
@@ -197,7 +197,7 @@ class TestAnomalyHunterWorldBossIntegration(unittest.TestCase):
         hunter.find_one = Mock(return_value=None)
 
         template = np.zeros((50, 50, 3), dtype=np.uint8)
-        with patch("src.tasks.AnomalyHunter.WORLDBOSS_ITEM") as templates:
+        with patch("src.tasks.onetime.AnomalyHunter.WORLDBOSS_ITEM") as templates:
             templates.get_template.return_value = (template, None)
             with self.assertRaises(CannotFindException):
                 hunter.find_hunter_target("Tear of the Sea")

@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 from src.char.core.CharRegistry import char_registry
 from src.char.custom.CustomCharManager import EXTERNAL_CHARS_DIR, CustomCharManager
 from src.events import communicate
-from src.tasks.DebugCharTask import DebugCharTask
+from src.tasks.debug.DebugCharTask import DebugCharTask
 from src.ui.features.characters.editor_widgets import CharacterTitleLabel, ComboEditorFrame
 from src.ui.features.characters.safety_dialog import confirm_external_code_import
 from src.ui.foundation.dialogs import exec_owned_dialog

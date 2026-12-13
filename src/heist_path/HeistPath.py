@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from src.tasks.AutoHeistTask import AutoHeistTask
+    from src.tasks.onetime.AutoHeistTask import AutoHeistTask
 
     _HeistPathTaskProxy = AutoHeistTask
 else:

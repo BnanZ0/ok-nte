@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 from ok import FinishedException, TaskDisabledException
 
 from src import LAUNCHER_EXE
-from src.tasks.LauncherTask import LauncherTask
+from src.tasks.onetime.LauncherTask import LauncherTask
 
 
 class TestLauncherTask(unittest.TestCase):
@@ -37,9 +37,9 @@ class TestLauncherTask(unittest.TestCase):
         task = self._make_task()
 
         with (
-            patch("src.tasks.LauncherTask.win32gui.IsIconic", side_effect=[False, False]),
-            patch("src.tasks.LauncherTask.win32gui.IsWindowVisible", side_effect=[False, True]),
-            patch("src.tasks.LauncherTask.win32gui.ShowWindow") as show_window,
+            patch("src.tasks.onetime.LauncherTask.win32gui.IsIconic", side_effect=[False, False]),
+            patch("src.tasks.onetime.LauncherTask.win32gui.IsWindowVisible", side_effect=[False, True]),
+            patch("src.tasks.onetime.LauncherTask.win32gui.ShowWindow") as show_window,
         ):
             self.assertTrue(task._restore_window_if_minimized(123, "NTEGame.exe"))
 
@@ -59,8 +59,8 @@ class TestLauncherTask(unittest.TestCase):
         task._find_window_for_process = Mock(return_value=123)
 
         with (
-            patch("src.tasks.LauncherTask.psutil.process_iter", return_value=[Mock(info=proc)]),
-            patch("src.tasks.LauncherTask.win32ts.ProcessIdToSessionId", return_value=2),
+            patch("src.tasks.onetime.LauncherTask.psutil.process_iter", return_value=[Mock(info=proc)]),
+            patch("src.tasks.onetime.LauncherTask.win32ts.ProcessIdToSessionId", return_value=2),
         ):
             self.assertEqual(task._find_process_window(LAUNCHER_EXE), (proc, 123))
 
@@ -78,12 +78,12 @@ class TestLauncherTask(unittest.TestCase):
         sessions = {100: 2, 101: 1, 102: 2}
 
         with (
-            patch("src.tasks.LauncherTask.os.getpid", return_value=100),
+            patch("src.tasks.onetime.LauncherTask.os.getpid", return_value=100),
             patch(
-                "src.tasks.LauncherTask.win32ts.ProcessIdToSessionId",
+                "src.tasks.onetime.LauncherTask.win32ts.ProcessIdToSessionId",
                 side_effect=sessions.__getitem__,
             ),
-            patch("src.tasks.LauncherTask.psutil.process_iter") as process_iter,
+            patch("src.tasks.onetime.LauncherTask.psutil.process_iter") as process_iter,
         ):
             process_iter.return_value = [Mock(info=other_process)]
             self.assertEqual(task._find_process_window(LAUNCHER_EXE), (None, 0))
@@ -99,14 +99,14 @@ class TestLauncherTask(unittest.TestCase):
             self.assertTrue(callback(102, None))
 
         with (
-            patch("src.tasks.LauncherTask.win32gui.EnumWindows", side_effect=enum_windows),
-            patch("src.tasks.LauncherTask.win32gui.IsWindow", return_value=True),
-            patch("src.tasks.LauncherTask.win32gui.IsWindowEnabled", return_value=True),
+            patch("src.tasks.onetime.LauncherTask.win32gui.EnumWindows", side_effect=enum_windows),
+            patch("src.tasks.onetime.LauncherTask.win32gui.IsWindow", return_value=True),
+            patch("src.tasks.onetime.LauncherTask.win32gui.IsWindowEnabled", return_value=True),
             patch(
-                "src.tasks.LauncherTask.win32process.GetWindowThreadProcessId",
+                "src.tasks.onetime.LauncherTask.win32process.GetWindowThreadProcessId",
                 return_value=(0, 1),
             ),
-            patch("src.tasks.LauncherTask.win32gui.IsWindowVisible", side_effect=[True, False]),
+            patch("src.tasks.onetime.LauncherTask.win32gui.IsWindowVisible", side_effect=[True, False]),
         ):
             self.assertEqual(task._find_window_for_process({"pid": 1}), 101)
 
@@ -117,8 +117,8 @@ class TestLauncherTask(unittest.TestCase):
         task.do_run = Mock(side_effect=TaskDisabledException("Timed out"))
 
         with (
-            patch("src.tasks.LauncherTask.BaseNTETask.run", return_value=None),
-            patch("src.tasks.LauncherTask.communicate.quit.emit") as quit_emit,
+            patch("src.tasks.onetime.LauncherTask.BaseNTETask.run", return_value=None),
+            patch("src.tasks.onetime.LauncherTask.communicate.quit.emit") as quit_emit,
         ):
             with self.assertRaises(FinishedException):
                 task.run()
@@ -133,8 +133,8 @@ class TestLauncherTask(unittest.TestCase):
         task.do_run = Mock(side_effect=TaskDisabledException("Timed out"))
 
         with (
-            patch("src.tasks.LauncherTask.BaseNTETask.run", return_value=None),
-            patch("src.tasks.LauncherTask.communicate.quit.emit") as quit_emit,
+            patch("src.tasks.onetime.LauncherTask.BaseNTETask.run", return_value=None),
+            patch("src.tasks.onetime.LauncherTask.communicate.quit.emit") as quit_emit,
         ):
             with self.assertRaisesRegex(TaskDisabledException, "Timed out"):
                 task.run()

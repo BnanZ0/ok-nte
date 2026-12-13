@@ -16,7 +16,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 
-from src.tasks.AnomalyTask import AnomalyTask
+from src.tasks.onetime.AnomalyTask import AnomalyTask
 from src.tasks.daily.DailyRoutineTask import DailyRoutineTask
 from src.ui.DailyRoutineTab import DailyRoutineTab
 from tests.support.qt_events import send_key

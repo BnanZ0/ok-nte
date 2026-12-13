@@ -8,8 +8,8 @@ from ok import TaskDisabledException
 from ok.util.file import read_json_file, write_json_file
 
 from src.combat.BaseCombatTask import BaseCombatTask, SleepCheckSkip
-from src.tasks.AnomalyHunter import AnomalyHunter
-from src.tasks.AnomalyTask import AnomalyTask
+from src.tasks.onetime.AnomalyHunter import AnomalyHunter
+from src.tasks.onetime.AnomalyTask import AnomalyTask
 from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.BaseStaminaTask import BaseStaminaTask, DailyActivity
 from src.tasks.daily.DailyRoutineTask import (

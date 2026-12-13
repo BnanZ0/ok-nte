@@ -19,7 +19,7 @@ from src.char.custom.CustomCharDb import CustomCharDb
 from src.char.custom.CustomCharManager import CustomCharManager
 from src.combat.planner import CombatPlanner
 from src.config import config
-from src.tasks.DebugCharTask import DebugCharTask, TeamScanResult
+from src.tasks.debug.DebugCharTask import DebugCharTask, TeamScanResult
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.ui.CharManagerTab import CharManagerTab
 from src.ui.TeamManagerTab import TeamManagerTab
