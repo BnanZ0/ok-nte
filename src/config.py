@@ -248,6 +248,7 @@ config = {
         ["src.tasks.DSDFarmTask", "DSDFarmTask"],
         ["src.tasks.VolleyballTask", "VolleyballTask"],
         ["src.tasks.DartTask", "DartTask"],
+        ["src.tasks.TracklessRealmTask", "TracklessRealmTask"],
         ["src.tasks.AutoRewindCoinTask", "AutoRewindCoinTask"],
         ["src.tasks.AutoShopExchangeTask", "AutoShopExchangeTask"],
         ["src.tasks.FishFrenzyTask", "FishFrenzyTask"],
