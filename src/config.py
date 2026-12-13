@@ -104,6 +104,7 @@ config = {
         "trigger": {"light": "#AC3652", "dark": "#F09AA8"},
         "group:体力本": {"light": "#2668AA", "dark": "#8ABCF0"},
         "group:都市闲趣": {"light": "#8C651A", "dark": "#E8C27C"},
+        "group:活动": {"light": "#7846B5", "dark": "#CBA6F7"},
     },
     "debug": False,  # Optional, default: False
     "use_gui": True,  # 目前只支持True

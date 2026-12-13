@@ -11,6 +11,8 @@ class DartTask(NTEOneTimeTask, BaseNTETask):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.group_name = "活动"
+        self.group_icon = task_icon("activity")
         self.name = "噗卡乐园 - 命中幸运星"
         self.description = "在可进行NPC交互的位置启动任务"
         self.icon = task_icon("dart")

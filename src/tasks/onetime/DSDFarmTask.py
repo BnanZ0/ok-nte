@@ -7,7 +7,6 @@ from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.ui.icons import task_icon
 from src.utils import html_format as html
 
-
 INST = html.join(
     html.line(
         "手动传送到目标篝火后, "
@@ -40,8 +39,7 @@ EN_INST = html.join(
         bold=True,
     ),
     html.line(
-        "The volcano has two layers. "
-        "Choose the leftmost checkpoint on the <b>bottom layer</b>.",
+        "The volcano has two layers. Choose the leftmost checkpoint on the <b>bottom layer</b>.",
         indent=1,
     ),
     html.line(
@@ -77,6 +75,8 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.group_name = "活动"
+        self.group_icon = task_icon("activity")
         self.name = "九百九十九夜"
         self.icon = task_icon("999_night")
         self.description = "挂机刷经验"

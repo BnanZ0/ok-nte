@@ -7,6 +7,8 @@ from src.ui.icons import task_icon
 class FishFrenzyTask(NTEOneTimeTask, BaseNTETask):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.group_name = "活动"
+        self.group_icon = task_icon("activity")
         self.name = "渔获大作战"
         self.description = "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
         self.icon = task_icon("fish")

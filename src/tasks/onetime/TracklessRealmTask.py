@@ -15,12 +15,12 @@ docs/zh-CN/development/trackless-realm-notes.md):
 import re
 
 import cv2 as cv
-import numpy as np
 from ok import Box, TaskDisabledException
 
 from src.combat.BaseCombatTask import BaseCombatTask
 from src.Labels import Labels
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
+from src.ui.icons import task_icon
 
 ROUTE_DAILY = "节理环线"
 # 赛季换名不影响识别: 下方卡片即限时线, [前往] 按环线名 OCR 就近匹配。
@@ -303,8 +303,7 @@ def avatar_similarity(first, second):
 def compare_avatar_series(reference, actual, threshold=AVATAR_MATCH_THRESHOLD):
     """逐位比对两组头像直方图, 返回 (是否全部达标, 相似度)。"""
     scores = [
-        round(avatar_similarity(first, second), 3)
-        for first, second in zip(reference, actual)
+        round(avatar_similarity(first, second), 3) for first, second in zip(reference, actual)
     ]
     if len(scores) < 4:
         return False, scores
@@ -405,7 +404,8 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         super().__init__(*args, **kwargs)
         # 玩法文案与坐标标定只对国服简中客户端有效, 框架按此属性隐藏任务。
         self.supported_languages = ["zh_CN"]
-        self.name = "自动轨外之境"
+        self.name = "轨外之境"
+        self.icon = task_icon("ghost_train")
         # 不设 group_name, 让任务留在「手动」/On-demand 标签而不是「活动」分组。
         self.description = "自动打轨外之境: 从最低未满星站开始, 自动套用预设编队并连续挑战"
         self.instructions = (
@@ -476,9 +476,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                     "关闭 (默认) 时沿用上一层编队, 只在首次/不一致时进编队界面; "
                     "打开则每站都重新套用预设"
                 ),
-                self.CONF_CLAIM_REWARD: (
-                    "打开后满星时在路线图自动打开累计奖励面板并逐项领取"
-                ),
+                self.CONF_CLAIM_REWARD: ("打开后满星时在路线图自动打开累计奖励面板并逐项领取"),
             }
         )
         # 注意: 任务构造时 self.config 尚未创建 (框架稍后 load_config), 旧赛季名
@@ -544,9 +542,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                             # NPC 对话判定行程应结束 (无[去下一站]): 提前收尾,
                             # 不把剩余计划站点当失败。
                             remaining = stations[idx + 1 :]
-                            self.log_info(
-                                f"对话判定行程结束, 跳过剩余计划站点: {remaining}"
-                            )
+                            self.log_info(f"对话判定行程结束, 跳过剩余计划站点: {remaining}")
                             self.info_set("计划站序", f"{stations[0]} ~ {station}")
                             break
                     else:
@@ -602,17 +598,12 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                     name="esc_quit_icon",
                 )
                 self.operate_click(icon, after_sleep=1.5)
-                ok = self.find_confirm(
-                    self.box_of_screen(*CONFIRM_OK_BOX, name="confirm_ok")
-                )
+                ok = self.find_confirm(self.box_of_screen(*CONFIRM_OK_BOX, name="confirm_ok"))
                 if ok is None:
                     ok = self.ocr_text_box(re.compile(r"确\s*认"), CONFIRM_OK_BOX)
                 if ok is not None:
                     self.operate_click(ok, after_sleep=2.5)
-            if all(
-                self.read_wave() is None and not self.read_station_line()
-                for _ in range(3)
-            ):
+            if all(self.read_wave() is None and not self.read_station_line() for _ in range(3)):
                 return True
             self.sleep(0.8)
         self.send_key("esc", after_sleep=1)
@@ -848,12 +839,15 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         claimed = 0
         idle_scrolls = 0
         for _ in range(self.CLAIM_SCROLL_MAX):
-            buttons = self.find_feature(
-                Labels.f1_activity_mission,
-                box=self.box_of_screen(*CLAIM_BUTTON_BOX, name="claim_buttons"),
-                threshold=0.72,
-                limit=8,
-            ) or []
+            buttons = (
+                self.find_feature(
+                    Labels.f1_activity_mission,
+                    box=self.box_of_screen(*CLAIM_BUTTON_BOX, name="claim_buttons"),
+                    threshold=0.72,
+                    limit=8,
+                )
+                or []
+            )
             if buttons:
                 idle_scrolls = 0
                 for button in buttons:
@@ -891,9 +885,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
 
     def is_prep_open(self) -> bool:
         """站点准备页特征: 右下角[开始挑战]按钮 (路线图同屏也有第N站标题, 不能当依据)。"""
-        boxes = self.ocr(
-            box=self.box_of_screen(0.74, 0.84, 0.998, 0.985, name="prep_start")
-        )
+        boxes = self.ocr(box=self.box_of_screen(0.74, 0.84, 0.998, 0.985, name="prep_start"))
         return "开始挑战" in "".join(box.name for box in boxes)
 
     def close_route_panel(self):
@@ -918,9 +910,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
 
     def read_star_total(self, expected_total=None):
         boxes = self.ocr(box=self.box_of_screen(*STAR_TOTAL_BOX, name="star_total"))
-        return parse_star_total(
-            "".join(box.name for box in boxes), expected_total=expected_total
-        )
+        return parse_star_total("".join(box.name for box in boxes), expected_total=expected_total)
 
     def read_visible_station_numbers(self):
         """站点票列表里可见的站点数字框 {站序: Box}, 仅认票号列并按分辨率缩放行距."""
@@ -942,7 +932,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         counts = []
         for ratio in STAR_X_RATIOS:
             x = int(self.width * ratio)
-            patch = frame[max(0, y - radius):y + radius, max(0, x - radius):x + radius]
+            patch = frame[max(0, y - radius) : y + radius, max(0, x - radius) : x + radius]
             counts.append(count_gold_pixels(patch, scale_factor=area_scale))
         return counts
 
@@ -1002,13 +992,9 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         return scan, early_station
 
     def find_first_unfull_station(self, station_total: int):
-        scan, early_station = self.scan_station_stars(
-            station_total, stop_at_unfull=True
-        )
+        scan, early_station = self.scan_station_stars(station_total, stop_at_unfull=True)
         if early_station is not None:
-            self.log_info(
-                f"站点星数(扫描到第{early_station}站): {scan}; 从第{early_station}站开始"
-            )
+            self.log_info(f"站点星数(扫描到第{early_station}站): {scan}; 从第{early_station}站开始")
             return early_station
         station = first_unfull_station(scan, station_total)
         if station is not None:
@@ -1143,7 +1129,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         cx = round(center_x * self.width / 1920)
         cy = round(center_y * self.height / 1080)
         radius = max(16, round(AVATAR_CROP_RADIUS * self.width / 1920))
-        return frame[max(0, cy - radius):cy + radius, max(0, cx - radius):cx + radius]
+        return frame[max(0, cy - radius) : cy + radius, max(0, cx - radius) : cx + radius]
 
     def read_preset_avatar_hists(self, team: int):
         y = PRESET_AVATAR_Y[team]
@@ -1183,9 +1169,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             self.log_info(f"{line} 已套用预设队伍{team} (头像相似度 {scores})")
             self._remember_preset_baseline(line, team)
         else:
-            self.log_error(
-                f"{line} 套用预设队伍{team}后头像核验不一致: {scores}", notify=True
-            )
+            self.log_error(f"{line} 套用预设队伍{team}后头像核验不一致: {scores}", notify=True)
         return matched
 
     def _preset_reference(self, line: str, team: int):
@@ -1236,9 +1220,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                 break
             self.sleep(self.CACHED_FORMATION_SETTLE)
         if not matched:
-            self.log_error(
-                f"{line} 准备页编队与预设队伍{team}不一致: {scores}", notify=True
-            )
+            self.log_error(f"{line} 准备页编队与预设队伍{team}不一致: {scores}", notify=True)
             return False
         self._remember_preset_reference(line, team)
         return True
@@ -1621,9 +1603,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                 # 确认后才判定 (单帧缺读就结束会把正常行程提前收尾)。
                 end_only += 1
                 if end_only >= 2:
-                    self.log_info(
-                        "NPC 对话无[去下一站], 判定路线无可继续站点, 结束行程"
-                    )
+                    self.log_info("NPC 对话无[去下一站], 判定路线无可继续站点, 结束行程")
                     self.exit_run()
                     return False
                 self.sleep(0.8)
@@ -1738,7 +1718,6 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         )
         return parse_wave_text("".join(b.name for b in boxes))
 
-
     def handle_confirm_dialog(self) -> bool:
         """点[确认]覆盖成绩继续挑战; 点击无效时用 ESC 菜单重置输入。"""
         found = self.ocr(
@@ -1781,7 +1760,6 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         else:
             self.log_warning("确认弹窗未找到[确认]按钮")
         return True
-
 
     def handle_buff_popup(self) -> bool:
         """进站 buff 介绍弹窗 (点击空白区域关闭); 出现时点空白角落关掉。"""
