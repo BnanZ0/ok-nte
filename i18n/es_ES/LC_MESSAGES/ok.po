@@ -2075,3 +2075,9 @@ msgstr "Frenesí de pesca"
 
 msgid "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
 msgstr "Solo sube de nivel sin vender pescado automáticamente; inicie la tarea en una posición donde pueda interactuar con el PNJ"
+
+msgid "未在配置或注册表中找到启动器路径, 请手动启动异环启动器"
+msgstr "No se encontró la ruta del lanzador en la configuración ni en el registro. Inicia manualmente el lanzador de NTE."
+
+msgid "无法从路径启动异环启动器: {launcher_path}"
+msgstr "No se pudo iniciar el lanzador de NTE desde la ruta: {launcher_path}"

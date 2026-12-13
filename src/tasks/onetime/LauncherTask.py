@@ -130,14 +130,21 @@ class LauncherTask(BaseNTETask):
         else:
             launcher_path = self._get_launcher_path()
             if not launcher_path:
-                self.log_error("Launcher path was not found in config or registry")
+                self.log_error(
+                    self.tr("未在配置或注册表中找到启动器路径, 请手动启动异环启动器"), notify=True
+                )
                 raise TaskDisabledException(
                     "Launcher path not found. Please set Launcher Path to a launcher executable"
                 )
 
             self.log_info(f"Starting launcher from configured path: {launcher_path}")
             if not execute(launcher_path):
-                self.log_error(f"Failed to start launcher from path: {launcher_path}")
+                self.log_error(
+                    self.tr("无法从路径启动异环启动器: {launcher_path}").format(
+                        launcher_path=launcher_path
+                    ),
+                    notify=True,
+                )
                 raise TaskDisabledException(f"Invalid launcher path: {launcher_path}")
 
         launcher_proc = self._wait_for_process(

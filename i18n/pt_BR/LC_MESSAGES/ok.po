@@ -1818,3 +1818,9 @@ msgstr "Frenesi de Pesca"
 
 msgid "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
 msgstr "Apenas farma nível sem vender peixes automaticamente; inicie a tarefa em um local onde a interação com NPC esteja disponível"
+
+msgid "未在配置或注册表中找到启动器路径, 请手动启动异环启动器"
+msgstr "O caminho do launcher não foi encontrado na configuração ou no registro. Inicie o launcher do NTE manualmente."
+
+msgid "无法从路径启动异环启动器: {launcher_path}"
+msgstr "Falha ao iniciar o launcher do NTE a partir do caminho: {launcher_path}"

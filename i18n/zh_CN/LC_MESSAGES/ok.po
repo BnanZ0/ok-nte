@@ -2044,3 +2044,9 @@ msgstr ""
 
 msgid "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
 msgstr ""
+
+msgid "未在配置或注册表中找到启动器路径, 请手动启动异环启动器"
+msgstr ""
+
+msgid "无法从路径启动异环启动器: {launcher_path}"
+msgstr ""

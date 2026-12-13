@@ -2075,3 +2075,9 @@ msgstr "Fishing Frenzy"
 
 msgid "只刷等级不自动卖鱼, 在可进行NPC交互的位置启动任务"
 msgstr "Farms level only without automatically selling fish; start the task at a location where NPC interaction is available"
+
+msgid "未在配置或注册表中找到启动器路径, 请手动启动异环启动器"
+msgstr "Launcher path was not found in config or registry. Please start the NTE launcher manually."
+
+msgid "无法从路径启动异环启动器: {launcher_path}"
+msgstr "Failed to start NTE launcher from path: {launcher_path}"
