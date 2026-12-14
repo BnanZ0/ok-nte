@@ -1830,3 +1830,6 @@ msgstr "Seguir a bola"
 
 msgid "自动调整视角并移动到落点。关闭后, 刷经验和闯关仍会复读接球/传球, 周赛仅发球和扣球。"
 msgstr "Ajusta a câmera e vai até onde a bola vai cair. Quando desativado, os modos de EXP e desafio continuam repetindo a recepção e o passe. No torneio semanal, apenas o saque e a cortada são automáticos."
+
+msgid "活动"
+msgstr "Evento"

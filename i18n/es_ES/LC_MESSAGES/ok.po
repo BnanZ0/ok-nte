@@ -2087,3 +2087,6 @@ msgstr "Perseguir el balón"
 
 msgid "自动调整视角并移动到落点。关闭后, 刷经验和闯关仍会复读接球/传球, 周赛仅发球和扣球。"
 msgstr "Ajusta la cámara y se mueve a donde caerá el balón. Al desactivarlo, los modos de EXP y desafío siguen repitiendo la recepción y el pase. En el torneo semanal solo se automatizan el saque y el remate."
+
+msgid "活动"
+msgstr "Evento"
