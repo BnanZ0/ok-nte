@@ -321,7 +321,11 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
                     return result
 
     def rotate_and_find_treasure(self):
-        return self.rotate_and_find(self.find_boss_treasure, self.is_boss)
+        def find():
+            interacs = self.find_interac()
+            return interacs[0] if interacs else self.find_boss_treasure()
+
+        return self.rotate_and_find(find, self.is_boss)
 
     def walk_to_boss_treasure(self):
         if self.rotate_and_find_treasure():
