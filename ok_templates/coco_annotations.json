@@ -377,6 +377,12 @@
       "file_name": "62.png",
       "width": 1920,
       "height": 1080
+    },
+    {
+      "id": 67,
+      "file_name": "64.png",
+      "width": 2560,
+      "height": 1440
     }
   ],
   "annotations": [
@@ -1874,6 +1880,32 @@
       ],
       "area": 5244,
       "iscrowd": 0
+    },
+    {
+      "id": 116,
+      "image_id": 67,
+      "category_id": 116,
+      "bbox": [
+        981,
+        1054,
+        90,
+        88
+      ],
+      "area": 7920,
+      "iscrowd": 0
+    },
+    {
+      "id": 117,
+      "image_id": 67,
+      "category_id": 117,
+      "bbox": [
+        2501,
+        582,
+        28,
+        24
+      ],
+      "area": 672,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -2450,6 +2482,16 @@
     {
       "id": 115,
       "name": "trackless_reward_entry",
+      "supercategory": ""
+    },
+    {
+      "id": 116,
+      "name": "volleyball_land_mark",
+      "supercategory": ""
+    },
+    {
+      "id": 117,
+      "name": "volleyball_mouse_icon",
       "supercategory": ""
     }
   ]

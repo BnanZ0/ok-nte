@@ -2081,3 +2081,9 @@ msgstr "No se encontró la ruta del lanzador en la configuración ni en el regis
 
 msgid "无法从路径启动异环启动器: {launcher_path}"
 msgstr "No se pudo iniciar el lanzador de NTE desde la ruta: {launcher_path}"
+
+msgid "自动追球"
+msgstr "Perseguir el balón"
+
+msgid "自动调整视角并移动到落点。关闭后, 刷经验和闯关仍会复读接球/传球, 周赛仅发球和扣球。"
+msgstr "Ajusta la cámara y se mueve a donde caerá el balón. Al desactivarlo, los modos de EXP y desafío siguen repitiendo la recepción y el pase. En el torneo semanal solo se automatizan el saque y el remate."

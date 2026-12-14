@@ -2081,3 +2081,9 @@ msgstr "Launcher path was not found in config or registry. Please start the NTE 
 
 msgid "无法从路径启动异环启动器: {launcher_path}"
 msgstr "Failed to start NTE launcher from path: {launcher_path}"
+
+msgid "自动追球"
+msgstr "Auto Chase"
+
+msgid "自动调整视角并移动到落点。关闭后, 刷经验和闯关仍会复读接球/传球, 周赛仅发球和扣球。"
+msgstr "Adjusts the camera and moves to the landing spot. When off, Farm EXP and Auto Challenge still repeat receive/pass. Weekly matches only automate serves and spikes."

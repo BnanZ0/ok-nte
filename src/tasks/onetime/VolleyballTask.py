@@ -8,9 +8,21 @@ from src.ui.icons import task_icon
 from src.utils import html_format as html
 
 INST = html.join(
+    html.line(f"使用前请在游戏内{html.inline('关闭自动扣球', '#FF5555', bold=True)}。"),
+    html.gap(),
+    html.line(f"<b>自动追球</b> {html.inline('— 默认开启', '#9AA0A6')}"),
+    html.line(
+        "开启: <b>每局开始会将游戏切到前台</b>调整视角, 全模式自动追球并接传球",
+        indent=1,
+    ),
+    html.line(
+        "关闭: 不切前台; 刷经验、自动闯关仍自动接传球, 自动周赛仅自动发球与扣球",
+        indent=1,
+    ),
+    html.gap(),
     html.line(f"<b>刷经验</b> {html.inline('— 进入比赛后开始', '#9AA0A6')}"),
     html.line(
-        "局内自动接传球、移动与扣球, 结束后自动点击「重新开始」循环刷经验",
+        "局内自动接传球与扣球, 结束后自动点击「重新开始」循环刷经验",
         indent=1,
     ),
     html.gap(),
@@ -26,22 +38,35 @@ INST = html.join(
         "(需保留空位以触发录制), 开始后等待弹窗提示, "
         "按指引依次点击球员 1、球员 2 (<b>请勿点击「开始比赛」</b>)",
         "录制完成后将自动开始并推进周赛; 如需更换球员, 可点击配置中的「重置记录」",
-        "默认仅自动发球与扣球; 如需自动接球/传球, 请开启子配置「复读接球/传球」",
     ),
 )
 
 EN_INST = html.join(
+    html.line(
+        f"Please {html.inline('turn off Auto Spike', '#FF5555', bold=True)} "
+        "in game before starting."
+    ),
+    html.gap(),
+    html.line(f"<b>Auto Chase</b> {html.inline('— Enabled by default', '#9AA0A6')}"),
+    html.line(
+        "On: <b>Brings the game to the foreground at the start of each match</b> "
+        "to adjust the camera; all modes automatically chase, receive, and pass.",
+        indent=1,
+    ),
+    html.line(
+        "Off: Does not switch to foreground; Farm EXP and Auto Challenge still "
+        "auto receive/pass, while Auto Weekly Contest only automates serving and spiking.",
+        indent=1,
+    ),
+    html.gap(),
     html.line(f"<b>Farm EXP</b> {html.inline('— Start after entering a match', '#9AA0A6')}"),
     html.line(
-        "Automatically receives, passes, moves, and spikes, then clicks [Restart] "
+        "Automatically receives, passes, and spikes, then clicks [Restart] "
         "after each match to repeat.",
         indent=1,
     ),
     html.gap(),
-    html.line(
-        "<b>Auto Challenge</b> "
-        f"{html.inline('— Start after entering a match', '#9AA0A6')}"
-    ),
+    html.line(f"<b>Auto Challenge</b> {html.inline('— Start after entering a match', '#9AA0A6')}"),
     html.line(
         "Plays automatically. Clicks [Next] after earning 3 stars or [Restart] to retry.",
         indent=1,
@@ -58,8 +83,6 @@ EN_INST = html.join(
         "(<b>do not click [Start Match]</b>)",
         "After recording, the task automatically starts and advances matches. "
         "Use [Reset Record] in settings if you need to re-select players",
-        "Only auto-serve and auto-spike are enabled by default. "
-        "Enable [Repeat Receive/Pass] if you also want automatic receiving and passing",
     ),
 )
 
@@ -86,7 +109,7 @@ EN_RECORD_NOTIFICATION = (
 
 class VolleyballTask(NTEOneTimeTask, RecordTask):
     CONF_MODE = "模式"
-    CONF_REPEAT_RECEIVE_PASS = "复读接球/传球"
+    CONF_AUTO_CHASE = "自动追球"
     MODE_EXP = "刷经验"
     MODE_AUTO = "自动闯关"
     MODE_SUP = "辅助扣发球"
@@ -102,26 +125,23 @@ class VolleyballTask(NTEOneTimeTask, RecordTask):
         self.default_config.update(
             {
                 self.CONF_MODE: self.MODE_EXP,
-                self.CONF_REPEAT_RECEIVE_PASS: False,
+                self.CONF_AUTO_CHASE: True,
             }
+        )
+        self.config_description[self.CONF_AUTO_CHASE] = (
+            "自动调整视角并移动到落点。关闭后, 刷经验和闯关仍会复读接球/传球, 周赛仅发球和扣球。"
         )
         self.config_type.update(
             {
                 self.CONF_MODE: {
                     "type": "drop_down",
                     "options": self.MODES,
-                    "sub_configs": {
-                        self.MODE_WC: [
-                            self.CONF_REPEAT_RECEIVE_PASS,
-                            self.CONF_RESET_RECORD,
-                        ]
-                    },
+                    "sub_configs": {self.MODE_WC: [self.CONF_RESET_RECORD]},
                 }
             }
         )
         self.instructions = (INST, EN_INST)
         self.sleep_check_interval = 0.2
-        self._play_count = 0
         self._wc_next = False
         self.RECORD_NOTIFICATION = (
             RECORD_NOTIFICATION if self.is_chinese() else EN_RECORD_NOTIFICATION
@@ -150,13 +170,23 @@ class VolleyballTask(NTEOneTimeTask, RecordTask):
             self.handle_monthly_card()
 
     def auto_play(self):
-        self._play_count = 0
         skip_task = self.get_task_by_class(SkipDialogTask)
-        switch_key = False
-        key = "j"
+        self._receive_key = "j"
         in_game = True
+        first_match = True
+        new_match = True
         while True:
             if self.find_exit():
+                if new_match and self.auto_chase_enabled():
+                    self.sleep(0.5)
+                    if not self.prepare_overhead_view(first_match):
+                        self.log_warning(
+                            "Volleyball camera setup failed, continuing landing search"
+                        )
+                    first_match = new_match = False
+                    if not self.find_exit():
+                        continue
+
                 if not in_game:
                     self._wc_next = False
                     self.log_info("round begin")
@@ -176,39 +206,120 @@ class VolleyballTask(NTEOneTimeTask, RecordTask):
                     self.sleep(0.6)
                     self.send_key("k")
 
-                key, switch_key = self.play_once(key, switch_key)
+                self.play_once()
             else:
                 if in_game:
                     self.log_info("round end")
                 in_game = False
-                self.handle_match_end()
+                if self.handle_match_end():
+                    new_match = True
                 skip_task.check_skip()
-            self.sleep(0.1)
+            self.sleep(0.03 if in_game and self.auto_chase_enabled() else 0.1)
 
-    def play_once(self, key, switch_key):
-        match (
-            self.config.get(self.CONF_MODE),
-            self.config.get(self.CONF_REPEAT_RECEIVE_PASS, False),
-        ):
-            case (self.MODE_EXP | self.MODE_AUTO, _) | (self.MODE_WC, True):
-                if self._play_count >= 4:
-                    self.sleep(0.5)
-                    self.send_key("a", down_time=0.1)
-                    self.sleep(0.1)
-                    self.send_key("s", down_time=0.1)
-                    self._play_count = 0
-                    return key, switch_key
+    def auto_chase_enabled(self):
+        return self.config.get(self.CONF_MODE) in self.MODES and self.config.get(
+            self.CONF_AUTO_CHASE, True
+        )
 
-                if self.send_key(key, interval=0.5):
-                    self._play_count += 1
-                    return ("j" if switch_key else "k"), not switch_key
-        return key, switch_key
+    def play_once(self):
+        if self.auto_chase_enabled():
+            if self.track_landing():
+                return
+        elif self.config.get(self.CONF_MODE) not in (self.MODE_EXP, self.MODE_AUTO):
+            return
+        self.repeat_receive_pass(interval=0.5)
+
+    def repeat_receive_pass(self, interval):
+        if self.send_key(self._receive_key, interval=interval, action_name="volleyball_hit"):
+            self._receive_key = "k" if self._receive_key == "j" else "j"
+
+    def prepare_overhead_view(self, first_match):
+        if not self.bring_to_front(after_sleep=0.2):
+            return False
+        if first_match and not self.select_player_view():
+            return False
+        if not self.is_foreground() or not self.move_mouse_relative(0, 4800):
+            return False
+        self.sleep(0.25)
+        return True
+
+    def select_player_view(self):
+        # 主控和主控远都有鼠标图标, 先找到无图标的排球视角再切一次。
+        for step in range(3):
+            self.next_frame()
+            if not self.find_exit() or not self.is_foreground():
+                return False
+            ball_view = not self.find_one(Labels.volleyball_mouse_icon)
+            if step == 2 and not ball_view:
+                return False
+            self.send_key("z", after_sleep=0.3)
+            if ball_view:
+                break
+        return bool(
+            self.wait_until(
+                lambda: self.find_exit() and self.find_one(Labels.volleyball_mouse_icon),
+                time_out=1,
+                settle_time=0,
+            )
+        )
+
+    def find_landing(self):
+        return self.find_one(
+            Labels.volleyball_land_mark,
+            target_height=360,
+            box=self.box_of_screen(0.2, 0, 0.8, 1, hcenter=True),
+            threshold=0.78,
+        )
+
+    def landing_directions(self, mark):
+        # 俯视时角色脚下的绿圈位于屏幕中心, 按落点大小留出停步范围。
+        x, y = mark.center()
+        dx, dy = x - self.width / 2, y - self.height / 2
+        directions = set()
+        if abs(dx) > mark.width:
+            directions.add("d" if dx > 0 else "a")
+        if abs(dy) > mark.height:
+            directions.add("s" if dy > 0 else "w")
+        return directions
+
+    def track_landing(self):
+        mark = self.find_landing()
+        if not mark:
+            return False
+
+        held = set()
+        try:
+            while mark:
+                directions = self.landing_directions(mark)
+                for key in held - directions:
+                    self.send_key_up(key)
+                    held.remove(key)
+                if not directions:
+                    self.repeat_receive_pass(interval=0.15)
+                    break
+                for key in directions - held:
+                    self.send_key_down(key)
+                    held.add(key)
+
+                # 持续按住仍需移动的方向, 画面中断时及时松键。
+                if self.executor.next_frame(time_out=0.15) is None:
+                    break
+                if not self.find_exit() or self.is_spike():
+                    break
+                mark = self.find_landing()
+        finally:
+            # 任务停止后 send_key_up 可能被 executor 的取消检查拦截。
+            for key in held:
+                self.executor.interaction.send_key_up(key)
+        return True
 
     def handle_match_end(self):
+        # 回合切换也会暂时隐藏退出图标, 只有结算或开赛操作才标记下一场。
         match self.config.get(self.CONF_MODE):
             case self.MODE_EXP:
                 if box := self.find_one(Labels.volleyball_restart):
                     self.operate_click(box, after_sleep=0.5)
+                    return True
             case self.MODE_AUTO:
                 if box := self.find_one(Labels.volleyball_restart):
                     self.sleep(1)
@@ -222,10 +333,12 @@ class VolleyballTask(NTEOneTimeTask, RecordTask):
                         )
                 if box:
                     self.operate_click(box, after_sleep=0.5)
+                    return True
             case self.MODE_WC:
                 if box := self.find_one(Labels.volleyball_wc_next):
                     self._wc_next = True
                     self.operate_click(box, after_sleep=0.5)
+                    return True
                 elif wc_start := self.find_one(
                     Labels.volleyball_wc_start, horizontal_variance=0.05, vertical_variance=0.05
                 ):
@@ -237,8 +350,10 @@ class VolleyballTask(NTEOneTimeTask, RecordTask):
                         )
                         self.sleep(1)
                     self.operate_click(wc_start, after_sleep=0.5)
+                    return True
                 elif self._wc_next:
                     self.click(0.9859, 0.9764, interval=1)
+        return False
 
     def is_service(self):
         from src import text_white_color

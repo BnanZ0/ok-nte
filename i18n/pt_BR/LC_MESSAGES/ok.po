@@ -1824,3 +1824,9 @@ msgstr "O caminho do launcher não foi encontrado na configuração ou no regist
 
 msgid "无法从路径启动异环启动器: {launcher_path}"
 msgstr "Falha ao iniciar o launcher do NTE a partir do caminho: {launcher_path}"
+
+msgid "自动追球"
+msgstr "Seguir a bola"
+
+msgid "自动调整视角并移动到落点。关闭后, 刷经验和闯关仍会复读接球/传球, 周赛仅发球和扣球。"
+msgstr "Ajusta a câmera e vai até onde a bola vai cair. Quando desativado, os modos de EXP e desafio continuam repetindo a recepção e o passe. No torneio semanal, apenas o saque e a cortada são automáticos."

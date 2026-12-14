@@ -109,6 +109,8 @@ class Labels(str, Enum):
     ult_ready = 'ult_ready'
     unlimit_gift = 'unlimit_gift'
     volleyball_empty_player = 'volleyball_empty_player'
+    volleyball_land_mark = 'volleyball_land_mark'
+    volleyball_mouse_icon = 'volleyball_mouse_icon'
     volleyball_next = 'volleyball_next'
     volleyball_restart = 'volleyball_restart'
     volleyball_star = 'volleyball_star'
