@@ -1,4 +1,4 @@
-if __name__ == "__main__":
+def main(*, debug: bool = False):
     import multiprocessing
 
     multiprocessing.freeze_support()
@@ -16,9 +16,15 @@ if __name__ == "__main__":
     from src.config import config
     from src.patches.startup_patches import install_startup_patches
 
-    install_startup_patches(config)
+    if debug:
+        config["debug"] = True
+    install_startup_patches()
 
     import ok
 
     ok_instance = ok.OK(config)
     ok_instance.start()
+
+
+if __name__ == "__main__":
+    main()

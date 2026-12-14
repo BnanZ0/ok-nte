@@ -7,7 +7,8 @@ from src.patches.task_group_filter_patch import install_task_group_filter_patch
 from src.patches.theme_patch import install_theme_patch
 
 
-def install_startup_patches(config):
+def install_startup_patches():
+    from src.config import config
     install_i18n_patch()
     if config.get("debug"):
         run_code_tab = ["src.ui.RunCodeTab", "RunCodeTab"]
