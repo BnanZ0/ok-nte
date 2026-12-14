@@ -8,18 +8,21 @@ from ok import TaskDisabledException
 from ok.util.file import read_json_file, write_json_file
 
 from src.combat.BaseCombatTask import BaseCombatTask, SleepCheckSkip
-from src.tasks.onetime.AnomalyHunter import AnomalyHunter
-from src.tasks.onetime.AnomalyTask import AnomalyTask
 from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.BaseStaminaTask import BaseStaminaTask, DailyActivity
 from src.tasks.daily.DailyRoutineTask import (
+    FAILED_REASON_MAX_WIDTH,
     DailyRoutineTask,
+    _display_width,
+    format_failed_item,
     routine_has_active_tasks,
     selected_routine_tasks,
     selection_is_complete,
     start_routine_tasks,
 )
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
+from src.tasks.onetime.AnomalyHunter import AnomalyHunter
+from src.tasks.onetime.AnomalyTask import AnomalyTask
 
 
 class TestDailyRoutineConfig(unittest.TestCase):
@@ -299,7 +302,9 @@ class TestDailyRoutineConfig(unittest.TestCase):
                 patch("ok.util.config.write_json_file", wraps=write_json_file) as write_config,
             ):
                 routine_task.on_create()
-                self.assertEqual(read_json_file(config_path)[task_id][target_key], "Tear of the Sea")
+                self.assertEqual(
+                    read_json_file(config_path)[task_id][target_key], "Tear of the Sea"
+                )
                 write_config.assert_called_once()
 
                 config = routine_task.daily_task_config(task_id, hunter, schema)
@@ -343,6 +348,8 @@ class TestDailyRoutineStart(unittest.TestCase):
         first = Mock(name="领取", enabled=False, running=False)
         second = Mock(name="一咖舍", enabled=False, running=False)
         for child in (first, second):
+            child.info = {}
+            child.info_clear = child.info.clear
             child.sleep_check_interval = 1
             child.config = {}
             child.default_config = {}
@@ -715,3 +722,261 @@ class TestDailyRoutineExecution(unittest.TestCase):
         self.assertIs(child.config, original_config)
         self.assertIsNone(task._active_routine_task)
         self.assertEqual(task.sleep_check_interval, 1)
+
+
+class TestDailyReportFailureFormatting(unittest.TestCase):
+    def test_format_failed_item_without_or_blank_reason_omits_subline(self):
+        for reason in (None, "", "   \n\t  "):
+            with self.subTest(reason=reason):
+                self.assertEqual(format_failed_item("Coffee", reason), "• Coffee")
+
+    def test_format_failed_item_formats_short_reasons_and_collapses_whitespace(self):
+        self.assertEqual(
+            format_failed_item("咖啡馆", "未找到交互按钮"),
+            "• 咖啡馆\n  └ 未找到交互按钮",
+        )
+        self.assertEqual(
+            format_failed_item("Coffee", "  Interact\t   button   not found  "),
+            "• Coffee\n  └ Interact button not found",
+        )
+
+    def test_format_failed_item_preserves_explicit_newlines_and_truncates(self):
+        reason = "Sagiri: No gift on page 1\n\nNanally: Gift count unchanged"
+        self.assertEqual(
+            format_failed_item("Bond Gift", reason),
+            "• Bond Gift\n  └ Sagiri: No gift on page 1\n    Nanally: Gift count unchanged",
+        )
+
+        four_lines = "\n".join(
+            [
+                "Sagiri: No gift on page 1",
+                "Nanally: Gift count unchanged",
+                "Mint: No gift on page 1",
+                "Hotori: Gift count unchanged",
+            ]
+        )
+        self.assertEqual(
+            format_failed_item("Bond Gift", four_lines),
+            "• Bond Gift\n"
+            "  └ Sagiri: No gift on page 1\n"
+            "    Nanally: Gift count unchanged\n"
+            "    Mint: No gift on page 1\n"
+            "    Hotori: Gift count unchanged",
+        )
+
+        seven_lines = "\n".join(f"Char{idx}: No gift on page 1" for idx in range(1, 8))
+        self.assertEqual(
+            format_failed_item("Bond Gift", seven_lines),
+            "• Bond Gift\n"
+            "  └ Char1: No gift on page 1\n"
+            "    Char2: No gift on page 1\n"
+            "    Char3: No gift on page 1\n"
+            "    Char4: No gift on page 1\n"
+            "    Char5: No gift on page 1\n"
+            "    Char6: No gift on page 1...",
+        )
+
+    def test_format_failed_item_wraps_long_chinese_by_display_width(self):
+        reason = "进入副本超时, 多次重试后仍未检测到战斗界面, 请检查队伍"
+        formatted = format_failed_item("异象讨伐", reason)
+        lines = formatted.splitlines()
+
+        self.assertEqual(lines[0], "• 异象讨伐")
+        self.assertTrue(lines[1].startswith("  └ "))
+        self.assertTrue(lines[2].startswith("    "))
+        self.assertEqual(len(lines), 3)
+        self.assertLessEqual(_display_width(lines[1].removeprefix("  └ ")), FAILED_REASON_MAX_WIDTH)
+        self.assertLessEqual(_display_width(lines[2].removeprefix("    ")), FAILED_REASON_MAX_WIDTH)
+
+    def test_format_failed_item_wraps_english_at_word_boundaries(self):
+        reason = "Timed out entering combat after multiple retries please check team setup"
+        formatted = format_failed_item("Anomaly Hunter", reason)
+        lines = formatted.splitlines()
+
+        self.assertEqual(lines[0], "• Anomaly Hunter")
+        self.assertEqual(
+            lines[1:],
+            [
+                "  └ Timed out entering combat after",
+                "    multiple retries please check team",
+                "    setup",
+            ],
+        )
+
+    def test_format_failed_item_mixed_cjk_and_ascii_does_not_backtrack_past_cjk(self):
+        reason = "Wait timeout: 未检测到当前活动战斗界面按钮状态是否就绪"
+        formatted = format_failed_item("活动", reason, max_width=24, max_lines=3)
+        lines = formatted.splitlines()
+
+        self.assertTrue(lines[1].startswith("  └ Wait timeout: 未检测到"))
+        self.assertLessEqual(_display_width(lines[1].removeprefix("  └ ")), 24)
+
+    def test_exactly_six_full_lines_do_not_need_an_ellipsis(self):
+        reason = "中" * 17 + "X" * 170
+        self.assertEqual(
+            format_failed_item("Task", reason),
+            "• Task\n  └ " + "中" * 17 + ("\n    " + "X" * 34) * 5,
+        )
+
+    def test_format_failed_item_truncates_with_ellipsis_on_max_lines(self):
+        reason = (
+            "Entered stage failed repeatedly after checking network connection, "
+            "team preset, stamina balance, and confirmation button visibility"
+        )
+        formatted = format_failed_item("Anomaly Hunter", reason, max_width=30, max_lines=3)
+        lines = formatted.splitlines()
+
+        self.assertEqual(len(lines), 4)  # title + 3 reason lines
+        self.assertTrue(lines[-1].endswith("..."))
+        for body in [lines[1].removeprefix("  └ "), *(l.removeprefix("    ") for l in lines[2:])]:
+            self.assertLessEqual(_display_width(body), 30)
+
+        unspaced = "X" * 100
+        unspaced_lines = format_failed_item(
+            "Task", unspaced, max_width=20, max_lines=2
+        ).splitlines()
+        self.assertEqual(len(unspaced_lines), 3)
+        self.assertTrue(unspaced_lines[-1].endswith("..."))
+        self.assertEqual(_display_width(unspaced_lines[-1].removeprefix("    ")), 20)
+
+    def test_base_task_set_daily_failure_reason_uses_dedicated_info_key(self):
+        task = object.__new__(BaseNTETask)
+        task.info = {}
+        task.info_set = Mock(side_effect=task.info.__setitem__)
+        task.is_chinese = Mock(return_value=True)
+
+        task.set_daily_failure_reason("  未检测到交互按钮  ")
+        task.info_set.assert_called_once_with(
+            BaseNTETask.INFO_DAILY_FAILURE_REASON, "未检测到交互按钮"
+        )
+        self.assertEqual(task.info, {BaseNTETask.INFO_DAILY_FAILURE_REASON: "未检测到交互按钮"})
+
+        task.set_daily_failure_reason(("  未找到入口  ", "  Entry not found  "))
+        self.assertEqual(task.info, {BaseNTETask.INFO_DAILY_FAILURE_REASON: "未找到入口"})
+
+        task.is_chinese.return_value = False
+        task.set_daily_failure_reason(("  未找到入口  ", "  Entry not found  "))
+        self.assertEqual(task.info, {BaseNTETask.INFO_DAILY_FAILURE_REASON: "Entry not found"})
+
+        task.set_daily_failure_reason(("   ", "valid"))
+        task.is_chinese.return_value = True
+        task.set_daily_failure_reason(("   ", "valid"))
+        self.assertEqual(task.info, {})
+
+        task.set_daily_failure_reason("second reason")
+        task.set_daily_failure_reason(None)
+        self.assertEqual(task.info, {})
+
+    def _routine_for_report(self, chinese: bool):
+        task = object.__new__(DailyRoutineTask)
+        task.scene = Mock()
+        task.config = {}
+        task.routine_task_configs = {
+            "coffee": {},
+            "daily_claim": {},
+            "fountain": {},
+            "furniture": {},
+        }
+        task._active_routine_task = None
+        task.sleep_check_interval = 1
+        task.is_chinese = Mock(return_value=chinese)
+        for method in (
+            "info_set",
+            "log_info",
+            "log_warning",
+            "log_error",
+            "log_bot_info",
+            "screenshot",
+            "ensure_main",
+        ):
+            setattr(task, method, Mock())
+
+        names = {
+            "coffee": "咖啡馆" if chinese else "Coffee",
+            "daily_claim": "每日领取" if chinese else "Daily Claim",
+            "fountain": "喷泉许愿" if chinese else "Fountain",
+            "furniture": "家具" if chinese else "Furniture",
+        }
+        children = {}
+        for key, display_name in names.items():
+            child = SimpleNamespace(
+                name=display_name,
+                enabled=False,
+                running=False,
+                info={},
+                INFO_DAILY_FAILURE_REASON=BaseNTETask.INFO_DAILY_FAILURE_REASON,
+                is_chinese=Mock(return_value=chinese),
+                sleep_check_interval=0.2,
+                config={},
+                default_config={},
+                config_description={},
+                config_type={},
+                do_run=Mock(return_value=True),
+            )
+            child.info_clear = child.info.clear
+            child.info_set = Mock(side_effect=child.info.__setitem__)
+            child.set_daily_failure_reason = BaseNTETask.set_daily_failure_reason.__get__(child)
+            children[key] = child
+
+        task.normalize_items = Mock(return_value=[{"id": key, "enabled": True} for key in children])
+        task.task_for_id = Mock(side_effect=children.get)
+        return task, children
+
+    def test_print_result_includes_indented_failure_reasons_in_zh_and_en(self):
+        for chinese in (True, False):
+            with self.subTest(chinese=chinese):
+                task, children = self._routine_for_report(chinese=chinese)
+
+                def fail_coffee():
+                    children["coffee"].set_daily_failure_reason(
+                        ("未找到交互按钮", "Interact button not found")
+                    )
+                    return False
+
+                def fail_fountain():
+                    children["fountain"].info_set(
+                        BaseNTETask.INFO_DAILY_FAILURE_REASON,
+                        "许愿超时" if chinese else "Wishing timed out",
+                    )
+                    return False
+
+                children["coffee"].do_run.side_effect = fail_coffee
+                children["daily_claim"].do_run.return_value = False
+                children["fountain"].do_run.side_effect = fail_fountain
+                children["furniture"].do_run.return_value = True
+
+                self.assertFalse(task.do_run())
+
+                task.log_bot_info.assert_called_once()
+                report = task.log_bot_info.call_args.args[0]
+                if chinese:
+                    self.assertIn("• 咖啡馆\n  └ 未找到交互按钮", report)
+                    self.assertIn("• 每日领取\n• 喷泉许愿\n  └ 许愿超时", report)
+                    self.assertIn("✅ 成功\n• 家具", report)
+                    self.assertEqual(
+                        children["coffee"].info,
+                        {BaseNTETask.INFO_DAILY_FAILURE_REASON: "未找到交互按钮"},
+                    )
+                else:
+                    self.assertIn("• Coffee\n  └ Interact button not found", report)
+                    self.assertIn("• Daily Claim\n• Fountain\n  └ Wishing timed out", report)
+                    self.assertIn("✅ Succeeded\n• Furniture", report)
+                    self.assertEqual(
+                        children["coffee"].info,
+                        {BaseNTETask.INFO_DAILY_FAILURE_REASON: "Interact button not found"},
+                    )
+
+    def test_print_result_ignores_info_error_and_succeeded_task_reasons(self):
+        task, children = self._routine_for_report(chinese=False)
+        task.task_status = {"furniture": "success", "coffee": "failed", "daily_claim": "failed"}
+        children["furniture"].info[BaseNTETask.INFO_DAILY_FAILURE_REASON] = "stale error"
+        children["daily_claim"].info["Error"] = "unrelated info error"
+        children["coffee"].info[BaseNTETask.INFO_DAILY_FAILURE_REASON] = "timeout"
+
+        task._print_result()
+
+        report = task.log_bot_info.call_args.args[0]
+        self.assertIn("• Coffee\n  └ timeout\n• Daily Claim", report)
+        self.assertIn("✅ Succeeded\n• Furniture\n", report)
+        self.assertNotIn("stale error", report)
+        self.assertNotIn("unrelated info error", report)

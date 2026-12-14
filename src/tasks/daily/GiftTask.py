@@ -121,8 +121,11 @@ class GiftTask(NTEOneTimeTask, BaseNTETask):
             self.mode = None
 
     def do_run(self) -> bool:
-        summary = self.run_gifts()
-        return not summary["failed"]
+        failures = self.run_gifts()["failed"]
+        self.set_daily_failure_reason(
+            ("\n".join(zh for zh, _ in failures), "\n".join(en for _, en in failures))
+        )
+        return not failures
 
     def run_gifts(self) -> dict:
         profiles = self.manager.get_enabled_profiles()
@@ -149,7 +152,7 @@ class GiftTask(NTEOneTimeTask, BaseNTETask):
             )
             for reason in summary["skipped"]:
                 self._report(f"跳过：{reason}")
-            for reason in summary["failed"]:
+            for reason, _ in summary["failed"]:
                 self._report(f"失败：{reason}")
 
     def _enter_gift_page_from_main(self) -> None:
@@ -346,11 +349,17 @@ class GiftTask(NTEOneTimeTask, BaseNTETask):
                 return
             gift_box = self._find_gift_box(profile)
             if gift_box is None:
-                summary["skipped"].append(f"{profile['display_name']}: 首屏没有已配置礼物")
+                summary["failed"].append((
+                    f"{profile['display_name']}: 首屏没有已配置礼物",
+                    f"{profile['display_name']}: No gift on page 1",
+                ))
                 self.screenshot("gift_not_found")
                 return
             if not self._give_once(gift_box, remaining):
-                summary["failed"].append(f"{profile['display_name']}: 点击后剩余赠送次数未减少")
+                summary["failed"].append((
+                    f"{profile['display_name']}: 点击后剩余赠送次数未减少",
+                    f"{profile['display_name']}: Gift count unchanged",
+                ))
                 self.screenshot("gift_count_unchanged")
                 return
             self.sleep(3)

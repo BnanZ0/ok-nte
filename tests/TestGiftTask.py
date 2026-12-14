@@ -112,6 +112,39 @@ class TestGiftTask(unittest.TestCase):
         GiftTask._give_profile(task, "profile", profile, capped)
         self.assertEqual(attempts, [])
 
+    def test_missing_gifts_fail_after_giving_to_remaining_characters(self):
+        task = object.__new__(GiftTask)
+        profiles = {name: {"display_name": name, "target_count": 1} for name in "甲乙丙"}
+        task.manager = SimpleNamespace(get_enabled_profiles=lambda: profiles)
+        task.ensure_main = lambda: None
+        task._enter_gift_page_from_main = lambda: None
+        task._scroll_sidebar_to_top = lambda: None
+        task.operate_click = lambda *_args: None
+        task.sleep = lambda _seconds: None
+        task._report = lambda _message: None
+        task.screenshot = lambda _name: None
+        task._match_current_profile = lambda remaining: next(iter(remaining))
+        task._read_character_gift_remaining = lambda: 3
+        task.ocr = lambda *_args, **_kwargs: []
+        gift = object()
+        task._find_gift_box = lambda profile: gift if profile["display_name"] == "丙" else None
+        sent = []
+        task._give_once = lambda box, _previous: sent.append(box) or True
+        task.info = {}
+        task.info_set = task.info.__setitem__
+
+        for chinese, message in (
+            (True, "首屏没有已配置礼物"),
+            (False, "No gift on page 1"),
+        ):
+            with self.subTest(chinese=chinese):
+                sent.clear()
+                task.is_chinese = lambda: chinese
+                self.assertIs(task.do_run(), False)
+                self.assertEqual(sent, [gift])
+                reason = task.info[task.INFO_DAILY_FAILURE_REASON]
+                self.assertEqual(reason, f"甲: {message}\n乙: {message}")
+
     def test_give_profile_does_not_count_unchanged_counter(self):
         task = object.__new__(GiftTask)
         task._report = lambda _message: None

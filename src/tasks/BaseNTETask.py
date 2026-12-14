@@ -63,6 +63,7 @@ class BaseNTETask(
     clock = clock
     CONF_CLAIM_REWARD_COUNT = "领取奖励次数"
     DEFAULT_MOVE = False
+    INFO_DAILY_FAILURE_REASON = "日常失败原因"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -93,6 +94,17 @@ class BaseNTETask(
     def log_bot_info(self, message: str, **kwargs) -> None:
         """Log and notify locally and through the enabled external providers."""
         self.log_info(BotNotificationMessage(message), notify=True, **kwargs)
+
+    def set_daily_failure_reason(self, reason: str | tuple[str, str] | None) -> None:
+        """Record a localized plain-text failure reason in task info for daily reports."""
+        if isinstance(reason, tuple):
+            chinese, english = reason
+            reason = chinese if self.is_chinese() else english
+        text = str(reason).strip() if reason is not None else ""
+        if text:
+            self.info_set(self.INFO_DAILY_FAILURE_REASON, text)
+        elif isinstance(self.info, dict):
+            self.info.pop(self.INFO_DAILY_FAILURE_REASON, None)
 
     def add_claim_reward_count_config(self, default=0):
         self.default_config.update({self.CONF_CLAIM_REWARD_COUNT: default})
