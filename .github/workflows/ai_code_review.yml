@@ -11,6 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            /*
+            !/ok_templates/
+          sparse-checkout-cone-mode: false
 
       - name: AI Code Review
         uses: ok-oldking/ai-codereviewer@c7e9358c36a241292c681de4d2b6755ee97ccdb6

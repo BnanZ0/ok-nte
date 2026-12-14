@@ -40,6 +40,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v7
         with:
+          sparse-checkout: |
+            /*
+            !/ok_templates/
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Validate version and reserve tag name
