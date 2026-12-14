@@ -624,7 +624,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         raw = self.config.get(self.CONF_ROUTE, ROUTE_DAILY)
         normalized = normalize_route(raw)
         if normalized != raw:
-            self.config[self.CONF_ROUTE] = normalized
+            self.config[self.CONF_ROUTE] = normalized # type: ignore
             self.log_info(f"路线配置 {raw} 迁移为 {normalized}")
 
     def resolve_route(self) -> str:
@@ -646,10 +646,9 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             self.leave_station_panels()
             self.open_f1_domain()
             self.sleep(0.5)
-            tab = self.find_one(
-                Labels.trackless_guide_tab,
+            tab = self.ocr(
                 box=self.box_of_screen(*GUIDE_TAB_BOX, name="rail_realm_tab"),
-                threshold=0.72,
+                match=re.compile(".*轨外.*", re.IGNORECASE),
             )
             if tab is None:
                 return False

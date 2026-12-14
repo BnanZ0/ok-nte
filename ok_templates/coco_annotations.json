@@ -355,12 +355,6 @@
       "height": 1440
     },
     {
-      "id": 62,
-      "file_name": "59.png",
-      "width": 1920,
-      "height": 1080
-    },
-    {
       "id": 63,
       "file_name": "60.png",
       "width": 1920,
@@ -1830,19 +1824,6 @@
       "iscrowd": 0
     },
     {
-      "id": 112,
-      "image_id": 62,
-      "category_id": 112,
-      "bbox": [
-        1390,
-        135,
-        255,
-        62
-      ],
-      "area": 15810,
-      "iscrowd": 0
-    },
-    {
       "id": 113,
       "image_id": 63,
       "category_id": 113,
@@ -2462,11 +2443,6 @@
     {
       "id": 111,
       "name": "fish_frenzy_bucket",
-      "supercategory": ""
-    },
-    {
-      "id": 112,
-      "name": "trackless_guide_tab",
       "supercategory": ""
     },
     {
