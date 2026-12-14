@@ -46,8 +46,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v7
         with:
-          submodules: true
-          lfs: true
+          sparse-checkout: |
+            /*
+            !/ok_templates/
+          sparse-checkout-cone-mode: false
           fetch-depth: 0
           persist-credentials: false
 
