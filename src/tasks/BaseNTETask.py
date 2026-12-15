@@ -17,8 +17,9 @@ from ok import (
 )
 
 from src import text_black_color
-from src.events import BotNotificationMessage, ConfirmationRequested, communicate
+from src.events import ConfirmationRequested, communicate
 from src.Labels import Labels
+from src.patches.bot_notification_patch import BotNotificationMessage
 from src.scene.NTEScene import NTEScene
 from src.scene.PositionMap import PositionMap
 from src.tasks.mixin.CharUIMixin import CharUIMixin
