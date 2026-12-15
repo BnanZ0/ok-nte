@@ -17,6 +17,7 @@ import re
 import cv2 as cv
 from ok import Box, TaskDisabledException
 
+from src.char.core.CharFactory import get_char_implementation_class
 from src.char.custom.CustomCharManager import CustomCharManager
 from src.combat.BaseCombatTask import BaseCombatTask
 from src.Labels import Labels
@@ -1181,6 +1182,14 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             rows[team] = center_y_1080 + PRESET_LABEL_TO_AVATAR_Y
         return rows
 
+    @staticmethod
+    def _preset_scroll_delta(team: int, rows: dict[int, float]) -> int:
+        if team in rows:
+            return 3 if rows[team] < PRESET_AVATAR_Y_MIN else -3
+        if not rows:
+            return 10
+        return 5 if team < min(rows) else -5
+
     def ensure_preset_row_visible(self, team: int) -> float | None:
         """定位预设队伍 `team` 的真实头像 Y (1080p); 列表偏移或被裁切时滚动校准。"""
         for step in range(PRESET_SCROLL_MAX_STEPS + 1):
@@ -1190,12 +1199,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                 return avatar_y
             if step == PRESET_SCROLL_MAX_STEPS:
                 break
-            if avatar_y is not None:
-                scroll_delta = 3 if avatar_y < PRESET_AVATAR_Y_MIN else -3
-            elif rows:
-                scroll_delta = 5 if team < min(rows) else -5
-            else:
-                scroll_delta = 10
+            scroll_delta = self._preset_scroll_delta(team, rows)
             self.scroll_relative(*PRESET_LIST_SCROLL_POS, scroll_delta)
             self.sleep(0.45)
         return None
@@ -1360,14 +1364,29 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         self.log_error(message, notify=True)
         raise RoundAbort(message)
 
+    @staticmethod
+    def _has_usable_fixed_slot(manager: CustomCharManager, characters: dict) -> bool:
+        fixed = manager.get_fixed_team()
+        if not fixed["enabled"]:
+            return False
+        for slot in fixed["slots"]:
+            if char_id := slot.get("char_id"):
+                if char_id in characters:
+                    return True
+                continue
+            impl_id = slot.get("impl_id")
+            if impl_id and (
+                get_char_implementation_class(impl_id) or manager.is_custom_combo_exist(impl_id)
+            ):
+                return True
+        return False
+
     def start_station(self, station: int, route: str = ROUTE_SPECIAL):
         """套用预设编队后点击开始挑战, 等待载入 (处理重打覆盖成绩弹窗)。"""
         manager = CustomCharManager()
         characters = manager.get_all_characters()
-        fixed = manager.get_fixed_team()
-        if not any(char["feature_ids"] for char in characters.values()) and not (
-            fixed["enabled"] and any(slot.get("char_id") in characters for slot in fixed["slots"])
-        ):
+        has_features = any(char["feature_ids"] for char in characters.values())
+        if not has_features and not self._has_usable_fixed_slot(manager, characters):
             self._abort_unknown_team()
         if route == ROUTE_SPECIAL and not self.ensure_preset_formation():
             self.log_error("预设编队核验未通过, 停止本次挑战", notify=True)
@@ -1696,9 +1715,8 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                     self.is_prep_open,
                     time_out=self.LOADING_WAIT_TIMEOUT,
                     raise_if_not_found=False,
-                ):
-                    if self._verify_next_station(next_station):
-                        return True
+                ) and self._verify_next_station(next_station):
+                    return True
                 continue
             if end is not None:
                 # 对话在屏但[去下一站]缺读: 可能是 OCR 瞬时误读, 连续两次
