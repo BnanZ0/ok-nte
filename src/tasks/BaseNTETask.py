@@ -75,7 +75,6 @@ class BaseNTETask(
         self.next_monthly_card_start: datetime | None = None
         self._last_interval_action_time: dict[Any, clock.TimePoint] = {}
         self._action_interval_lock = threading.Lock()
-        self.scene_flow.interrupt(self.check_monthly_card, self.handle_monthly_card)
 
     @property
     def instructions(self) -> str | None:

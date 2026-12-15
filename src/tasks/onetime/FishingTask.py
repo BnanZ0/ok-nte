@@ -87,6 +87,7 @@ class FishingTask(NTEOneTimeTask, SceneFlowMixin, BaseNTETask):
         self._bar_active_key = None
         self._fishing_session: FishingSession | None = None
         self.add_exit_after_config()
+        self.scene_flow.interrupt(self.check_monthly_card, self.handle_monthly_card)
         self._configure_scene_flow()
 
     def _configure_scene_flow(self):
