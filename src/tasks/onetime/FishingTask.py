@@ -9,6 +9,7 @@ from src import text_white_color
 from src.Labels import Labels
 from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.flow.scene_flow import SceneReplan, StepFailure, StepPolicy
+from src.tasks.mixin.SceneFlowMixin import SceneFlowMixin
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.ui.icons import task_icon
 from src.utils import image_utils as iu
@@ -20,7 +21,7 @@ class FishingSession:
     interrupted_control_round: int | None = None
 
 
-class FishingTask(NTEOneTimeTask, BaseNTETask):
+class FishingTask(NTEOneTimeTask, SceneFlowMixin, BaseNTETask):
     CONF_CONTROL_MODE = "控条模式"
     CONF_TAP_MULTIPLIER = "点按时长倍率"
     CONF_AUTO_BUY_BAIT = "自动补饵卖鱼"

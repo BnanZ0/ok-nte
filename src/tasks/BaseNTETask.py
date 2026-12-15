@@ -25,7 +25,6 @@ from src.tasks.mixin.CharUIMixin import CharUIMixin
 from src.tasks.mixin.MovementMixin import MovementMixin
 from src.tasks.mixin.OgMixin import OgMixin
 from src.tasks.mixin.RoundMixin import RoundMixin
-from src.tasks.mixin.SceneFlowMixin import SceneFlowMixin
 from src.tasks.mixin.VisionMixin import VisionMixin
 from src.utils import clock
 from src.utils import image_utils as iu
@@ -51,7 +50,6 @@ MOUSE_CONTROL_WARNING = (
 
 
 class BaseNTETask(
-    SceneFlowMixin,
     CharUIMixin,
     MovementMixin,
     VisionMixin,
