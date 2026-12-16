@@ -5,13 +5,16 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from ok import TaskDisabledException
+from ok.util.config import Config
 from ok.util.file import read_json_file, write_json_file
 
 from src.combat.BaseCombatTask import BaseCombatTask, SleepCheckSkip
 from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.BaseStaminaTask import BaseStaminaTask, DailyActivity
 from src.tasks.daily.DailyRoutineTask import (
+    DAILY_ROUTINE_ENTRIES,
     FAILED_REASON_MAX_WIDTH,
+    DailyRoutineEntry,
     DailyRoutineTask,
     _display_width,
     format_failed_item,
@@ -89,6 +92,35 @@ class TestDailyRoutineConfig(unittest.TestCase):
             DailyRoutineTask.default_task_configs(),
         )
         self.assertIs(task.routine_task_configs, config_class.return_value)
+
+    def test_saved_plugin_choices_survive_creation_before_plugin_registration(self):
+        task = self._routine_task([])
+        defaults = task.default_items()
+        saved = defaults.copy()
+        saved[1:1] = [{"id": "plugin_on", "enabled": True}, {"id": "plugin_off", "enabled": False}]
+        entries = (
+            *DAILY_ROUTINE_ENTRIES,
+            DailyRoutineEntry("plugin_off", object, enabled_by_default=True),
+            DailyRoutineEntry("plugin_on", object, enabled_by_default=False),
+        )
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            patch(
+                "ok.util.config.get_relative_path",
+                side_effect=lambda folder, name: str(Path(tmpdir) / name),
+            ),
+        ):
+            path = Path(tmpdir) / "DailyRoutineTask.json"
+            write_json_file(path, {task.CONF_ITEMS: saved})
+            task.config = Config("DailyRoutineTask", {task.CONF_ITEMS: defaults})
+            task.on_create()
+            self.assertEqual(read_json_file(path)[task.CONF_ITEMS], saved)
+
+            with patch("src.tasks.daily.DailyRoutineTask.DAILY_ROUTINE_ENTRIES", entries):
+                self.assertEqual(task.normalize_items(), saved)
+                self.assertEqual(
+                    task.queue_batch_status(), [item["id"] for item in saved if item["enabled"]]
+                )
 
     def test_daily_task_config_is_saved_separately_without_changing_normal_config(self):
         routine_task = self._routine_task([])

@@ -308,7 +308,7 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
         migrated = AnomalyHunter.migrate_target(target)
         if migrated != target:
             self.routine_task_configs[_ANOMALY_HUNTER_ID] = {**hunter_config, target_key: migrated}
-        self.normalize_items()
+        # Defer normalization to UI refresh or execution: imported plugins register after on_create.
 
     def normalize_items(self):
         entries = self.entries_by_id()
