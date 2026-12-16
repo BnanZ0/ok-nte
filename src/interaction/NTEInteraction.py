@@ -139,6 +139,20 @@ class NTEInteraction(PostMessageInteraction):
             if should_restore:
                 self._restore_cursor()
 
+    def middle_click_background(self, down_time=0.02) -> bool:
+        """Post a middle click at the game center without moving the cursor or activating."""
+        with self._input_lock:
+            x, y = round(self.capture.width * 0.5), round(self.capture.height * 0.5)
+            click_pos = win32api.MAKELONG(x, y)
+            hwnd = self.hwnd
+            if not self.post(win32con.WM_MBUTTONDOWN, win32con.MK_MBUTTON, click_pos, hwnd=hwnd):
+                return False
+            try:
+                time.sleep(down_time)
+            finally:
+                released = self.post(win32con.WM_MBUTTONUP, 0, click_pos, hwnd=hwnd)
+            return released
+
     def operate(self, fun, block=False, restore_cursor=True):
         with self._input_lock:
             result = None
