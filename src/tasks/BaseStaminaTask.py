@@ -58,18 +58,28 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
             action=action, reset_action=self.ensure_main, raise_if_failed=True
         )
 
-    def read_daily_activity(self) -> DailyActivity:
-        self.open_f1_activity()
-
+    def ocr_daily_activity(self) -> int | None:
         activity_re = re.compile(r"(\d+)")
-        mission_re = re.compile(r"^(\d+)\s*/\s*180$")
-        used_stamina = None
-        daily_activity = None
-        mission_box = self.box_of_screen(0.184, 0.652, 0.781, 0.710, name="mission", hcenter=True)
         activity_box = self.box_of_screen(0.184, 0.188, 0.256, 0.255, name="activity", hcenter=True)
         activity = self.ocr(
             box=activity_box, match=activity_re, frame_processor=gf.isolate_dialog_to_black
         )
+        daily_activity = None
+        if activity and (match := activity_re.search(activity[0].name)):
+            daily_activity = int(match.group(1))
+            self.log_info(f"ocr found daily activity {daily_activity}")
+        else:
+            self.log_info("ocr not found daily activity")
+        self.info_set("daily activity", daily_activity)
+        return daily_activity
+
+    def read_daily_activity(self) -> DailyActivity:
+        self.open_f1_activity()
+        daily_activity = self.ocr_daily_activity()
+
+        mission_re = re.compile(r"^(\d+)\s*/\s*180$")
+        used_stamina = None
+        mission_box = self.box_of_screen(0.184, 0.652, 0.781, 0.710, name="mission", hcenter=True)
         for attempt in range(2):
             mission = self.ocr(
                 box=mission_box, match=mission_re, frame_processor=gf.isolate_dialog_to_black
@@ -89,18 +99,11 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
                 )
                 self.sleep(0.25)
 
-        if activity:
-            match = activity_re.search(activity[0].name)
-            if match:
-                daily_activity = int(match.group(1))
-                self.log_info(f"ocr found daily activity {daily_activity}")
-
         if used_stamina is None:
             self.log_info("未识别到今日已消耗体力, 按0计算")
             used_stamina = 0
 
         self.info_set("used stamina", used_stamina)
-        self.info_set("daily activity", daily_activity)
         return DailyActivity(used_stamina, daily_activity)
 
     def find_stamina_icon(self):

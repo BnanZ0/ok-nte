@@ -91,6 +91,7 @@ class DailyClaimTask(BaseStaminaTask):
             self.operate_click(0.2348, 0.7653)
             self.sleep(2)
 
+        self.ocr_daily_activity()
         target = self.get_activity_reward_box()
         if not target:
             if self.find_one(Labels.f1_activity_claimed, box=Labels.box_f1_activity_reward):

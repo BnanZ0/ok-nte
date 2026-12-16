@@ -15,11 +15,20 @@ class TestDailyActivity(unittest.TestCase):
         task.ocr = Mock()
         task.sleep = Mock()
         task.log_info = Mock()
-        task.scroll_relative = Mock()
+        task.scroll = Mock()
         task.operate = lambda action, **kwargs: action()
         task.info = {"used stamina": 120, "daily activity": 100}
         task.info_set = lambda key, value: task.info.__setitem__(key, value)
         return task
+
+    def test_activity_only_updates_activity_on_current_panel(self):
+        task = self._reader()
+        task.ocr.return_value = [SimpleNamespace(name="0")]
+
+        self.assertEqual(task.ocr_daily_activity(), 0)
+        task.ocr.assert_called_once()
+        task.open_f1_activity.assert_not_called()
+        self.assertEqual(task.info, {"used stamina": 120, "daily activity": 0})
 
     def test_reader_scrolls_after_unmatched_text_and_returns_observed_progress(self):
         task = self._reader()
@@ -33,7 +42,7 @@ class TestDailyActivity(unittest.TestCase):
 
         self.assertEqual(activity, DailyActivity(60, 40))
         self.assertEqual(task.info, {"used stamina": 60, "daily activity": 40})
-        task.scroll_relative.assert_called_once()
+        task.scroll.assert_called_once()
 
     def test_missing_ocr_defaults_stamina_to_zero_and_clears_stale_activity(self):
         task = self._reader()
