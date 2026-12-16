@@ -383,6 +383,12 @@
       "file_name": "65.png",
       "width": 1920,
       "height": 1080
+    },
+    {
+      "id": 69,
+      "file_name": "66.png",
+      "width": 1920,
+      "height": 1080
     }
   ],
   "annotations": [
@@ -1906,6 +1912,19 @@
       ],
       "area": 1716,
       "iscrowd": 0
+    },
+    {
+      "id": 119,
+      "image_id": 69,
+      "category_id": 119,
+      "bbox": [
+        206,
+        499,
+        27,
+        32
+      ],
+      "area": 864,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -2492,6 +2511,11 @@
     {
       "id": 118,
       "name": "trackless_enemy_indicator",
+      "supercategory": ""
+    },
+    {
+      "id": 119,
+      "name": "trackless_station_door_left",
       "supercategory": ""
     }
   ]
