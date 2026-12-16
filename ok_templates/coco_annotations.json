@@ -377,6 +377,12 @@
       "file_name": "64.png",
       "width": 2560,
       "height": 1440
+    },
+    {
+      "id": 68,
+      "file_name": "65.png",
+      "width": 1920,
+      "height": 1080
     }
   ],
   "annotations": [
@@ -1887,6 +1893,19 @@
       ],
       "area": 672,
       "iscrowd": 0
+    },
+    {
+      "id": 118,
+      "image_id": 68,
+      "category_id": 118,
+      "bbox": [
+        224,
+        626,
+        39,
+        44
+      ],
+      "area": 1716,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -2468,6 +2487,11 @@
     {
       "id": 117,
       "name": "volleyball_mouse_icon",
+      "supercategory": ""
+    },
+    {
+      "id": 118,
+      "name": "trackless_enemy_indicator",
       "supercategory": ""
     }
   ]
