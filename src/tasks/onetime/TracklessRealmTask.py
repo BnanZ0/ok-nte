@@ -475,6 +475,9 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self._watch_line_switch = False
+        self._line_poll_timer = None
+        self._lower_handoff = False
         # 玩法文案与坐标标定只对国服简中客户端有效, 框架按此属性隐藏任务。
         self.supported_languages = ["zh_CN"]
         self.name = "轨外之境"
@@ -1489,9 +1492,28 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         self.operate_click(btn, after_sleep=2)
         return True
 
+    def in_combat(self):
+        # 检查必须在通用战斗判定之前; 锁敌成功可能让交战状态跨半场保持为真。
+        if self._watch_line_switch:
+            if not self._lower_handoff and (
+                self._line_poll_timer is None or self._line_poll_timer.expired()
+            ):
+                self._line_poll_timer = self.clock.timer(timeout=0.3)
+                with self.skip_sleep_checks() as skip:
+                    skip.check_combat = True
+                    if self.read_station_line(strict=True) == "下行线":
+                        # 候选出现时先暂停旧出招, 再用新画面复核, 避免一帧 OCR 误判。
+                        self.sleep(0.3)
+                        self.next_frame()
+                        self._lower_handoff = self.read_station_line(strict=True) == "下行线"
+            if self._lower_handoff:
+                # 走 combat_once 的正常收尾路径, 先保留旧角色供 combat_end 清理。
+                self.raise_not_in_combat("检测到下行线, 结束旧战斗并重新识别队伍")
+        return super().in_combat()
+
     def combat_end(self):
         super().combat_end()
-        if exception() is None and not self.is_in_team():
+        if exception() is None and not self._lower_handoff and not self.is_in_team():
             self.handle_confirm_dialog()
 
     def find_enemy_direction(self) -> str | None:
@@ -1518,6 +1540,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         sweep_since_combat = 0
         retarget_attempts = 0
         idle_checks = 0
+        awaiting_lower_combat = False
         try:
             while not timer.expired():
                 if self.handle_buff_popup():
@@ -1528,7 +1551,10 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                     message = "未确认清站就返回路线图, 停止挑战"
                     self.log_error(message, notify=True)
                     raise RoundAbort(message)
-                line = self.read_station_line()
+                line = self.read_station_line(strict=awaiting_lower_combat)
+                if awaiting_lower_combat and line != "下行线":
+                    self.sleep(0.5)
+                    continue
                 if line and line not in seen_lines:
                     seen_lines.append(line)
                     self.info_set("当前半场", line)
@@ -1542,12 +1568,26 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                     idle_checks = 0
                     sweep_since_combat = 0
                     retarget_attempts = 0
-                    # 战斗模块入口: 打完整场交战再回到站点编排。
-                    self.combat_once(
-                        wait_combat_time=30,
-                        max_combat_time=self.COMBAT_MAX_TIME,
-                        raise_if_not_found=False,
-                    )
+                    awaiting_lower_combat = False
+                    # 只在限时环线上行（或半场尚未读出）交战期间监视转场。
+                    self._watch_line_switch = requires_lower and "下行线" not in seen_lines
+                    self._line_poll_timer = None
+                    try:
+                        self.combat_once(
+                            wait_combat_time=30,
+                            max_combat_time=self.COMBAT_MAX_TIME,
+                            raise_if_not_found=False,
+                        )
+                    finally:
+                        self._watch_line_switch = False
+                    if self._lower_handoff:
+                        self._lower_handoff = False
+                        self._reset_combat_state()
+                        seen_lines.append("下行线")
+                        self.info_set("当前半场", "下行线")
+                        self.log_info("进入半场: 下行线（重新识别队伍）")
+                        # 防止转场残留的上行满波次被当作下行已打完。
+                        awaiting_lower_combat = True
                     self.sleep(1)
                     continue
                 if wave is not None and wave[0] > 0 and (key := self.find_enemy_direction()):
@@ -1561,7 +1601,9 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                         self.sleep(0.3)
                     continue
                 if wave is not None and wave[0] == wave[1] > 0:
-                    if line == "上行线" or (requires_lower and "下行线" not in seen_lines):
+                    if awaiting_lower_combat or line == "上行线" or (
+                        requires_lower and "下行线" not in seen_lines
+                    ):
                         idle_checks = 0
                         # 上行半场清完, 等游戏自动切换到下行半场
                         self.sleep(2)
@@ -1584,6 +1626,9 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             self.log_error(f"站点战斗超过 {self.STATION_MAX_SECONDS}s 未结束", notify=True)
             raise RoundAbort("station timeout")
         finally:
+            self._watch_line_switch = False
+            self._lower_handoff = False
+            self._line_poll_timer = None
             self._reset_combat_state()
 
     def find_station_npc(self):
@@ -1927,15 +1972,18 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
 
     # ── 站内小工具 ───────────────────────────────────────────────────
 
-    def read_station_line(self) -> str | None:
+    def read_station_line(self, *, strict: bool = False) -> str | None:
         """识别站名 HUD 行线 (上行线/下行线); 节理环线无行线后缀返回 None。"""
         boxes = self.ocr(
             box=self.box_of_screen(*STATION_TITLE_BOX, name="station_title"),
         )
         if not boxes:
             return None
-        # 不用 match 预过滤: 掉字误读 (上行线 -> 下线) 会被整条滤空
-        return parse_station_line_text("".join(b.name for b in boxes))
+        # 不用 match 预过滤: 掉字误读 (下行线 -> 下线) 会被整条滤空
+        text = "".join(b.name for b in boxes)
+        if strict and ("上" in text or not re.search(r"下\s*[行线]", text)):
+            return None
+        return parse_station_line_text(text)
 
     def read_wave(self):
         """识别波次计数 (N/M), 返回 (n, m) 或 None。
