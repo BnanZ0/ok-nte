@@ -71,8 +71,7 @@ class LauncherTask(BaseNTETask):
     def run(self):
         super().run()
         try:
-            if self.do_run():
-                self.ensure_main()
+            self.do_run()
         except FinishedException:
             raise
         except Exception as e:
@@ -101,12 +100,12 @@ class LauncherTask(BaseNTETask):
             self.scene.set_logged_in(False)
             self.browser_start()
             self.scene.set_game_capture_ready(True)
-            return True
+            return
         self.log_info("Launcher task started")
         dismiss_screensaver()
 
         if not self._check_admin():
-            return False
+            return
 
         game_proc = self._find_process(GAME_EXE)
         self.log_info(f"Game process check: {self._format_process(game_proc)}")
@@ -114,7 +113,7 @@ class LauncherTask(BaseNTETask):
             self.log_info("Game is already running; preparing game capture")
             self._update_launcher_path_from_game(game_proc.get("exe"))
             self._wait_for_game_and_capture(time_out=120, settle_window=False)
-            return True
+            return
 
         self.scene.set_logged_in(False)
         self._prepare_launcher()
@@ -122,7 +121,6 @@ class LauncherTask(BaseNTETask):
         if not self._click_start_game():
             raise TaskDisabledException("Timed out waiting for launcher to minimize")
         self._wait_for_game_and_capture()
-        return True
 
     def _prepare_launcher(self):
         launcher_proc = self._find_process(LAUNCHER_EXE)
