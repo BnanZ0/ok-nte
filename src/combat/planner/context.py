@@ -79,7 +79,7 @@ class CombatContext:
     def strict_route_wants_action(
         self,
         char: "BaseChar",
-        slot: ActionSlot | None = None,
+        slot: ActionSlot | str | None = None,
         action_name: str = "",
         tags: set[ActionTag] | None = None,
     ) -> bool:
@@ -116,7 +116,7 @@ class CombatContext:
     def is_slot_available(
         self,
         char: "BaseChar",
-        slot: ActionSlot | None = None,
+        slot: ActionSlot | str | None = None,
         action_name: str = "",
         tags: set[ActionTag] | None = None,
     ) -> bool:

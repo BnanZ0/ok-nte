@@ -32,15 +32,17 @@ class Planner:
     class Reserve:
         """按目标角色和槽位声明动作保留。"""
 
-        slots: set[Planner.ActionSlot]
+        slots: set[Planner.ActionSlot | str]
         target_indices: set[int] = field(default_factory=set)
         target_names: set[str] = field(default_factory=set)
         _target: BaseChar | None = field(default=None, repr=False, compare=False)
 
         @classmethod
-        def action(cls, char: BaseChar, *, slot: Planner.ActionSlot) -> Self:
+        def action(cls, char: BaseChar, *, slot: Planner.ActionSlot | str) -> Self:
             """保留 char 的指定动作槽位; 生命周期由 reserve_actions(until=...) 决定。"""
 
+            if not slot:
+                raise ValueError("Reserve.action() requires a nonempty slot")
             return cls(slots={slot}, _target=char)
 
         def matches_char(self, char: BaseChar) -> bool:
@@ -65,7 +67,7 @@ class Planner:
         _source: BaseChar | None = field(default=None, repr=False)
         _target: BaseChar | None = field(default=None, repr=False)
         _optional: bool = False
-        _slot: Planner.ActionSlot | None = field(default=None, repr=False)
+        _slot: Planner.ActionSlot | str | None = field(default=None, repr=False)
         _tags: frozenset[Planner.ActionTag] = field(default_factory=frozenset, repr=False)
 
         @classmethod
@@ -73,7 +75,7 @@ class Planner:
             cls,
             char: BaseChar,
             *,
-            slot: Planner.ActionSlot | None = None,
+            slot: Planner.ActionSlot | str | None = None,
             tags: set[Planner.ActionTag] | None = None,
             optional: bool = False,
         ) -> Self:
@@ -608,7 +610,7 @@ class ActionResult:
     name: str = ""
     success: bool = True
     tags: set[ActionTag] = field(default_factory=set)
-    slot: ActionSlot | None = None
+    slot: ActionSlot | str | None = None
     reason: str = ""
     _registered_method: Callable[..., ActionResult | bool | None] | None = field(
         default=None, repr=False, compare=False, kw_only=True
@@ -636,7 +638,7 @@ class _ActionBase[**P]:
     tags: set[ActionTag]
     execute: Callable[P, ActionResult | bool | None]
     name: str = ""
-    slot: ActionSlot | None = None
+    slot: ActionSlot | str | None = None
     reason: str = ""
     can_execute: Callable[P, bool] | None = None
     priority_ready: Callable[P, bool] | None = None
@@ -674,7 +676,7 @@ class _ActionBase[**P]:
         if self.name:
             return self.name
         if self.slot is not None:
-            return f"<{self.slot.value}>"
+            return f"<{self.slot}>"
         if self.reason:
             return f"<{self.reason}>"
         return "<anonymous_action>"
@@ -783,7 +785,7 @@ class CombatPlan:
         reason: str = "",
         can_execute: Callable[[], bool] | None = None,
         priority_ready: Callable[[], bool] | None = None,
-        slot: ActionSlot | None = None,
+        slot: ActionSlot | str | None = None,
     ) -> None:
         """登记角色方法的动作信息; 不执行方法, 也不返回动作对象。
 
@@ -791,6 +793,9 @@ class CombatPlan:
         不根据方法名称推断动作含义。执行阶段直接调用原方法, 每次调用均重新
         检查权限并记录结果, 保留原方法的参数和返回值。
         """
+
+        if slot is not None and not slot:
+            raise ValueError("slot must be nonempty")
 
         method = _original_method(method)
         owner = getattr(method, "__self__", None)
@@ -861,7 +866,7 @@ def _display_result_name(result: ActionResult) -> str:
     if result.name:
         return result.name
     if result.slot is not None:
-        return f"<{result.slot.value}>"
+        return f"<{result.slot}>"
     if result.reason:
         return f"<{result.reason}>"
     return "<anonymous_action>"
@@ -872,7 +877,7 @@ class _RouteStep:
     """`CombatContext.request_route()` 中的一步协作要求。"""
 
     reason: str
-    slot: ActionSlot | None = None
+    slot: ActionSlot | str | None = None
     required_tags: set[ActionTag] = field(default_factory=set)
     action_names: set[str] = field(default_factory=set)
     target_indices: set[int] = field(default_factory=set)
@@ -962,7 +967,7 @@ class FollowupStep(_RouteStep):
     def for_action(
         cls,
         target: "BaseChar",
-        slot: ActionSlot,
+        slot: ActionSlot | str,
         reason: str = "",
         optional: bool = False,
         required_tags: set[ActionTag] | None = None,
@@ -1006,7 +1011,7 @@ class ActionReservation(Planner.Reserve):
     def for_action(
         cls,
         target: "BaseChar",
-        slot: ActionSlot,
+        slot: ActionSlot | str,
     ) -> "ActionReservation":
         """创建单一目标角色、单一动作槽位的保留。"""
 
@@ -1016,7 +1021,7 @@ class ActionReservation(Planner.Reserve):
     def for_slots(
         cls,
         target: "BaseChar",
-        slots: Iterable[ActionSlot],
+        slots: Iterable[ActionSlot | str],
     ) -> "ActionReservation":
         """创建单一目标角色、多个动作槽位的保留。"""
 
@@ -1051,7 +1056,7 @@ class ExpectedEntry:
     claim 或 strict route 可以设置入场动作期望。
     """
 
-    slot: ActionSlot | None = None
+    slot: ActionSlot | str | None = None
     action_name: str = ""
 
     @classmethod

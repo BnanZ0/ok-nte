@@ -108,7 +108,7 @@ These options also apply to Q/E/arc helpers, except that their slots are fixed:
 | `tags` / `add_tags` | Replace default tags or append tags. Tags affect scoring and coordination matching. |
 | `can_execute` | No-argument hard condition. False prevents execution. Read coordination through self.combat_context. |
 | `priority_ready` | No-argument scoring condition. False excludes this action from switch scoring, but permits execution. |
-| `slot` | Coordination slot for plan.register(), such as Planner.ActionSlot.SKILL. |
+| `slot` | Coordination slot for `plan.register()`, accepting `Planner.ActionSlot` or a nonempty custom slot string when isolating a character action for `Reserve` or `Route`. |
 
 `plan.register()` does not infer slots, tags, or cooldown checks from method names.
 Common tags include SKILL_ACTION, ULTIMATE_ACTION, SUPPORT, TEAM_BUFF, HIGH_PRIORITY, and DAMAGE.

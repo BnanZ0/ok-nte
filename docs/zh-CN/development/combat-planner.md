@@ -104,7 +104,7 @@ def perform_burst(self, duration: float = 0.5) -> bool:
 | `tags` / `add_tags` | tags 替换默认标签, add_tags 追加标签。标签用于评分和协作筛选。 |
 | `can_execute` | 无参硬条件, 返回 False 就不执行。通过 `self.combat_context` 查询协作状态。 |
 | `priority_ready` | 无参评分条件, 返回 False 只取消该动作的切人评分资格, 不禁止执行。 |
-| `slot` | `plan.register()` 的协作槽位, 例如 `Planner.ActionSlot.SKILL`。 |
+| `slot` | `plan.register()` 的协作槽位, 可传 `Planner.ActionSlot` 枚举或非空自定义槽位字符串(需要与普通槽位区分开做保留或路线筛选时使用)。 |
 
 `plan.register()` 不根据方法名推断 slot、tags 或冷却条件。常用标签有 `SKILL_ACTION`、
 `ULTIMATE_ACTION`、`SUPPORT`、`TEAM_BUFF`、`HIGH_PRIORITY` 和 `DAMAGE`。
