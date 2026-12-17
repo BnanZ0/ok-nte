@@ -740,8 +740,8 @@ class BaseNTETask(
         box=None,
         threshold=0.7,
         time_out=5,
-        horizontal_variance=0,
-        vertical_variance=0,
+        horizontal_variance=0.03,
+        vertical_variance=0.03,
     ):
         result = self.wait_until(
             lambda: self.find_one(
