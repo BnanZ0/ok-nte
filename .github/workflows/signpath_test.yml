@@ -1,163 +1,93 @@
 name: SignPath Test
-
+run-name: HTTP migration QA · 1.2.10 to upstream v2.0.1
 on:
   workflow_dispatch:
-    inputs:
-      version_tag:
-        description: Version string used by inline_ok_requirements during the test build.
-        required: true
-        default: v0.0.0-signpath-test
-      signing_policy:
-        description: SignPath signing policy slug.
-        required: true
-        default: test-signing
-        type: choice
-        options:
-          - test-signing
-          - release-signing
 
 permissions:
-  actions: write
   contents: read
+  actions: read
 
 jobs:
-  signpath-test:
-    name: Build and test-sign artifacts
+  signed-http:
+    if: github.ref == 'refs/heads/codex/http-sign-1210'
     runs-on: windows-latest
-
+    timeout-minutes: 180
     env:
-      PYTHONIOENCODING: 'UTF-8'
-
+      APP_VERSION: v1.5.25
+      PYTHONUTF8: '1'
     steps:
-      - name: Configure git
-        run: |
-          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-          git config --global core.autocrlf false
-          git config --global core.eol lf
-          git config --global user.email "110257560+BnanZ0@users.noreply.github.com"
-          git config --global user.name "RU"
-
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: |
-            /*
-            !/ok_templates/
-          sparse-checkout-cone-mode: false
-          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v7
+      - name: Build upstream launcher
+        id: build
+        uses: ok-oldking/pyappify-action@b5cdc88a19d855e43e60810f1d93e1638f991323
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         with:
-          python-version: '3.12'
-
-      - name: Set UTF-8 encoding
-        run: |
-          set PYTHONIOENCODING=utf-8
-          set PYTHONLEGACYWINDOWSSTDIO=utf-8
-          echo PYTHONIOENCODING=utf-8 >> $env:GITHUB_ENV
-
-      - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
-
-      - name: inline_ok_requirements
-        env:
-          VERSION_TAG: ${{ inputs.version_tag }}
-        run: |
-          python -m ok.update.inline_ok_requirements --tag $env:VERSION_TAG
-
-      - name: Run tests
-        env:
-          GITHUB_TOKEN: ''
-          GH_TOKEN: ''
-          CNB_GH: ''
-          OK_GH: ''
-          SIGNPATH_API_TOKEN: ''
-          MirrorChyanUploadToken: ''
-          ACTIONS_RUNTIME_TOKEN: ''
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ''
-        run: |
-          @(
-            'GITHUB_TOKEN',
-            'GH_TOKEN',
-            'CNB_GH',
-            'OK_GH',
-            'SIGNPATH_API_TOKEN',
-            'MirrorChyanUploadToken',
-            'ACTIONS_RUNTIME_TOKEN',
-            'ACTIONS_ID_TOKEN_REQUEST_TOKEN'
-          ) | ForEach-Object {
-            Remove-Item "Env:\$_" -ErrorAction SilentlyContinue
-          }
-
-          python -m unittest discover -s tests -p "*test*.py" --top-level-directory . -v
-
-      - name: pyappify build-exe-only
-        id: build-exe-only
-        uses: ok-oldking/pyappify-action@a987e9ade9d7517f97b38636c0e07b44fd5ef379
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
+          version: v2.0.1
           build_exe_only: true
+          use_git_url: false
 
-      - name: Upload unsigned EXE artifact
-        id: upload-unsigned-artifact
+      - id: unsigned
         uses: actions/upload-artifact@v7
         with:
-          name: signpath-test-unsigned-exe
-          path: ${{ steps.build-exe-only.outputs.exe-path }}
+          name: launcher-to-sign-${{ github.run_attempt }}
+          path: ${{ steps.build.outputs.exe-path }}
           if-no-files-found: error
+          retention-days: 3
 
-      - name: Sign EXE
-        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
+      - name: SignPath · wait for manual approval
+        uses: ./.github/actions/sign
         with:
-          api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
-          organization-id: '30cc9397-0ebf-4584-8030-12f4b872ecdc'
-          project-slug: 'ok-nte'
-          signing-policy-slug: ${{ inputs.signing_policy }}
-          artifact-configuration-slug: 'single-exe'
-          github-artifact-id: '${{ steps.upload-unsigned-artifact.outputs.artifact-id }}'
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 60000
-          output-artifact-directory: ${{ steps.build-exe-only.outputs.exe-folder }}
+          artifact_id: ${{ steps.unsigned.outputs.artifact-id }}
+          api_token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          output_directory: ${{ steps.build.outputs.exe-folder }}
+          signing_policy: release-signing
+          approve: 'false'
 
-      - name: Upload signed EXE artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: signpath-test-signed-exe
-          path: ${{ steps.build-exe-only.outputs.exe-path }}
-          if-no-files-found: error
-
-      - name: pyappify build-setup-exe
-        id: build-setup-exe
-        uses: ok-oldking/pyappify-action@a987e9ade9d7517f97b38636c0e07b44fd5ef379
+      - name: Check signing certificate against the released 1.2.10
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LAUNCHER: ${{ steps.build.outputs.exe-path }}
+        run: |
+          $sig = Get-AuthenticodeSignature -LiteralPath $env:LAUNCHER
+          if ($sig.Status -ne 'Valid') { throw "Invalid signature: $($sig.Status)" }
+          if ($sig.SignerCertificate.Thumbprint -ne '53160CCB03D6F77EAAC7E993E5882C40B08C408E') { throw 'Certificate differs from 1.2.10' }
+          "SIGNED_HASH=$((Get-FileHash -LiteralPath $env:LAUNCHER).Hash)" >> $env:GITHUB_ENV
 
-      - name: Upload unsigned setup EXE artifact
-        id: upload-unsigned-setup-artifact
-        uses: actions/upload-artifact@v7
+      - name: Assemble native HTTP full package
+        uses: ok-oldking/pyappify-action@b5cdc88a19d855e43e60810f1d93e1638f991323
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         with:
-          name: signpath-test-unsigned-setup
-          path: pyappify_dist/*setup.exe
+          version: v2.0.1
+          app_version: ${{ env.APP_VERSION }}
+          use_git_url: false
+          build_setup: false
+          package_update: true
+
+      - name: Verify both packaged launchers
+        shell: python
+        run: |
+          import hashlib, json, os, pathlib, zipfile
+          folder = pathlib.Path("pyappify_dist")
+          index = json.loads((folder / "ok-nte-win32-China-update.json").read_text(encoding="utf-8"))
+          archive, = folder.glob("*-full-*.zip")
+          assert index["full"]["file"] == archive.name
+          with archive.open("rb") as f:
+              assert hashlib.file_digest(f, "sha256").hexdigest() == index["full"]["sha256"]
+          with zipfile.ZipFile(archive) as z:
+              for entry in ["ok-nte/ok-nte.exe", "ok-nte/data/apps/ok-nte/pyappify-launcher.exe"]:
+                  assert hashlib.sha256(z.read(entry)).hexdigest().upper() == os.environ["SIGNED_HASH"]
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-http-qa-${{ github.run_attempt }}
+          path: |
+            pyappify_dist/ok-nte-win32-China-full-v1.5.25.zip
+            pyappify_dist/ok-nte-win32-China-update.json
           if-no-files-found: error
-
-      - name: Sign setup EXEs
-        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
-        with:
-          api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
-          organization-id: '30cc9397-0ebf-4584-8030-12f4b872ecdc'
-          project-slug: 'ok-nte'
-          signing-policy-slug: ${{ inputs.signing_policy }}
-          artifact-configuration-slug: 'setupexe'
-          github-artifact-id: '${{ steps.upload-unsigned-setup-artifact.outputs.artifact-id }}'
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 60000
-          output-artifact-directory: 'pyappify_dist'
-
-      - name: Upload signed setup EXE artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: signpath-test-signed-setup
-          path: pyappify_dist/*setup.exe
-          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

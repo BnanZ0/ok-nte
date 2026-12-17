@@ -9,7 +9,7 @@ supported-markers = [
 ]
 
 [manifest]
-overrides = [{ package = { name = "ok-script" }, dependencies = [{ name = "pyappify", specifier = "==1.0.13" }] }]
+overrides = [{ package = { name = "ok-script" }, dependencies = [{ name = "pyappify", extras = ["standalone"], specifier = "==1.0.29" }] }]
 excludes = [{ package = { name = "ok-script" }, dependencies = ["mcp"] }]
 
 [[package]]
@@ -135,6 +135,21 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/60/8b/32f9823da46cde7df2087faa08cd98d01b908f8dcab982cdba9c84e85355/decorator-5.3.1.tar.gz", hash = "sha256:4cbcdd55a6efadb9dbea26b858f4fb3264567b52d69ca0d25b721b553f60ea82", size = 58084, upload-time = "2026-05-18T06:03:28.057Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/05/7f/798705f5296a58ca505d600456748d1be48078eac8a7050d8a98bc9edb89/decorator-5.3.1-py3-none-any.whl", hash = "sha256:f47fe6fdbd2edd623ecfe36875d37aba411624e2670dd395dddae1358689bb3c", size = 10365, upload-time = "2026-05-18T06:03:26.517Z" },
+]
+
+[[package]]
+name = "dulwich"
+version = "1.2.22"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/cd/2f/4ca7c65c6f2f91df18982945a98216421bea467732d8ac8dffb150ec5e5f/dulwich-1.2.22.tar.gz", hash = "sha256:be6ec253943069b5393f7f8c21dcb3f2aea784329829c74fbcc39d98a99f3bb0", size = 1454346, upload-time = "2026-11-25T00:04:59.665Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2c/ec/1864f56a3116b992b4fbeae0efc08643418f0a301a8980de5df58a0f9f5c/dulwich-1.2.22-cp312-cp312-win32.whl", hash = "sha256:1896c7fa690d4d563002b44053f0e2cc8baeccbc0afed8f9a16cb3bd6f34d34c", size = 1117856, upload-time = "2026-11-25T00:03:46.342Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/89/c7edb933ae3b34c02ded876fd8ab13e501bd07f897ee056caf22fc0efb7f/dulwich-1.2.22-cp312-cp312-win_amd64.whl", hash = "sha256:67f8761c208ab08fdc10c354d43d1b1be07c1144d054fa09c2e281d2b41bb41d", size = 1193858, upload-time = "2026-11-25T00:03:47.833Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/c6/8ab7eb55e25a623684bf16d1382633a163c488806f2dae00e969db815d0a/dulwich-1.2.22-cp312-cp312-win_arm64.whl", hash = "sha256:b2d91ea92b1c2d4771cd83306e82f78c7890528b5e40ac0ab249f5dc394f0673", size = 1183516, upload-time = "2026-11-25T00:03:49.443Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/57/e264e7f210c0e08c8090961d07f485f5023a750cfbd41bcf608dffa49ba0/dulwich-1.2.22-py3-none-any.whl", hash = "sha256:3e5b37a2af11e92a8ae17d32ea232175b26bcfd99569dadc17342ef100d2a99a", size = 763583, upload-time = "2026-11-25T00:04:58.172Z" },
 ]
 
 [[package]]
@@ -480,7 +495,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mouse" },
     { name = "psutil" },
-    { name = "pyappify" },
+    { name = "pyappify", extra = ["standalone"] },
     { name = "pycaw" },
     { name = "pydirectinput" },
     { name = "pynput" },
@@ -654,11 +669,16 @@ wheels = [
 
 [[package]]
 name = "pyappify"
-version = "1.0.13"
+version = "1.0.29"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a1/df/a93ed9c7a61e62f4be33a016a16f61b7af9b584cc7707297a3c32482fe1c/pyappify-1.0.13.tar.gz", hash = "sha256:6cf27666e63f090d591680a5d73cbd090047359ea0af817e46d36b76924b0603", size = 9305, upload-time = "2026-08-17T05:18:10.446Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/8e/2aa2414eb76886bbfe70ad1efe33b2937d31ef545553bebe01de34a26622/pyappify-1.0.29.tar.gz", hash = "sha256:aaaf675e7a7653064115e98b4e111f178dc60d2fd7c54f750983bfb72b35623c", size = 93191, upload-time = "2026-12-16T03:51:01.633Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/49/9d/0354fd829ca45d9747bf829837ca058ffff5cf546e34e393e612ccbc67f4/pyappify-1.0.13-py3-none-any.whl", hash = "sha256:bd10bdefd71fd774a299a52fa42a1e64280b9979fe22c181c3ef6f2094890654", size = 9920, upload-time = "2026-08-17T05:18:09.44Z" },
+    { url = "https://files.pythonhosted.org/packages/39/a2/7441780701faabb29a1d765826df49937af6932d83632d8b7c572dcdef7c/pyappify-1.0.29-py3-none-any.whl", hash = "sha256:53dce6dfed46cf4120af73d73ece639b8ca4938e0f93c8d91c7b380f5df5cb94", size = 102755, upload-time = "2026-12-16T03:51:00.564Z" },
+]
+
+[package.optional-dependencies]
+standalone = [
+    { name = "dulwich" },
 ]
 
 [[package]]
