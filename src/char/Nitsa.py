@@ -39,8 +39,7 @@ class Nitsa(BaseChar):
                     break
         bursted = bool(timer and timer.elapsed() > 2)
         if bursted:
-            self.heavy_attack()
-            self.continues_normal_attack(2)
+            self.heavy_attack(duration=2)
             self.click_ultimate()
             self.continues_normal_attack(2)
         self._sync_blackbird_ult(release=bursted)

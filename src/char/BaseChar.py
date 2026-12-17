@@ -1021,6 +1021,7 @@ class BaseChar:
 
     def reset_state(self):
         """重置角色的战斗相关状态 (如入场技标记)。"""
+        self.last_switch_time = self.clock.UNSET
         self.has_intro = False
         self.clear_dead()
         self._ultimate_available = False

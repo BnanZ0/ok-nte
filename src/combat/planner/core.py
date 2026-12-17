@@ -111,6 +111,11 @@ class CombatPlanner(_PlannerRuntime):
     """
 
     LOG_THROTTLE_INTERVAL = 0.5
+    OFF_FIELD_CLAIM_THRESHOLDS: tuple[tuple[float, FieldClaimLevel], ...] = (
+        (30.0, FieldClaimLevel.HIGH),
+        (20.0, FieldClaimLevel.NORMAL),
+        (10.0, FieldClaimLevel.LOW),
+    )
 
     def __init__(self, task: "BaseCombatTask") -> None:
         """创建 planner，并绑定所属 `BaseCombatTask`。"""
@@ -1150,8 +1155,54 @@ class CombatPlanner(_PlannerRuntime):
     def _claims_for(self, char: "BaseChar") -> list[FieldClaim]:
         return list(self._plan_snapshot_for(char).claims)
 
-    def _best_field_claim_for(self, char: "BaseChar") -> FieldClaim | None:
+    def _combat_start_time(self):
+        session = self.task._combat_session
+        return session.combat_start if session is not None else self.task.clock.UNSET
+
+    def _off_field_reference_time(self, char: "BaseChar", combat_start):
+        last_switch = char.last_switch_time
+        if not last_switch:
+            return combat_start
+        if combat_start and last_switch < combat_start:
+            return combat_start
+        return last_switch
+
+    def _longest_off_field_claim(
+        self, current_char: "BaseChar | None"
+    ) -> tuple["BaseChar | None", FieldClaim | None]:
+        combat_start = self._combat_start_time()
+        candidates = []
+        for char in self.state.chars:
+            if char == current_char or not self._can_switch_to(char):
+                continue
+            ref_time = self._off_field_reference_time(char, combat_start)
+            if ref_time:
+                candidates.append((ref_time, char.last_perform, char.index, char))
+        if not candidates:
+            return None, None
+        ref_time, _, _, target = min(candidates)
+        elapsed = self.task.time_elapsed_accounting_for_freeze(ref_time)
+        for threshold, level in self.OFF_FIELD_CLAIM_THRESHOLDS:
+            if elapsed >= threshold:
+                return target, FieldClaim(
+                    _source=target.index,
+                    level=level,
+                    reason=f"off-field {elapsed:.1f}s",
+                )
+        return target, None
+
+    def _off_field_claim_for(
+        self, char: "BaseChar", current_char: "BaseChar | None"
+    ) -> FieldClaim | None:
+        target, claim = self._longest_off_field_claim(current_char)
+        return claim if target is char else None
+
+    def _best_field_claim_for(
+        self, char: "BaseChar", extra_claim: FieldClaim | None = None
+    ) -> FieldClaim | None:
         claims = [claim for claim in self._claims_for(char) if claim.matches_char(char)]
+        if extra_claim is not None and extra_claim.matches_char(char):
+            claims.append(extra_claim)
         if not claims:
             return None
         return max(
@@ -1208,7 +1259,8 @@ class CombatPlanner(_PlannerRuntime):
     ) -> tuple[int, str, ExpectedEntry | None, _ScoreBreakdown]:
         breakdown = _ScoreBreakdown()
         action = self._best_scoring_action_for(char)
-        field_claim = self._best_field_claim_for(char)
+        idle_claim = None if current_char else self._off_field_claim_for(char, context.current_char)
+        field_claim = self._best_field_claim_for(char, extra_claim=idle_claim)
         field_action = self._field_time_action(char)
 
         score = 0

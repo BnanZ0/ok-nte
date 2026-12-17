@@ -42,6 +42,7 @@ class FakeTask:
     def __init__(self):
         self.chars = []
         self.reaction_target = None
+        self._combat_session = None
 
     def time_elapsed_accounting_for_freeze(self, start, intro_motion_freeze=False):
         return 999
@@ -6168,6 +6169,138 @@ class TestSwitchDecisionExecution(_PlannerTestCase):
         self.assertEqual(target.calls, [])
         target.mark_dead.assert_called_once()
         task._set_current_char.assert_not_called()
+
+
+class TestOffFieldClaimEscalation(_PlannerTestCase):
+    def _setup_timed_planner(self, chars, *, combat_start=100.0, now=100.0):
+        task = FakeTask()
+        task.chars = list(chars)
+        task._combat_session = SimpleNamespace(combat_start=clock.TimePoint(combat_start))
+        task._now = clock.TimePoint(now)
+        task.time_elapsed_accounting_for_freeze = lambda start, intro_motion_freeze=False: (
+            10000 if not start or start < 0 else float(task._now - start)
+        )
+        planner = CombatPlanner(task)
+        planner.reset(chars)
+        return task, planner
+
+    def _score_breakdown_for(self, planner, char, current_char):
+        context = planner.context_for(current_char)
+        with planner._frame(current_char, "read"):
+            _, reason, expected, breakdown = planner._score_char(
+                char, context, current_char=(char == current_char)
+            )
+        return reason, expected, breakdown.format()
+
+    def test_off_field_claim_escalates_at_10_20_30_seconds(self):
+        current = FakeChar(0, "current")
+        teammate = FakeChar(1, "teammate")
+        teammate.last_switch_time = clock.TimePoint(100.0)
+        task, planner = self._setup_timed_planner(
+            [current, teammate], combat_start=100.0, now=109.9
+        )
+
+        _, _, breakdown = self._score_breakdown_for(planner, teammate, current)
+        self.assertNotIn("field_claim:", breakdown)
+
+        for elapsed, expected_tag in (
+            (10.0, "field_claim:low=+120"),
+            (20.0, "field_claim:normal=+240"),
+            (30.0, "field_claim:high=+420"),
+        ):
+            with self.subTest(elapsed=elapsed):
+                task._now = clock.TimePoint(100.0 + elapsed)
+                reason, _, breakdown = self._score_breakdown_for(planner, teammate, current)
+                self.assertIn(expected_tag, breakdown)
+                self.assertIn("off-field", reason)
+
+    def test_unset_and_stale_last_switch_time_use_combat_start(self):
+        current = FakeChar(0, "current")
+        unset_char = FakeChar(1, "unset_char")
+        stale_char = FakeChar(2, "stale_char")
+        stale_char.last_switch_time = clock.TimePoint(50.0)  # prior combat
+        stale_char.last_perform = clock.TimePoint(60.0)
+        unset_char.last_perform = clock.TimePoint(70.0)
+        task, planner = self._setup_timed_planner(
+            [current, unset_char, stale_char], combat_start=100.0, now=125.0
+        )
+
+        # Both clamp to combat_start=100.0 (25s); deterministic tie-break boosts only stale_char.
+        _, _, stale_breakdown = self._score_breakdown_for(planner, stale_char, current)
+        _, _, unset_breakdown = self._score_breakdown_for(planner, unset_char, current)
+        self.assertIn("field_claim:normal=+240", stale_breakdown)
+        self.assertNotIn("field_claim:", unset_breakdown)
+
+    def test_only_single_earliest_off_field_teammate_receives_claim(self):
+        current = FakeChar(0, "current")
+        earlier = FakeChar(1, "earlier")
+        later = FakeChar(2, "later")
+        earlier.last_switch_time = clock.TimePoint(105.0)  # 25s off-field
+        later.last_switch_time = clock.TimePoint(115.0)  # 15s off-field
+        _, planner = self._setup_timed_planner(
+            [current, earlier, later], combat_start=100.0, now=130.0
+        )
+
+        _, _, earlier_breakdown = self._score_breakdown_for(planner, earlier, current)
+        _, _, later_breakdown = self._score_breakdown_for(planner, later, current)
+        self.assertIn("field_claim:normal=+240", earlier_breakdown)
+        self.assertNotIn("field_claim:", later_breakdown)
+
+    def test_dead_teammate_and_current_char_do_not_consume_boost(self):
+        current = FakeChar(0, "current")
+        dead = FakeChar(1, "dead")
+        alive = FakeChar(2, "alive")
+        current.last_switch_time = clock.TimePoint(90.0)
+        dead.last_switch_time = clock.TimePoint(100.0)
+        dead.is_dead = True
+        alive.last_switch_time = clock.TimePoint(110.0)  # 20s off-field
+        _, planner = self._setup_timed_planner(
+            [current, dead, alive], combat_start=100.0, now=130.0
+        )
+
+        _, _, current_breakdown = self._score_breakdown_for(planner, current, current)
+        _, _, alive_breakdown = self._score_breakdown_for(planner, alive, current)
+        self.assertNotIn("field_claim:", current_breakdown)
+        self.assertIn("field_claim:normal=+240", alive_breakdown)
+
+    def test_off_field_claim_elevates_low_own_claim_without_overwriting_higher_or_equal(self):
+        current = FakeChar(0, "current")
+        own_entry = ExpectedEntry(slot=ActionSlot.ULTIMATE)
+        teammate = FakeChar(
+            1,
+            "teammate",
+            claims=[FieldClaim.low(reason="char low", expected_entry=own_entry)],
+        )
+        teammate.last_switch_time = clock.TimePoint(100.0)
+        task, planner = self._setup_timed_planner(
+            [current, teammate], combat_start=100.0, now=115.0
+        )
+
+        # At 15s (equal low level), character's own claim and expected_entry are preserved.
+        reason, expected, breakdown = self._score_breakdown_for(planner, teammate, current)
+        self.assertIn("field_claim:low=+120", breakdown)
+        self.assertEqual(reason, "field claim: char low")
+        self.assertEqual(expected, own_entry)
+
+        # At 25s (normal > low), off-field normal replaces low without summing scores.
+        task._now = clock.TimePoint(125.0)
+        reason, _, breakdown = self._score_breakdown_for(planner, teammate, current)
+        self.assertIn("field_claim:normal=+240", breakdown)
+        self.assertNotIn("field_claim:low", breakdown)
+        self.assertIn("off-field", reason)
+
+        # Character's own critical or strict claim remains dominant over off-field high.
+        teammate._claims = [FieldClaim.critical(reason="char critical", expected_entry=own_entry)]
+        task._now = clock.TimePoint(135.0)
+        reason, expected, breakdown = self._score_breakdown_for(planner, teammate, current)
+        self.assertIn("field_claim:critical=+700", breakdown)
+        self.assertEqual(reason, "field claim: char critical")
+        self.assertEqual(expected, own_entry)
+
+        teammate._claims = [FieldClaim.strict(reason="char strict")]
+        decision = planner.decide_switch(current)
+        self.assertTrue(decision.strict)
+        self.assertEqual(decision.reason, "strict field claim: char strict")
 
 
 if __name__ == "__main__":
