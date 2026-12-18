@@ -487,7 +487,7 @@ class BaseNTETask(
         interac_box = interac_box.copy(
             x_offset=-interac_box.width * 0.3,
             y_offset=-interac_box.height * 2.5,
-            width_offset=interac_box.width * 0.9,
+            width_offset=interac_box.width * 0.6,
             height_offset=interac_box.height * 5,
             name="search_interac",
         )
