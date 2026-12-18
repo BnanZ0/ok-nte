@@ -785,7 +785,7 @@ class LauncherTask(BaseNTETask):
         settle_time = None
         while not timer.expired():
             confirm_start_box = self.box_of_screen(0.4980, 0.5271, 0.6008, 0.6313)
-            if self.find_one(Labels.browser_node, horizontal_variance=0.1):
+            if self.find_one(Labels.browser_node, horizontal_variance=0.1, vertical_variance=0.1):
                 settle_time = None
                 if not self.wait_click_feature(
                     Labels.browser_node_rec,
@@ -797,15 +797,22 @@ class LauncherTask(BaseNTETask):
                 if not self.wait_click_feature(
                     Labels.browser_node_confirm,
                     horizontal_variance=0.1,
+                    vertical_variance=0.1,
                     raise_if_not_found=False,
                     time_out=5,
                 ):
                     continue
                 self.wait_until(
-                    lambda: not self.find_one(Labels.browser_node, horizontal_variance=0.1),
+                    lambda: (
+                        not self.find_one(
+                            Labels.browser_node, horizontal_variance=0.1, vertical_variance=0.1
+                        )
+                    ),
                     time_out=10,
                 )
-            elif confirm_start := self.find_one(Labels.browser_node_confirm, box=confirm_start_box):
+            elif confirm_start := self.find_one(
+                Labels.browser_node_confirm, box=confirm_start_box, vertical_variance=0.1
+            ):
                 settle_time = None
                 self.click(confirm_start, after_sleep=2)
             elif start_game := self.find_one(Labels.browser_start_game, horizontal_variance=0.1):
