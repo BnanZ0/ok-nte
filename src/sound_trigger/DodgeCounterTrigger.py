@@ -44,15 +44,15 @@ class DodgeCounterTrigger:
         self.dodge_action = dodge_action or self._default_dodge_action
         self.counter_action = counter_action or self._default_counter_action
 
-    def execute_dodge(self):
+    def execute_dodge(self) -> bool:
         now = self.clock.now()
         if now - self._last_dodge_time < self._min_dodge_interval:
             logger.debug(f"Dodge skipped, too soon: {now - self._last_dodge_time:.3f}s")
-            return
+            return False
 
         with self._execute_lock:
             if self._is_executing:
-                return
+                return False
             self._is_executing = True
 
         try:
@@ -60,19 +60,21 @@ class DodgeCounterTrigger:
             self.dodge_action()
             self._last_dodge_time = now
             logger.info("Dodge executed successfully")
+            return True
         except Exception as e:
             logger.error("Dodge execution error", e)
+            return False
         finally:
             self._is_executing = False
 
-    def execute_counter_attack(self):
+    def execute_counter_attack(self) -> bool:
         now = self.clock.now()
         if now - self._last_counter_time < self._min_counter_interval:
-            return
+            return False
 
         with self._execute_lock:
             if self._is_executing:
-                return
+                return False
             self._is_executing = True
 
         try:
@@ -80,8 +82,10 @@ class DodgeCounterTrigger:
             self.counter_action()
             self._last_counter_time = now
             logger.info("Counter attack executed successfully")
+            return True
         except Exception as e:
             logger.error("Counter execution error", e)
+            return False
         finally:
             self._is_executing = False
 

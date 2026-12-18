@@ -205,10 +205,10 @@ class SoundListenerTests(unittest.TestCase):
                 context.update_task(task, dodge_action=dodge, counter_action=counter)
                 self.assertTrue(context._is_computation_required())
                 with patch("src.utils.clock._read_monotonic", return_value=100):
-                    context.trigger.execute_dodge()
-                    context.trigger.execute_dodge()
-                    context.trigger.execute_counter_attack()
-                    context.trigger.execute_counter_attack()
+                    self.assertTrue(context.trigger.execute_dodge())
+                    self.assertFalse(context.trigger.execute_dodge())
+                    self.assertTrue(context.trigger.execute_counter_attack())
+                    self.assertFalse(context.trigger.execute_counter_attack())
                 dodge.assert_called_once_with()
                 counter.assert_called_once_with()
 
@@ -373,6 +373,49 @@ class SoundListenerTests(unittest.TestCase):
         self.assertFalse(listener._running)
         self.assertIsNone(listener._stop_event)
         self.assertIsNone(listener._listener_thread)
+
+    def test_execute_pending_action_and_sleep_check_track_sound_action_seq(self):
+        from src.combat.BaseCombatTask import BaseCombatTask, SleepCheckSkip
+        from src.sound_trigger.SoundCombatContext import SoundCombatContext
+
+        with (
+            patch.object(SoundCombatContext, "_instance", None),
+            patch("src.sound_trigger.SoundListener.SoundListener"),
+        ):
+            context = SoundCombatContext()
+            try:
+                task = BaseCombatTask.__new__(BaseCombatTask)
+                task.sleep_check_skip = SleepCheckSkip(sound_combat_context=False)
+                task.in_animation = False
+                task._executor = SimpleNamespace(paused=False)
+                task.sound_action_seq = 0
+                task.log_info = Mock()
+                task.check_combat = Mock()
+                dodge = Mock()
+                context.setup(task=task, dodge_action=dodge, counter_action=Mock())
+
+                # Empty queue returns False and does not advance seq.
+                self.assertFalse(context.execute_pending_action(expected_task=task))
+
+                with (
+                    patch("src.utils.clock._read_monotonic", return_value=100),
+                    patch.object(SoundCombatContext, "enter_priority"),
+                    patch.object(SoundCombatContext, "wait_for_resume"),
+                ):
+                    context._queue_action("dodge")
+                    with patch.object(SoundCombatContext, "should_interrupt_combat", return_value=True):
+                        task.sleep_check()
+                    self.assertEqual(task.sound_action_seq, 1)
+
+                    # Second trigger within throttle window is skipped; seq stays 1.
+                    context._queue_action("dodge")
+                    with patch.object(SoundCombatContext, "should_interrupt_combat", return_value=True):
+                        task.sleep_check()
+                    self.assertEqual(task.sound_action_seq, 1)
+
+                dodge.assert_called_once_with()
+            finally:
+                context.shutdown()
 
 
 if __name__ == "__main__":

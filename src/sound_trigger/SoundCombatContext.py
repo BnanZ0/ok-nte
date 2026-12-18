@@ -242,15 +242,17 @@ class SoundCombatContext:
     def _on_counter_triggered(self):
         self._queue_action("dodge" if self._dodge_all_attacks else "counter")
 
-    def execute_pending_action(self, expected_action=ACTION_UNSET, expected_task=ACTION_UNSET):
+    def execute_pending_action(
+        self, expected_action=ACTION_UNSET, expected_task=ACTION_UNSET
+    ) -> bool:
         with self._context_lock:
             action = self._pending_action
             if expected_action is not ACTION_UNSET and action != expected_action:
-                return
+                return False
             trigger = self._trigger
             task = trigger.task if trigger else None
             if expected_task is not ACTION_UNSET and task is not expected_task:
-                return
+                return False
             self._pending_action = None
 
         if (
@@ -260,20 +262,22 @@ class SoundCombatContext:
             or task.executor.paused
         ):
             self.exit_priority()
-            return
+            return False
         if not self._can_sound_trigger(task):
             self.exit_priority()
-            return
+            return False
 
+        executed = False
         try:
             if action == "dodge":
-                trigger.execute_dodge()
+                executed = trigger.execute_dodge()
             elif action == "counter":
-                trigger.execute_counter_attack()
+                executed = trigger.execute_counter_attack()
         except Exception as e:
             logger.error("Failed to execute sound action", e)
         finally:
             self.exit_priority()
+        return executed
 
     def update_task(
         self,

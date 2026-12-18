@@ -1171,6 +1171,47 @@ class BaseChar:
         self.check_combat()
         self.click()
 
+    def sleep_with_sound_recovery(
+        self,
+        duration,
+        on_resume=None,
+        *,
+        compensate=True,
+        checks: SleepChecks = SleepChecks.ALL,
+    ) -> int:
+        """休眠指定时长, 期间若被 soundtrigger 动作打断则执行恢复回调。
+
+        Args:
+            duration (float): 目标休眠时长 (秒)。
+            on_resume (callable, optional): 每次 soundtrigger 动作恢复后执行的回调。
+                若显式返回 ``False``, 则提前结束休眠。
+            compensate (bool, optional): 为 ``True`` 时不将被打断分片计入已休眠时长,
+                以补足剩余时长; 为 ``False`` 时仍按实际经过时间扣减。默认为 ``True``。
+            checks (SleepChecks, optional): 传递给 ``self.sleep`` 的检查选项。
+
+        Returns:
+            int: 休眠期间触发并恢复的 soundtrigger 动作次数。
+        """
+        remaining = max(0.0, duration)
+        last_sound_seq = self.task.sound_action_seq
+        resumes = 0
+        while remaining > 1e-9:
+            step = min(remaining, 0.1)
+            step_start = self.clock.now()
+            self.sleep(step, checks=checks)
+            current_sound_seq = self.task.sound_action_seq
+            if current_sound_seq != last_sound_seq:
+                last_sound_seq = current_sound_seq
+                resumes += 1
+                self.logger.debug("sleep interrupted by sound action, invoking recovery")
+                if on_resume is not None and on_resume() is False:
+                    break
+                if compensate:
+                    continue
+            elapsed = self.clock.now() - step_start
+            remaining -= elapsed
+        return resumes
+
     def heavy_attack(self, duration=0.6):
         """执行一次重攻击。
 
@@ -1179,9 +1220,14 @@ class BaseChar:
         """
         self.check_combat()
         self.logger.debug("heavy attack start")
+
+        def _repress():
+            self.task.mouse_up()
+            self.task.mouse_down()
+
         try:
             self.task.mouse_down()
-            self.sleep(duration)
+            self.sleep_with_sound_recovery(duration, on_resume=_repress)
         finally:
             self.task.mouse_up()
         self.sleep(0.01)

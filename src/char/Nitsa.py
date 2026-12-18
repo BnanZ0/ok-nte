@@ -1,6 +1,6 @@
 from src.char.BaseChar import BaseChar
 from src.char.Blackbird import Blackbird
-from src.combat.planner import FieldClaim, Planner, RoleProfile
+from src.combat.planner import Planner, RoleProfile
 
 
 class Nitsa(BaseChar):
@@ -12,7 +12,7 @@ class Nitsa(BaseChar):
         self._released_blackbird_ult = None
 
     def describe_role(self):
-        return RoleProfile(role=Planner.Role.MAIN_DPS, max_field_time=1.8)
+        return RoleProfile(role=Planner.Role.MAIN_DPS, max_field_time=2)
 
     def reset_state(self):
         super().reset_state()
@@ -20,8 +20,6 @@ class Nitsa(BaseChar):
 
     def combat_plan(self):
         plan = self.plan()
-        if self.time_elapsed_accounting_for_freeze(self.last_switch_time) > 2.5:
-            plan.add(FieldClaim.normal("Nitsa wants short field time"))
         self.register_ultimate(plan)
         self.register_skill(plan)
         plan.entry = self.perform_entry
@@ -39,9 +37,9 @@ class Nitsa(BaseChar):
                     break
         bursted = bool(timer and timer.elapsed() > 2)
         if bursted:
-            self.heavy_attack(duration=2)
+            self.heavy_attack(duration=3.4)
             self.click_ultimate()
-            self.continues_normal_attack(2)
+        self.continues_normal_attack(2)
         self._sync_blackbird_ult(release=bursted)
 
     def _sync_blackbird_ult(self, *, release: bool) -> None:

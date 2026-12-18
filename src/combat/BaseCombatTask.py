@@ -107,6 +107,7 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
         super().__init__(*args, **kwargs)
         self.sleep_check_skip = SleepCheckSkip()
         self.sleep_check_interval = 0.1
+        self.sound_action_seq = 0
         self.chars: list[BaseChar] = []
         self.mouse_pos = None  # 当前鼠标位置
         self._combat_session: CombatSession | None = None
@@ -977,9 +978,11 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
             context = SoundCombatContext()
             if context.is_bound_to(self):
                 self.log_info("Combat sleep interrupted by sound action")
-                context.execute_pending_action(expected_task=self)
+                executed = context.execute_pending_action(expected_task=self)
                 if context.is_bound_to(self):
                     context.wait_for_resume()
+                if executed:
+                    self.sound_action_seq += 1
 
         if not self.sleep_check_skip.check_combat:
             self.check_combat()

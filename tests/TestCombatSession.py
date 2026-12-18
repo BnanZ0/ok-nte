@@ -291,6 +291,156 @@ class TestCombatSession(unittest.TestCase):
         task.log_error.assert_not_called()
         task.custom_bar.assert_not_called()
 
+    def _heavy_attack_char(self):
+        task = self._task()
+        task.sound_action_seq = 0
+        task.in_combat = lambda: True
+        task.check_combat = Mock()
+        events = []
+        sleeps = []
+        now = [10.0]
+
+        def mouse_down():
+            events.append("down")
+
+        def mouse_up():
+            events.append("up")
+
+        def fake_sleep(sec):
+            sleeps.append(sec)
+            events.append(("sleep", round(sec, 6)))
+            now[0] += sec
+
+        task.mouse_down = Mock(side_effect=mouse_down)
+        task.mouse_up = Mock(side_effect=mouse_up)
+        task.sleep = Mock(side_effect=fake_sleep)
+
+        char = BaseChar(task, index=0)
+        return char, task, events, sleeps, now
+
+    def test_heavy_attack_uninterrupted_sleeps_full_duration_and_releases_mouse(self):
+        char, task, _events, sleeps, now = self._heavy_attack_char()
+        with patch("src.utils.clock._read_monotonic", side_effect=lambda: now[0]):
+            char.heavy_attack(duration=0.25)
+
+        task.mouse_down.assert_called_once_with()
+        task.mouse_up.assert_called_once_with()
+        self.assertEqual([round(s, 6) for s in sleeps], [0.1, 0.1, 0.05, 0.01])
+
+    def test_heavy_attack_represses_mouse_and_preserves_remaining_hold_after_sound_action(self):
+        char, task, events, sleeps, now = self._heavy_attack_char()
+        call_count = [0]
+
+        def fake_sleep_with_interrupt(sec):
+            call_count[0] += 1
+            sleeps.append(sec)
+            events.append(("sleep", round(sec, 6)))
+            now[0] += sec
+            if call_count[0] == 2:
+                # Simulate a 0.25s sound dodge during the 2nd sleep slice.
+                now[0] += 0.25
+                task.sound_action_seq += 1
+
+        task.sleep = Mock(side_effect=fake_sleep_with_interrupt)
+
+        with patch("src.utils.clock._read_monotonic", side_effect=lambda: now[0]):
+            char.heavy_attack(duration=0.35)
+
+        self.assertEqual(
+            events,
+            [
+                "down",
+                ("sleep", 0.1),
+                ("sleep", 0.1),
+                "up",
+                "down",
+                ("sleep", 0.1),
+                ("sleep", 0.1),
+                ("sleep", 0.05),
+                "up",
+                ("sleep", 0.01),
+            ],
+        )
+
+    def test_heavy_attack_releases_mouse_when_sleep_raises(self):
+        char, task, _events, _sleeps, now = self._heavy_attack_char()
+        task.sleep = Mock(side_effect=NotInCombatException("left combat"))
+
+        with patch("src.utils.clock._read_monotonic", side_effect=lambda: now[0]):
+            with self.assertRaises(NotInCombatException):
+                char.heavy_attack(duration=0.3)
+
+        task.mouse_down.assert_called_once_with()
+        task.mouse_up.assert_called_once_with()
+
+    def test_sleep_with_sound_recovery_runs_callback_and_compensates_duration(self):
+        char, task, _events, sleeps, now = self._heavy_attack_char()
+        resumed = []
+        call_count = [0]
+
+        def fake_sleep(sec):
+            call_count[0] += 1
+            sleeps.append(round(sec, 6))
+            now[0] += sec
+            if call_count[0] == 1:
+                now[0] += 0.25
+                task.sound_action_seq += 1
+
+        task.sleep = Mock(side_effect=fake_sleep)
+
+        with patch("src.utils.clock._read_monotonic", side_effect=lambda: now[0]):
+            count = char.sleep_with_sound_recovery(
+                0.25, on_resume=lambda: resumed.append("recovered")
+            )
+
+        self.assertEqual(count, 1)
+        self.assertEqual(resumed, ["recovered"])
+        self.assertEqual(sleeps, [0.1, 0.1, 0.1, 0.05])
+
+    def test_sleep_with_sound_recovery_stops_early_when_callback_returns_false(self):
+        char, task, _events, sleeps, now = self._heavy_attack_char()
+        resumed = []
+
+        def fake_sleep(sec):
+            sleeps.append(round(sec, 6))
+            now[0] += sec + 0.25
+            task.sound_action_seq += 1
+
+        def stop_on_resume():
+            resumed.append("stop")
+            return False
+
+        task.sleep = Mock(side_effect=fake_sleep)
+
+        with patch("src.utils.clock._read_monotonic", side_effect=lambda: now[0]):
+            count = char.sleep_with_sound_recovery(0.3, on_resume=stop_on_resume)
+
+        self.assertEqual(count, 1)
+        self.assertEqual(resumed, ["stop"])
+        self.assertEqual(sleeps, [0.1])
+
+    def test_sleep_with_sound_recovery_without_compensation_does_not_extend_sleep(self):
+        char, task, _events, sleeps, now = self._heavy_attack_char()
+        resumed = []
+
+        def fake_sleep(sec):
+            sleeps.append(round(sec, 6))
+            now[0] += sec + 0.25
+            task.sound_action_seq += 1
+
+        task.sleep = Mock(side_effect=fake_sleep)
+
+        with patch("src.utils.clock._read_monotonic", side_effect=lambda: now[0]):
+            count = char.sleep_with_sound_recovery(
+                0.3,
+                on_resume=lambda: resumed.append("recovered"),
+                compensate=False,
+            )
+
+        self.assertEqual(count, 1)
+        self.assertEqual(resumed, ["recovered"])
+        self.assertEqual(sleeps, [0.1])
+
 
 if __name__ == "__main__":
     unittest.main()
