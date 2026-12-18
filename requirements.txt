@@ -60,9 +60,9 @@ numpy==2.4.6 ; sys_platform == 'win32'
     #   tifffile
 ok-pyside-minimal==6.12.0.post2 ; sys_platform == 'win32'
     # via ok-script
-ok-script==3.0.27b2 ; sys_platform == 'win32'
+ok-script==3.0.28 ; sys_platform == 'win32'
     # via ok-nte
-onnxocr-ppocrv6==0.0.2 ; sys_platform == 'win32'
+onnxocr-ppocrv6==0.0.3 ; sys_platform == 'win32'
     # via
     #   ok-nte
     #   ok-script

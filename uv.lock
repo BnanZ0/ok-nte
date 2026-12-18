@@ -438,8 +438,8 @@ requires-dist = [
     { name = "comtypes", specifier = ">=1.5.0" },
     { name = "librosa", specifier = ">=1.0.1" },
     { name = "mido", specifier = ">=1.3.3" },
-    { name = "ok-script", extras = ["ocr", "qt"], specifier = "==3.0.27b2" },
-    { name = "onnxocr-ppocrv6", specifier = "==0.0.2" },
+    { name = "ok-script", extras = ["ocr", "qt"], specifier = "==3.0.28" },
+    { name = "onnxocr-ppocrv6", specifier = "==0.0.3" },
     { name = "opencc", specifier = ">=1.4.2" },
     { name = "opencv-python", specifier = ">=5.0.0.93" },
     { name = "openvino", specifier = ">=2026.3.0" },
@@ -475,7 +475,7 @@ wheels = [
 
 [[package]]
 name = "ok-script"
-version = "3.0.27b2"
+version = "3.0.28"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mouse" },
@@ -489,9 +489,10 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/05/cf/652e7e853184088902298476cddaf598f251c4f3b99bfcf3ba94547aacaf/ok_script-3.0.27b2.tar.gz", hash = "sha256:6142b66b6af99229956c6af689bbef2ef9de4863ff5e4c230c93d9b09ab4c90e", size = 1381000, upload-time = "2026-12-12T17:37:22.098Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/c4/9ca42f2072ff5f65bac569864664847e08f915dbc5c573611cc1448633ca/ok_script-3.0.28.tar.gz", hash = "sha256:20faff9e96dbe96ba7df7a69e6ae55b471d8bbe452fd4a02801dbb93d9b834d2", size = 1434167, upload-time = "2026-12-17T06:15:30.928Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/37/5e/b393579afc275a91c6fee26541e1775573c76fa752361b31b39bd6de2ffa/ok_script-3.0.27b2-py3-none-any.whl", hash = "sha256:83f7a638b5a98fc631dece90ea5b564df9e6f191290bb15baba49b33d8bd8cc7", size = 975601, upload-time = "2026-12-12T17:37:20.537Z" },
+    { url = "https://files.pythonhosted.org/packages/41/18/d3278cc107633ecc4d0964b8b04cebabd8765c42fb7c40ac06182a29a4f1/ok_script-3.0.28-cp312-cp312-win_amd64.whl", hash = "sha256:029c43f3430a8f5b3094f96bed83f34ccd66594d081cf0f843a4ac1c7f69858a", size = 1154109, upload-time = "2026-12-17T06:15:26.21Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/07/7ab302f3ba68e210397fdb7d5a4ae0d6381722879e6226d26d0898e6b867/ok_script-3.0.28-py3-none-any.whl", hash = "sha256:dceb38e21b683cd4d2a12f6c71551effdf17cb47fb67a7545cd31b78f9cb5b39", size = 991678, upload-time = "2026-12-17T06:15:29.923Z" },
 ]
 
 [package.optional-dependencies]
@@ -504,16 +505,16 @@ qt = [
 
 [[package]]
 name = "onnxocr-ppocrv6"
-version = "0.0.2"
+version = "0.0.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pillow" },
     { name = "pyclipper" },
     { name = "shapely" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7f/55/e24bf9dcfad5f406d567aedf64d7f849d05ae7dbd35441e6bf47ee7bb820/onnxocr_ppocrv6-0.0.2.tar.gz", hash = "sha256:0e3091461ef3655178e324e41bf45fa47aeb19800044606e2b2254207d4beb13", size = 26655480, upload-time = "2026-12-11T12:04:25.831Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/60/30/2d923ddf8d240e04a47bde25ff82cc184204c0e6d749feeac0bd49630911/onnxocr_ppocrv6-0.0.3.tar.gz", hash = "sha256:90ec5f77a56bcce6442e0f50f485aded3334d8b09c0ae70ba20172fc49b7c94d", size = 26660528, upload-time = "2026-12-13T17:20:31.077Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/17/7a/2c6ad37565c486495710d0a59faac426d4ed504423c61ce1b3cb378cda8b/onnxocr_ppocrv6-0.0.2-py3-none-any.whl", hash = "sha256:5ca439bd1054491c673b648be995eccb935a4742810c8c1029d837650f095b4d", size = 26694669, upload-time = "2026-12-11T12:04:22.863Z" },
+    { url = "https://files.pythonhosted.org/packages/67/eb/ea27075bee4c900dcf21b7301d8d02d1df59efcba9ebda764cb833ba3872/onnxocr_ppocrv6-0.0.3-py3-none-any.whl", hash = "sha256:db5fbfb12be9188d5e0c6a78d3c594b7ecc949ecbf549e9ef36dcf95e363b105", size = 26698483, upload-time = "2026-12-13T17:20:28.344Z" },
 ]
 
 [[package]]
