@@ -10,6 +10,9 @@ concurrency:
   group: windows-release-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 env:
   PYTHON_VERSION: '3.12'
   PYTHONFAULTHANDLER: '1'
@@ -27,12 +30,11 @@ defaults:
     shell: pwsh
 
 jobs:
-  build:
-    name: Build and release
+  test:
+    name: Test
     runs-on: windows-latest
     permissions:
-      actions: write
-      contents: write
+      contents: read
 
     steps:
       - name: Configure runner
@@ -98,6 +100,38 @@ jobs:
           }
           python -X faulthandler -m unittest discover -s tests -p "*test*.py" --top-level-directory . -v 2>&1
 
+  sync:
+    name: Sync update repositories
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    outputs:
+      is_release: ${{ steps.release_version.outputs.is_release }}
+      version: ${{ steps.release_version.outputs.version }}
+      start_tag: ${{ steps.sync.outputs.start_tag }}
+      end_tag: ${{ steps.sync.outputs.end_tag }}
+      changes_with_asterisk: ${{ steps.sync.outputs.changes_with_asterisk }}
+
+    steps:
+      - name: Configure runner
+        run: |
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+          git config --global user.email "110257560+BnanZ0@users.noreply.github.com"
+          git config --global user.name "RU"
+
+      - name: Check release version
+        id: release_version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $isRelease = $env:RELEASE_TAG -match '^v?\d+\.\d+\.\d+$'
+          "is_release=$($isRelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "version=$($env:RELEASE_TAG -replace '^v', '')" >> $env:GITHUB_OUTPUT
+          Write-Host "Release version: $isRelease"
+
       - name: Associate launcher prerelease with the application tag
         if: env.USE_RELEASE == format('https://api.github.com/repos/{0}/releases/tags/{1}', github.repository, github.ref_name)
         env:
@@ -146,31 +180,88 @@ jobs:
           }
           Write-Host "Release $($release.id) is associated with $env:RELEASE_TAG."
 
-      - name: Synchronize update repository
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            /*
+            !/ok_templates/
+            !/tests/
+          sparse-checkout-cone-mode: false
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv pip install --system -r requirements.txt
+
+      - name: Prepare release requirements
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python -m ok.update.inline_ok_requirements --tag "$env:RELEASE_TAG"
+
+      - name: Synchronize CNB update repository
         id: sync
         uses: ok-oldking/partial-sync-repo@bbd55c1dffbcc1292a12295d949e7807b35ea93e
         with:
           repos: |
             https://cnb:${{ secrets.CNB_GH }}@cnb.cool/BnanZ0/ok-nte-update.git
-            ${{ env.SYNC_GITHUB_REPO == 'true' && format('https://BnanZ0:{0}@github.com/BnanZ0/ok-nte-update.git', secrets.OK_GH) || '' }}
           sync_list: 'deploy.txt'
           tag: ${{ github.ref_name }}
           gitignore_file: '.update_repo_gitignore'
           show_author: true
 
-      - name: Check release version
-        id: release_version
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
+      - name: Synchronize GitHub update repository
+        id: sync_github
+        if: env.SYNC_GITHUB_REPO == 'true'
+        uses: ok-oldking/partial-sync-repo@bbd55c1dffbcc1292a12295d949e7807b35ea93e
+        with:
+          repos: |
+            https://BnanZ0:${{ secrets.OK_GH }}@github.com/BnanZ0/ok-nte-update.git
+          sync_list: 'deploy.txt'
+          tag: ${{ github.ref_name }}
+          gitignore_file: '.update_repo_gitignore'
+          show_author: true
+
+  build:
+    name: Build and package
+    needs: sync
+    if: needs.sync.outputs.is_release == 'true'
+    runs-on: windows-latest
+    permissions:
+      actions: write
+      contents: write
+
+    steps:
+      - name: Configure runner
         run: |
-          $isRelease = $env:RELEASE_TAG -match '^v?\d+\.\d+\.\d+$'
-          "is_release=$($isRelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-          "version=$($env:RELEASE_TAG -replace '^v', '')" >> $env:GITHUB_OUTPUT
-          Write-Host "Release version: $isRelease"
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            /*
+            !/ok_templates/
+            !/tests/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Build portable executable
         id: build_executable
-        if: steps.release_version.outputs.is_release == 'true' && env.USE_RELEASE == ''
+        if: env.USE_RELEASE == ''
         uses: BnanZ0/pyappify-action@master
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -180,7 +271,7 @@ jobs:
 
       - name: Upload unsigned EXE artifact
         id: upload_executable
-        if: steps.release_version.outputs.is_release == 'true' && env.USE_RELEASE == '' && env.SIGN_BUILD == 'true'
+        if: env.USE_RELEASE == '' && env.SIGN_BUILD == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: to-sign-${{ github.run_attempt }}
@@ -188,7 +279,7 @@ jobs:
           if-no-files-found: error
 
       - name: Sign and approve EXE
-        if: steps.release_version.outputs.is_release == 'true' && env.USE_RELEASE == '' && env.SIGN_BUILD == 'true'
+        if: env.USE_RELEASE == '' && env.SIGN_BUILD == 'true'
         uses: ./.github/actions/sign
         with:
           artifact_id: ${{ steps.upload_executable.outputs.artifact-id }}
@@ -196,7 +287,6 @@ jobs:
           output_directory: ${{ steps.build_executable.outputs.exe-folder }}
 
       - name: Build frozen full and body packages
-        if: steps.release_version.outputs.is_release == 'true'
         uses: BnanZ0/pyappify-action@master
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -205,7 +295,6 @@ jobs:
           use_release: ${{ env.USE_RELEASE }}
 
       - name: Publish frozen full and body packages
-        if: steps.release_version.outputs.is_release == 'true'
         uses: softprops/action-gh-release@v3
         with:
           body: |
@@ -219,18 +308,21 @@ jobs:
           fail_on_unmatched_files: true
 
       - name: Trigger MirrorChyan workflows
-        if: steps.release_version.outputs.is_release == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.ref_name }}
-          RELEASE_NOTE: ${{ steps.sync.outputs.changes_with_asterisk }}
+          RELEASE_NOTE: ${{ needs.sync.outputs.changes_with_asterisk }}
         run: |
           gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release.yml -f "tag=$RELEASE_TAG"
           gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release_note.yml -f "tag=$RELEASE_TAG" -f "release_note=$RELEASE_NOTE"
 
+      - name: Set up uv
+        if: env.SYNC_GITHUB_REPO == 'false'
+        uses: astral-sh/setup-uv@v7
+
       - name: Exclude Global setup when GitHub synchronization is disabled
-        if: steps.release_version.outputs.is_release == 'true' && env.SYNC_GITHUB_REPO == 'false'
+        if: env.SYNC_GITHUB_REPO == 'false'
         run: |
           @'
           from pathlib import Path
@@ -243,7 +335,6 @@ jobs:
           '@ | uv run --no-project --with pyyaml python -
 
       - name: Build setup executable
-        if: steps.release_version.outputs.is_release == 'true'
         uses: BnanZ0/pyappify-action@master
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -253,7 +344,7 @@ jobs:
 
       - name: Upload unsigned setup executable
         id: upload_setup
-        if: steps.release_version.outputs.is_release == 'true' && env.SIGN_SETUP == 'true'
+        if: env.SIGN_SETUP == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: setup-to-sign-${{ github.run_attempt }}
@@ -261,7 +352,7 @@ jobs:
           if-no-files-found: error
 
       - name: Sign setup executables
-        if: steps.release_version.outputs.is_release == 'true' && env.SIGN_SETUP == 'true'
+        if: env.SIGN_SETUP == 'true'
         uses: ./.github/actions/sign
         with:
           artifact_id: ${{ steps.upload_setup.outputs.artifact-id }}
@@ -270,18 +361,35 @@ jobs:
           approve: 'false'
           output_directory: pyappify_dist
 
+      - name: Upload setup executables to prerelease
+        uses: softprops/action-gh-release@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          files: pyappify_dist/*
+          overwrite_files: false
+          fail_on_unmatched_files: true
+
+  release:
+    name: Publish GitHub release
+    needs: [sync, build]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
       - name: Prepare release notes
-        if: steps.release_version.outputs.is_release == 'true' && startsWith(github.ref, 'refs/tags/')
         env:
           BODY: |
             ### 简体中文
 
-            #### 更新日志 ${{ steps.sync.outputs.start_tag }} -> ${{ steps.sync.outputs.end_tag }}
-              ${{ steps.sync.outputs.changes_with_asterisk }}
+            #### 更新日志 ${{ needs.sync.outputs.start_tag }} -> ${{ needs.sync.outputs.end_tag }}
+              ${{ needs.sync.outputs.changes_with_asterisk }}
             #### 下载包说明
-              * [ok-nte-win32-China-setup-${{ steps.release_version.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-setup-${{ steps.release_version.outputs.version }}.exe) 中国区完整安装包, 更新使用阿里云和腾讯 CNB.
-              * [ok-nte-win32-Global-setup-${{ steps.release_version.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-setup-${{ steps.release_version.outputs.version }}.exe) Global 完整安装包, 包含运行依赖, 更新使用 GitHub 和 PyPI.
-              * [ok-nte-win32-online-setup-${{ steps.release_version.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-online-setup-${{ steps.release_version.outputs.version }}.exe) 在线安装包会在安装和更新时下载文件; 免费服务器可能不稳定, 建议优先使用完整包.
+              * [ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe) 中国区完整安装包, 更新使用阿里云和腾讯 CNB.
+              * [ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe) Global 完整安装包, 包含运行依赖, 更新使用 GitHub 和 PyPI.
+              * [ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe) 在线安装包会在安装和更新时下载文件; 免费服务器可能不稳定, 建议优先使用完整包.
               * [ok-nte-win-x86_64-${{ github.ref_name }}-full.zip](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win-x86_64-${{ github.ref_name }}-full.zip) 完整便携压缩包, 包含更新启动器和程序本体. 解压后运行文件夹中的 `ok-nte.exe`. 更新使用 [Mirror酱](https://mirrorchyan.com/zh/get-start), 需要 CD-KEY.
               * [ok-nte-win-x86_64-${{ github.ref_name }}-body.zip](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win-x86_64-${{ github.ref_name }}-body.zip) 程序本体压缩包, 包含运行依赖. 解压后运行 `ok-nte.exe`, 不含更新启动器.
               * 请勿下载 `ok-nte-win32.zip` 或 `SourceCode.zip`.
@@ -294,12 +402,12 @@ jobs:
 
             ### English
 
-            #### What's Changed ${{ steps.sync.outputs.start_tag }} -> ${{ steps.sync.outputs.end_tag }}
-              ${{ steps.sync.outputs.changes_with_asterisk }}
+            #### What's Changed ${{ needs.sync.outputs.start_tag }} -> ${{ needs.sync.outputs.end_tag }}
+              ${{ needs.sync.outputs.changes_with_asterisk }}
             #### Downloads
-              * [ok-nte-win32-China-setup-${{ steps.release_version.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-setup-${{ steps.release_version.outputs.version }}.exe) Full installer for China; updates use Alibaba Cloud and Tencent CNB.
-              * [ok-nte-win32-Global-setup-${{ steps.release_version.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-setup-${{ steps.release_version.outputs.version }}.exe) Full installer with dependencies; updates use GitHub and PyPI.
-              * [ok-nte-win32-online-setup-${{ steps.release_version.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-online-setup-${{ steps.release_version.outputs.version }}.exe) Online installer that downloads files during installation and updates. Its free hosting servers may be unreliable, so the full installer is recommended.
+              * [ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe) Full installer for China; updates use Alibaba Cloud and Tencent CNB.
+              * [ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe) Full installer with dependencies; updates use GitHub and PyPI.
+              * [ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe) Online installer that downloads files during installation and updates. Its free hosting servers may be unreliable, so the full installer is recommended.
               * [ok-nte-win-x86_64-${{ github.ref_name }}-full.zip](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win-x86_64-${{ github.ref_name }}-full.zip) Portable package with the update launcher and the app. Extract it and run `ok-nte.exe` from the extracted folder. Updates use [MirrorChyan](https://mirrorchyan.com/zh/get-start); a CD-KEY is required.
               * [ok-nte-win-x86_64-${{ github.ref_name }}-body.zip](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win-x86_64-${{ github.ref_name }}-body.zip) App package with runtime dependencies. Extract it and run `ok-nte.exe`. It does not include the update launcher.
               * Do not download `ok-nte-win32.zip` or `SourceCode.zip`.
@@ -312,10 +420,9 @@ jobs:
           if ($env:SYNC_GITHUB_REPO -eq 'false') {
             $content = $content -replace '(?m)^[ \t]*\* \[ok-nte-win32-Global-setup-[^\r\n]*\r?\n', ''
           }
-          [System.IO.File]::WriteAllText('release_body.md', $content)
+          [System.IO.File]::WriteAllText((Join-Path $PWD 'release_body.md'), $content)
 
       - name: Release
-        if: steps.release_version.outputs.is_release == 'true' && startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -324,5 +431,3 @@ jobs:
           draft: false
           prerelease: false
           make_latest: true
-          files: pyappify_dist/*
-          overwrite_files: false
