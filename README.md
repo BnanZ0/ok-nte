@@ -94,6 +94,7 @@ ok-nte 是一款面向《异环》的 Windows 自动化工具，通过截图识�
 ## 💬 社区与交流
 
 - **QQ 群**: [一群](https://qm.qq.com/q/iUPCCWlSHC) · [二群](https://qm.qq.com/q/IoMBj66w0K) · [三群](https://qm.qq.com/q/om5Jel4Ll0)
+- **QQ 开发者群**: [点击加入](https://qm.qq.com/q/JIjQ4q8L6O)
 - **QQ 频道**: [点击加入](https://pd.qq.com/s/djmm6l44y)
 - **Discord**: [点击加入](https://discord.gg/vVyCatEBgA)
 
