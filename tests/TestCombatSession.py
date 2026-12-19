@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from ok.task.exceptions import FinishedException, TaskDisabledException
@@ -440,6 +441,43 @@ class TestCombatSession(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(resumed, ["recovered"])
         self.assertEqual(sleeps, [0.1])
+
+    def test_wait_ocr_forwards_refresh_frame_through_base_combat_task_wait_until(self):
+        task = self._task()
+        task.sleep = Mock()
+        task.ocr = Mock(return_value=["292/360"])
+
+        def fake_wait_condition(
+            condition,
+            time_out,
+            pre_action,
+            post_action,
+            *,
+            settle_time=-1,
+            raise_if_not_found=False,
+            refresh_frame=True,
+        ):
+            if pre_action is not None:
+                pre_action()
+            return condition()
+
+        wait_condition = Mock(side_effect=fake_wait_condition)
+        task._executor = SimpleNamespace(wait_condition=wait_condition)
+
+        default_result = task.wait_ocr(0.814, 0.029, 0.898, 0.083, raise_if_not_found=False)
+        fresh_result = task.wait_ocr(
+            0.814, 0.029, 0.898, 0.083, raise_if_not_found=False, fresh_region=True
+        )
+
+        self.assertEqual(default_result, ["292/360"])
+        self.assertEqual(fresh_result, ["292/360"])
+        self.assertEqual(
+            [call.kwargs["refresh_frame"] for call in wait_condition.call_args_list],
+            [True, False],
+        )
+        self.assertEqual(task.sleep.call_count, 2)
+        for call in task.sleep.call_args_list:
+            self.assertEqual(call.args, (0.001,))
 
 
 if __name__ == "__main__":

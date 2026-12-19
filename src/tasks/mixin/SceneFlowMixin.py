@@ -18,27 +18,23 @@ class SceneFlowMixin(BaseTask):
         post_action=None,
         settle_time=-1,
         raise_if_not_found=False,
+        **kwargs,
     ):
         """Make ordinary waits SceneFlow interrupt safe points while active."""
-        if not self.scene_flow.active or self.scene_flow.handling_interrupt:
-            return super().wait_until(
-                condition,
-                time_out=time_out,
-                pre_action=pre_action,
-                post_action=post_action,
-                settle_time=settle_time,
-                raise_if_not_found=raise_if_not_found,
-            )
+        effective_condition = condition
+        if self.scene_flow.active and not self.scene_flow.handling_interrupt:
+            def observed_condition():
+                self.scene_flow.safe_point()
+                return condition()
 
-        def observed_condition():
-            self.scene_flow.safe_point()
-            return condition()
+            effective_condition = observed_condition
 
         return super().wait_until(
-            observed_condition,
+            effective_condition,
             time_out=time_out,
             pre_action=pre_action,
             post_action=post_action,
             settle_time=settle_time,
             raise_if_not_found=raise_if_not_found,
+            **kwargs,
         )

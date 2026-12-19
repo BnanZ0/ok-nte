@@ -1,9 +1,12 @@
 import unittest
 from enum import Enum, auto
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 from ok import TaskDisabledException, WaitFailedException
 
 from src.tasks.flow.scene_flow import SceneFlow, StepPolicy
+from src.tasks.mixin.SceneFlowMixin import SceneFlowMixin
 
 
 class Step(Enum):
@@ -199,6 +202,65 @@ class TestSceneFlow(unittest.TestCase):
 
         self.assertTrue(flow.run(lambda: state["scene"] is Step.B, start=Step.A, poll_interval=0))
         self.assertEqual(state["failure"].reason, "action failed")
+
+    def test_scene_flow_mixin_wait_ocr_forwards_refresh_frame_and_checks_safe_points(self):
+        task = object.__new__(SceneFlowMixin)
+        task.scene_flow = SceneFlow()
+        task.ocr = Mock(return_value=["ok"])
+
+        def fake_wait_condition(
+            condition,
+            time_out,
+            pre_action,
+            post_action,
+            *,
+            settle_time=-1,
+            raise_if_not_found=False,
+            refresh_frame=True,
+        ):
+            return condition()
+
+        wait_condition = Mock(side_effect=fake_wait_condition)
+        task._executor = SimpleNamespace(wait_condition=wait_condition)
+
+        inactive_result = task.wait_ocr(fresh_region=True)
+        self.assertEqual(inactive_result, ["ok"])
+        self.assertEqual(wait_condition.call_args_list[0].kwargs["refresh_frame"], False)
+
+        state = {"scene": Step.A, "interrupt": False, "interrupts": 0, "attempts": 0, "results": []}
+
+        def handle_a():
+            state["attempts"] += 1
+            if state["attempts"] == 1:
+                state["interrupt"] = True
+            result = task.wait_ocr(fresh_region=False)
+            state["results"].append(result)
+            state["scene"] = Step.B
+
+        def dismiss_interrupt():
+            state["interrupts"] += 1
+            state["interrupt"] = False
+
+        task.scene_flow.step(
+            Step.A,
+            lambda: state["scene"] is Step.A,
+            handle_a,
+            next=(Step.A, Step.B),
+            policy=StepPolicy(max_attempts=1),
+        )
+        task.scene_flow.step(Step.B, lambda: state["scene"] is Step.B, lambda: None, next=(Step.B,))
+        task.scene_flow.interrupt(lambda: state["interrupt"], dismiss_interrupt)
+
+        self.assertTrue(
+            task.scene_flow.run(lambda: state["scene"] is Step.B, start=Step.A, poll_interval=0)
+        )
+        self.assertEqual(state["interrupts"], 1)
+        self.assertEqual(state["attempts"], 2)
+        self.assertEqual(state["results"], [["ok"]])
+        self.assertEqual(
+            [call.kwargs["refresh_frame"] for call in wait_condition.call_args_list],
+            [False, True, True],
+        )
 
 
 if __name__ == "__main__":
