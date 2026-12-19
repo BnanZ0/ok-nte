@@ -24,7 +24,11 @@ jobs:
           filename: 'ok-nte-win-x86_64-*-full.zip'
           mirrorchyan_rid: ok-nte-zip
           tag: ${{ inputs.tag }}
+
+          os: ${{ matrix.os }}
+          arch: ${{ matrix.arch }}
           channel: stable
+
           owner: BnanZ0
           repo: ok-nte
           github_token: ${{ secrets.GITHUB_TOKEN }}
