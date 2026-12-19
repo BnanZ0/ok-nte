@@ -94,7 +94,7 @@ jobs:
 
       - name: pyappify build-exe-only
         id: build-exe-only
-        uses: ok-oldking/pyappify-action@a987e9ade9d7517f97b38636c0e07b44fd5ef379
+        uses: ok-oldking/pyappify-action@b5cdc88a19d855e43e60810f1d93e1638f991323
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -130,7 +130,7 @@ jobs:
 
       - name: pyappify build-setup-exe
         id: build-setup-exe
-        uses: ok-oldking/pyappify-action@a987e9ade9d7517f97b38636c0e07b44fd5ef379
+        uses: ok-oldking/pyappify-action@b5cdc88a19d855e43e60810f1d93e1638f991323
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
