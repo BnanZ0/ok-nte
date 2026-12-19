@@ -1,0 +1,78 @@
+name: Roll back CNB sync
+run-name: CNB rollback · ${{ inputs.failed_tag }} → ${{ inputs.previous_tag }} · apply=${{ inputs.apply }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      failed_tag:
+        description: Failed sync tag to delete from CNB (e.g. v1.6.2)
+        required: true
+        type: string
+      previous_tag:
+        description: Previous CNB tag to restore (e.g. v1.6.1)
+        required: true
+        type: string
+      apply:
+        description: Apply the rollback. Leave unchecked for a dry run.
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: windows-release-refs/tags/${{ inputs.failed_tag }}
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Roll back one sync on CNB main
+        shell: bash
+        env:
+          CNB_GH: ${{ secrets.CNB_GH }}
+          FAILED_TAG: ${{ inputs.failed_tag }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          set -euo pipefail
+          : "${CNB_GH:?Missing CNB_GH secret}"
+          for tag in "$FAILED_TAG" "$PREVIOUS_TAG"; do
+            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Both tags must use vX.Y.Z format."
+              exit 1
+            fi
+          done
+
+          git init --bare --quiet cnb.git
+          cd cnb.git
+          git remote add origin https://cnb.cool/BnanZ0/ok-nte-update.git
+          # CNB can return 404 without first challenging Git for credentials.
+          auth=$(printf 'cnb:%s' "$CNB_GH" | base64 -w 0)
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://cnb.cool/.extraheader
+          export GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
+          branch=refs/heads/main
+          failed=refs/tags/$FAILED_TAG
+          previous=refs/tags/$PREVIOUS_TAG
+          git fetch --no-tags --depth=2 origin "$branch:$branch" "$failed:$failed" "$previous:$previous"
+
+          head=$(git rev-parse "$branch")
+          target=$(git rev-parse "$previous^{commit}")
+          # The sync action creates annotated tags. Deletion must lease the tag object itself.
+          tag_oid=$(git rev-parse "$failed")
+          if [[ $(git rev-parse "$failed^{commit}") != "$head" || $(git show -s --format=%P "$head") != "$target" ]]; then
+            echo "::error::CNB main must point to the failed tag with the previous tag as its only parent."
+            exit 1
+          fi
+
+          echo "CNB main: $FAILED_TAG ($head) -> $PREVIOUS_TAG ($target). Delete $failed."
+          options=(--dry-run)
+          if [[ "$APPLY" == true ]]; then
+            options=()
+          fi
+          git push "${options[@]}" --atomic \
+            --force-with-lease="$branch:$head" --force-with-lease="$failed:$tag_oid" \
+            origin "$target:$branch" ":$failed"
