@@ -6246,6 +6246,37 @@ class TestOffFieldClaimEscalation(_PlannerTestCase):
         self.assertIn("field_claim:normal=+240", earlier_breakdown)
         self.assertNotIn("field_claim:", later_breakdown)
 
+    def test_off_field_time_alone_cannot_trigger_a_switch(self):
+        current = FakeChar(0, "current")
+        setup = FakeChar(
+            1,
+            "setup",
+            field_preference=FieldPreference.SETUP_ONLY,
+            max_field_time=0,
+            can_execute=lambda: False,
+        )
+        _, planner = self._setup_timed_planner([current, setup], now=135.0)
+
+        self.assertIs(planner.decide_switch(current).target, current)
+
+    def test_unready_teammate_does_not_consume_off_field_boost(self):
+        for options in (
+            dict(max_field_time=0),
+            dict(max_field_time=1, can_execute=lambda: False),
+            dict(max_field_time=0, can_execute=lambda: False, claims=[FieldClaim.low("setup")]),
+        ):
+            with self.subTest(options=options):
+                current = FakeChar(0, "current")
+                unready = FakeChar(1, "unready", max_field_time=0, priority_ready=lambda: False)
+                eligible = FakeChar(2, "eligible", **options)
+                eligible.last_switch_time = clock.TimePoint(110.0)
+                _, planner = self._setup_timed_planner([current, unready, eligible], now=130.0)
+
+                decision = planner.decide_switch(current)
+
+                self.assertIs(decision.target, eligible)
+                self.assertIn("field_claim:normal=+240", decision.score_breakdown)
+
     def test_dead_teammate_and_current_char_do_not_consume_boost(self):
         current = FakeChar(0, "current")
         dead = FakeChar(1, "dead")
@@ -6282,12 +6313,14 @@ class TestOffFieldClaimEscalation(_PlannerTestCase):
         self.assertEqual(reason, "field claim: char low")
         self.assertEqual(expected, own_entry)
 
-        # At 25s (normal > low), off-field normal replaces low without summing scores.
+        # At 25s the higher bonus changes only the score, preserving the requested entry.
         task._now = clock.TimePoint(125.0)
-        reason, _, breakdown = self._score_breakdown_for(planner, teammate, current)
-        self.assertIn("field_claim:normal=+240", breakdown)
-        self.assertNotIn("field_claim:low", breakdown)
-        self.assertIn("off-field", reason)
+        decision = planner.decide_switch(current)
+        self.assertIs(decision.target, teammate)
+        self.assertIn("field_claim:normal=+240", decision.score_breakdown)
+        self.assertNotIn("field_claim:low", decision.score_breakdown)
+        self.assertIn("off-field", decision.reason)
+        self.assertEqual(decision.expected_entry, own_entry)
 
         # Character's own critical or strict claim remains dominant over off-field high.
         teammate._claims = [FieldClaim.critical(reason="char critical", expected_entry=own_entry)]

@@ -227,6 +227,7 @@ low、normal、high、critical 是普通评分档位; `FieldClaim.strict(reason=
 普通 claim 可加 `expected_entry=ExpectedEntry(slot=Planner.ActionSlot.ULTIMATE)` 优先尝试 Q;
 strict claim 切入后仍走普通 entry。
 Planner 也会自动为本场最久未登场且可切入的单一队友按时长逐步提升普通 `FieldClaim`(以 `last_switch_time` 或开战时间为基准: 10 秒 `low`, 20 秒 `normal`, 30 秒 `high`)。
+只有具备可参与切人评分的动作、站场兜底或显式 `FieldClaim` 的队友才参与离场加分。
 
 | 请求 | 用途 |
 | --- | --- |

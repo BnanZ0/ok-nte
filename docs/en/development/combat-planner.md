@@ -242,6 +242,7 @@ behind an already active strict route. Claims do not interrupt running entries o
 An ordinary claim can add `expected_entry=ExpectedEntry(slot=Planner.ActionSlot.ULTIMATE)` to
 attempt Q first. Strict claims enter through the ordinary entry routine.
 Planner also automatically escalates an ordinary `FieldClaim` for the single longest-off-field switchable teammate (`10s -> low`, `20s -> normal`, `30s -> high`, measured from `last_switch_time` or combat start when `UNSET`).
+Only teammates with an action eligible for switch scoring, a field-time fallback, or an explicit `FieldClaim` qualify for this bonus.
 
 | Request | Purpose |
 | --- | --- |
