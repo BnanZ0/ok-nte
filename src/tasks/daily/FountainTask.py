@@ -262,7 +262,7 @@ class FountainTask(NTEOneTimeTask, BaseNTETask):
             "<=": operator.le,
         }
         op_y = op_x if op_y is None else op_y
-        self.log_debug(f"box_ratio x={box.x / self.width}, y={box.y / self.height}")
+        # self.log_debug(f"box_ratio x={box.x / self.width}, y={box.y / self.height}")
         return _OPS[op_x](box.x, x * self.width) and _OPS[op_y](box.y, y * self.height)
 
     def find_bookshop_icon(self, box):
