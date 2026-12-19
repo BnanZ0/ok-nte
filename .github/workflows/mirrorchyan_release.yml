@@ -25,8 +25,8 @@ jobs:
           mirrorchyan_rid: ok-nte-zip
           tag: ${{ inputs.tag }}
 
-          os: ${{ matrix.os }}
-          arch: ${{ matrix.arch }}
+          os: win
+          arch: x64
           channel: stable
 
           owner: BnanZ0
