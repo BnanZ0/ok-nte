@@ -15,6 +15,7 @@ permissions:
 
 env:
   PYTHON_VERSION: '3.12'
+  PYAPPIFY_VERSION: 'v1.2.10'
   PYTHONFAULTHANDLER: '1'
   PYTHONIOENCODING: 'UTF-8'
   PYTHONLEGACYWINDOWSSTDIO: 'UTF-8'
@@ -75,6 +76,7 @@ jobs:
         run: python -m ok.update.inline_ok_requirements --tag "$env:RELEASE_TAG"
 
       - name: Run tests
+        timeout-minutes: 10
         # Keep release and signing credentials out of the test process environment.
         env:
           GITHUB_TOKEN: ''
@@ -259,13 +261,25 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Prepare release requirements
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: uv run --locked --no-dev python -m ok.update.inline_ok_requirements --tag "$env:RELEASE_TAG"
+
       - name: Build portable executable
         id: build_executable
         if: env.USE_RELEASE == ''
-        uses: BnanZ0/pyappify-action@master
+        uses: BnanZ0/pyappify-action@eaa4db20f878c8d85a1f510beaacf9aec449e600
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          version: ${{ env.PYAPPIFY_VERSION }}
           build_exe_only: true
           package_mode: frozen
 
@@ -287,10 +301,11 @@ jobs:
           output_directory: ${{ steps.build_executable.outputs.exe-folder }}
 
       - name: Build frozen full and body packages
-        uses: BnanZ0/pyappify-action@master
+        uses: BnanZ0/pyappify-action@eaa4db20f878c8d85a1f510beaacf9aec449e600
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          version: ${{ env.PYAPPIFY_VERSION }}
           package_mode: frozen
           use_release: ${{ env.USE_RELEASE }}
 
@@ -317,10 +332,6 @@ jobs:
           gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release.yml -f "tag=$RELEASE_TAG"
           gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release_note.yml -f "tag=$RELEASE_TAG" -f "release_note=$RELEASE_NOTE"
 
-      - name: Set up uv
-        if: env.SYNC_GITHUB_REPO == 'false'
-        uses: astral-sh/setup-uv@v7
-
       - name: Exclude Global setup when GitHub synchronization is disabled
         if: env.SYNC_GITHUB_REPO == 'false'
         run: |
@@ -335,10 +346,11 @@ jobs:
           '@ | uv run --no-project --with pyyaml python -
 
       - name: Build setup executable
-        uses: BnanZ0/pyappify-action@master
+        uses: BnanZ0/pyappify-action@eaa4db20f878c8d85a1f510beaacf9aec449e600
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          version: ${{ env.PYAPPIFY_VERSION }}
           package_mode: setup
           add_version_name: true
 
