@@ -5,7 +5,6 @@ from src.tasks.RecordTask import RecordTask
 from src.ui.icons import task_icon
 from src.utils import html_format as html
 
-
 INST = html.join(
     html.line("仅循环点击退出与重新开启关卡, 不包含局内制作食物或招待客人的操作。"),
     html.gap(),
@@ -19,9 +18,7 @@ INST = html.join(
     html.line("使用录制功能", bold=True),
     html.ol(
         "站在咖啡店可进行 F 交互的位置。",
-        "启用[使用录制功能]。"
-        "<b>首次启动需录制目标</b>, "
-        "点击[开始]后请跟随指示操作。",
+        "启用[使用录制功能]。<b>首次启动需录制目标</b>, 点击[开始]后请跟随指示操作。",
     ),
 )
 
@@ -153,6 +150,7 @@ class OwnerSelectionTask(NTEOneTimeTask, RecordTask):
                 break
             if self.find_confirm(box=self.box_of_screen(0.514, 0.740, 0.582, 0.822)):
                 self.operate_click(0.788, 0.183, after_sleep=1)
+            self.sleep(0.1)
         else:
             raise WaitFailedException()
         self.sleep(1)
