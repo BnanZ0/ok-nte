@@ -1,5 +1,6 @@
 import re
 import time
+from typing import Literal
 
 from ok import TaskDisabledException
 
@@ -118,8 +119,13 @@ class FountainTask(NTEOneTimeTask, BaseNTETask):
             self.send_key_down("a", after_sleep=0.4)
             self.send_key("lshift", after_sleep=0.4)
             self.wait_until(
-                lambda: self.find_bookshop_icon(
-                    box=self.box_of_screen(0.0930, 0.1720, 0.1066, 0.1986, hcenter=True)
+                lambda: self.compare_box_ratio(
+                    box=self.find_bookshop_icon(
+                        box=self.box_of_screen(0.087, 0.177, 0.123, 0.219, hcenter=True)
+                    ),
+                    x=0.1,
+                    y=0.188,
+                    op_x="<=",
                 ),
                 time_out=self.BOOKSHOP_ICON_TIMEOUT,
                 raise_if_not_found=True,
@@ -131,8 +137,14 @@ class FountainTask(NTEOneTimeTask, BaseNTETask):
         try:
             self.send_key_down("a", after_sleep=0.2)
             self.wait_until(
-                lambda: self.find_bookshop_icon(
-                    box=self.box_of_screen(0.080, 0.180, 0.096, 0.210, hcenter=True)
+                lambda: self.compare_box_ratio(
+                    box=self.find_bookshop_icon(
+                        box=self.box_of_screen(0.080, 0.181, 0.116, 0.227, hcenter=True)
+                    ),
+                    x=0.0914,
+                    y=0.1920,
+                    op_x="<=",
+                    op_y=">=",
                 ),
                 time_out=self.BOOKSHOP_ICON_TIMEOUT,
                 raise_if_not_found=True,
@@ -145,8 +157,13 @@ class FountainTask(NTEOneTimeTask, BaseNTETask):
             self.send_key("lshift", after_sleep=0.4)
             self.sleep(5)
             self.wait_until(
-                lambda: self.find_bookshop_icon(
-                    box=self.box_of_screen(0.048, 0.051, 0.063, 0.080, hcenter=True)
+                lambda: self.compare_box_ratio(
+                    box=self.find_bookshop_icon(
+                        box=self.box_of_screen(0.051, 0.072, 0.085, 0.124, hcenter=True)
+                    ),
+                    x=0.0628,
+                    y=0.0894,
+                    op_x="<=",
                 ),
                 time_out=40,
                 raise_if_not_found=True,
@@ -168,8 +185,14 @@ class FountainTask(NTEOneTimeTask, BaseNTETask):
             self.send_key_down("w", after_sleep=0.2)
             self.send_key("lshift", after_sleep=0.2)
             self.wait_until(
-                lambda: self.find_fountain_icon(
-                    box=self.box_of_screen(0.059, 0.168, 0.075, 0.199, hcenter=True)
+                lambda: self.compare_box_ratio(
+                    box=self.find_fountain_icon(
+                        box=self.box_of_screen(0.062, 0.167, 0.100, 0.226, hcenter=True)
+                    ),
+                    x=0.0720,
+                    y=0.1841,
+                    op_x=">=",
+                    op_y="<=",
                 ),
                 time_out=40,
                 raise_if_not_found=True,
@@ -181,10 +204,14 @@ class FountainTask(NTEOneTimeTask, BaseNTETask):
 
         try:
             self.send_key_down("a", after_sleep=0.2)
-            self.send_key("lshift", after_sleep=0.2)
             self.wait_until(
-                lambda: self.find_fountain_icon(
-                    box=self.box_of_screen(0.048, 0.144, 0.064, 0.172, hcenter=True)
+                lambda: self.compare_box_ratio(
+                    box=self.find_fountain_icon(
+                        box=self.box_of_screen(0.056, 0.140, 0.092, 0.199, hcenter=True)
+                    ),
+                    x=0.0665,
+                    y=0.1580,
+                    op_x="<=",
                 ),
                 time_out=10,
                 raise_if_not_found=True,
@@ -216,6 +243,27 @@ class FountainTask(NTEOneTimeTask, BaseNTETask):
         self.middle_click(after_sleep=0.2)
         self.middle_click(after_sleep=0.2)
         self.middle_click(after_sleep=1)
+
+    def compare_box_ratio(
+        self,
+        box,
+        x: float,
+        y: float,
+        op_x: Literal[">=", "<="] = ">=",
+        op_y: Literal[">=", "<="] | None = None,
+    ) -> bool:
+        if not box:
+            return False
+
+        import operator
+
+        _OPS = {
+            ">=": operator.ge,
+            "<=": operator.le,
+        }
+        op_y = op_x if op_y is None else op_y
+        self.log_debug(f"box_ratio x={box.x / self.width}, y={box.y / self.height}")
+        return _OPS[op_x](box.x, x * self.width) and _OPS[op_y](box.y, y * self.height)
 
     def find_bookshop_icon(self, box):
         return self.find_one(Labels.bookshop_icon, box=box)

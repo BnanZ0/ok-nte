@@ -400,10 +400,9 @@ class BaseNTETask(
 
     def check_mini_map_arrow(self) -> list[dict]:
         frame = self.frame
-        box = self.box_of_screen(0.066, 0.109, 0.111, 0.187, name="in_world")
         res, _ = self.find_rotated_template(
             Labels.mini_map_arrow,
-            box=box,
+            box=self.pos.screen.minimap.player_arrow.to_box(),
             frame=frame,
             threshold=0.75,
             template_angle=15.5,

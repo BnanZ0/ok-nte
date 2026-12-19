@@ -63,12 +63,20 @@ class Position_6_panels__2_f5:
 
 
 class Position_6_panels:
+
     def __init__(self, parent):
         self._parent = parent
         self.esc = Position_6_panels__3_esc(parent)
         self.f1 = Position_6_panels__2_f1(parent)
         self.f2 = Position_6_panels__2_f2(parent)
         self.f5 = Position_6_panels__2_f5(parent)
+
+
+class Position_6_screen__7_minimap:
+    player_arrow = ScreenRatio(0.064844, 0.113194, 0.111719, 0.196528)
+
+    def __init__(self, parent):
+        self._parent = parent
 
 
 class ScreenPosition:
@@ -78,6 +86,7 @@ class ScreenPosition:
 
     def __init__(self, parent):
         self._parent = parent
+        self.minimap = Position_6_screen__7_minimap(parent)
 
 
 class PositionMap:

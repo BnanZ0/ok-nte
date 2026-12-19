@@ -23,6 +23,12 @@
       "file_name": "56.png",
       "width": 2560,
       "height": 1440
+    },
+    {
+      "id": 5,
+      "file_name": "36.png",
+      "width": 2560,
+      "height": 1440
     }
   ],
   "annotations": [
@@ -129,6 +135,19 @@
       ],
       "area": 149619,
       "iscrowd": 0
+    },
+    {
+      "id": 9,
+      "image_id": 5,
+      "category_id": 9,
+      "bbox": [
+        166,
+        163,
+        120,
+        120
+      ],
+      "area": 14400,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -170,6 +189,11 @@
     {
       "id": 8,
       "name": "panels.f1.hunter.search_area",
+      "supercategory": ""
+    },
+    {
+      "id": 9,
+      "name": "screen.minimap.player_arrow",
       "supercategory": ""
     }
   ]
