@@ -1,8 +1,21 @@
+from dataclasses import dataclass
+
 from ok import TaskDisabledException
 
 from src.combat.BaseCombatTask import BaseCombatTask
 from src.Labels import Labels
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
+
+
+@dataclass(frozen=True)
+class _FurnitureItem:
+    label: Labels | None
+    zh_name: str
+    en_name: str
+    config_key: str | None = None
+
+
+_COMMON_FURNITURE = _FurnitureItem(None, "通用家具", "Common Furniture")
 
 
 class _MammonRecordFound(Exception):
@@ -11,6 +24,9 @@ class _MammonRecordFound(Exception):
 
 class FurnitureTask(NTEOneTimeTask, BaseCombatTask):
     CONF_MAMMON = "挑战玛门"
+    FURNITURE_ITEMS: tuple[_FurnitureItem, ...] = (
+        _FurnitureItem(Labels.anomaly_mammon, "玛门", "Mammon", CONF_MAMMON),
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -36,21 +52,56 @@ class FurnitureTask(NTEOneTimeTask, BaseCombatTask):
         """领取异象家具奖励"""
 
         self.log_info("正在领取异象家具奖励")
+        self.set_daily_failure_reason(None)
 
-        furniture = Labels.anomaly_mammon if self.config.get(self.CONF_MAMMON) else None
-        try:
-            claimed = self.claim_furniture(furniture)
-        except TaskDisabledException:
-            raise
-        except Exception as e:
-            self.log_error("领取异象家具失败", e)
-            return False
+        special_items = [
+            item
+            for item in FurnitureTask.FURNITURE_ITEMS
+            if item.config_key is None or self.config.get(item.config_key)
+        ]
+        results: dict[_FurnitureItem, bool] = {}
 
-        if claimed:
+        def run_claim(item: _FurnitureItem, action) -> None:
+            try:
+                claimed = bool(action())
+            except TaskDisabledException:
+                raise
+            except Exception as e:
+                self.log_error(f"领取异象家具失败: {item.zh_name}", e)
+                claimed = False
+            results[item] = claimed
+            self.log_info(f"异象家具 {item.zh_name} 领取{'成功' if claimed else '失败'}")
+
+        for item in special_items:
+
+            def claim_special(target: _FurnitureItem = item) -> bool:
+                if not self.teleport_to_furniture(target.label):
+                    return False
+                if _COMMON_FURNITURE not in results:
+                    run_claim(_COMMON_FURNITURE, self.claim_common_reward)
+                return self.claim_furniture(target.label)
+
+            run_claim(item, claim_special)
+
+        if _COMMON_FURNITURE not in results:
+            run_claim(
+                _COMMON_FURNITURE,
+                lambda: self.teleport_to_furniture(None) and self.claim_common_reward(),
+            )
+
+        failed = [item for item in (_COMMON_FURNITURE, *special_items) if not results.get(item)]
+        if not failed:
             self.log_info("异象家具奖励全部领取成功")
-        else:
-            self.log_error("异象家具奖励未能全部领取成功")
-        return claimed
+            return True
+
+        self.set_daily_failure_reason(
+            (
+                ", ".join(item.zh_name for item in failed),
+                ", ".join(item.en_name for item in failed),
+            )
+        )
+        self.log_error("异象家具奖励未能全部领取成功")
+        return False
 
     def open_house_panel(self):
         def action():
@@ -184,23 +235,20 @@ class FurnitureTask(NTEOneTimeTask, BaseCombatTask):
         self.click_traval_button()
         return self.wait_in_team(time_out=300, settle_time=1)
 
-    def claim_furniture(self, furniture):
-        if not self.teleport_to_furniture(furniture):
-            return False
-
+    def claim_common_reward(self) -> bool:
         confirm = self.open_claim_page()
-        claimed = self.operate_click(confirm, after_sleep=0.5)
+        claimed = bool(self.operate_click(confirm, after_sleep=0.5))
         self.ensure_main()
-        if not claimed or furniture is None:
-            return claimed
+        return claimed
 
+    def claim_furniture(self, furniture: Labels) -> bool:
         def claim_target():
             self.open_claim_page()
             result = self.click_furniture(furniture)
             self.ensure_main()
             return result
 
-        return self.retry_on_action(claim_target, attempt=3)
+        return bool(self.retry_on_action(claim_target, attempt=3))
 
     def open_claim_page(self):
         def open_panel():
