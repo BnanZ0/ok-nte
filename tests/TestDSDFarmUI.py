@@ -16,3 +16,28 @@ class TestDSDFarmUI(TaskTestCase):
         frame = task.frame
         frame[1320:1380, 1140:1480] = frame[1320:1380, 1109:1449].copy()
         self.assertEqual(task.is_in_team().x, slash.x + 31)
+
+    def test_team_moves_right_and_returns_to_world(self):
+        self.set_image("tests/images/01.png")
+        task = self.task
+        self.assertEqual(task.in_team(), (True, 2, 4))
+        portrait = task.get_char_box(0)
+        element = task.get_base_char_element_box()
+        for shift in (30, 41, 44):
+            with self.subTest(shift=shift):
+                self.set_image("tests/images/01.png")
+                frame = task.frame
+                frame[240:960, 2300:] = frame[240:960, 2300 - shift:-shift].copy()
+                self.assertEqual(task.in_team(), (True, 2, 4))
+                self.assertEqual(task.get_char_box(0).x, portrait.x + shift)
+                self.assertEqual(task.get_base_char_element_box().x, element.x + shift)
+                self.assertEqual(task._detect_current_char_once().index, 2)
+        self.set_image("tests/images/02.png")
+        self.assertEqual(task.in_team(), (True, 1, 4))
+        self.assertEqual(task.get_char_box(0).x, portrait.x)
+
+    def test_team_shift_requires_consensus(self):
+        self.set_image("tests/images/01.png")
+        for offsets in ([], [32], [21, 36], [32, 31, -9, 0]):
+            self.assertEqual(self.task._resolve_char_ui_offset(offsets), 0)
+        self.assertEqual(self.task._resolve_char_ui_offset([32, 32, 33, -9]), 32)

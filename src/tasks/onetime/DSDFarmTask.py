@@ -1,3 +1,5 @@
+from statistics import median
+
 from ok import TaskDisabledException
 
 from src.combat.BaseCombatTask import BaseCombatTask
@@ -69,6 +71,8 @@ EN_INST = html.join(
 class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
     # 2560x1440 下五位数血量的分隔符相对模板右移约 31px。
     _HEALTH_SLASH_VARIANCE = 0.025
+    # 不同场景的队员编号相对模板右移约 21~36px (2560x1440)。
+    _CHAR_TEXT_VARIANCE = 0.016
 
     CONF_LOCATION = "位置"
     CONF_USE_ULT = "使用终结技"
@@ -112,6 +116,15 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
         self.combat_detect_policy.uncertain_seconds = 2
         self.do_teleport_on_spot = False
         self.team_dead = False
+
+    def _resolve_char_ui_offset(self, offsets):
+        # 至少两个编号一致才跟随右移, 其余场景沿用默认布局。
+        if len(offsets) >= 2:
+            dx = round(median(offsets))
+            agreeing = sum(abs(x - dx) <= self.width * 0.002 for x in offsets)
+            if dx > self.width * 0.005 and agreeing > len(offsets) / 2:
+                return dx
+        return super()._resolve_char_ui_offset(offsets)
 
     def run(self):
         self.sleep_check_skip.all = True
