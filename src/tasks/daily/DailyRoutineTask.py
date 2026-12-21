@@ -237,6 +237,11 @@ class _DailyConfigStore(Config):
         defaults.update(default_config)
         return super().verify_config(current, defaults)
 
+    def reconcile(self, entries):
+        defaults = {task_id: {} for task_id in entries}
+        if super().verify_config(self, defaults):
+            self.save_file()
+
 
 class _DailyTaskConfig(Config):
     """A task config view persisted in the daily routine task-config store."""
@@ -341,6 +346,7 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
             }
 
     def on_create(self):
+        self._plugin_configs_checked = False
         self.routine_task_configs = _DailyConfigStore(
             self.TASK_CONFIGS_FILE_NAME,
             self.default_task_configs(),
@@ -351,9 +357,12 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
         migrated = AnomalyHunter.migrate_target(target)
         if migrated != target:
             self.routine_task_configs[_ANOMALY_HUNTER_ID] = {**hunter_config, target_key: migrated}
-        # Defer normalization to UI refresh or execution: imported plugins register after on_create.
 
-    def normalize_items(self):
+    def _prune_missing_tasks(self):
+        self.routine_task_configs.reconcile(self.entries_by_id())
+        self.normalize_items(prune_missing=True)
+
+    def normalize_items(self, *, prune_missing=False):
         entries = self.entries_by_id()
         raw_items = self.config.get(self.CONF_ITEMS, [])
         raw_item_list = raw_items if isinstance(raw_items, list) else []
@@ -368,7 +377,8 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
                 continue
             seen.add(task_id)
             if task_id not in entries:
-                normalized.append(item)
+                if not prune_missing:
+                    normalized.append(item)
                 continue
             group = entries[task_id].exclusive_group
             enabled = bool(item.get("enabled", False)) and group not in enabled_groups
@@ -526,9 +536,12 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
     def run(self):
         request, self.single_task_request = self.single_task_request, None
         try:
+            if request is not None and request.cancelled:
+                raise TaskDisabledException()
+            if not self._plugin_configs_checked:
+                self._prune_missing_tasks()
+                self._plugin_configs_checked = True
             if request is not None:
-                if request.cancelled:
-                    raise TaskDisabledException()
                 task_id = request.task_id
                 task = self.task_for_id(task_id)
                 if task is None or task.enabled or task.running:

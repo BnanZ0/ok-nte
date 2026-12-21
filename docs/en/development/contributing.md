@@ -26,7 +26,7 @@ class CityDeliveryTask(NTEOneTimeTask, BaseNTETask):
 - Choose a stable, unique ID. When migrating, keep the old ID and remove the manual addition to `DAILY_ROUTINE_ENTRIES`. Duplicate IDs log an error and leave the existing entry in place.
 - Tasks start unchecked. Use `enabled_by_default=True` to select a new task by default or `exclusive_group="daily_anomaly"` to make it mutually exclusive with other tasks in that group.
 - Daily settings are stored separately from standalone settings. Pass `daily_config=True` to call the class's `setup_config` with `daily=True`.
-- Unloaded tasks disappear from the list. Their selection, position and settings are retained for the next load under the same ID.
+- The first single or batch run after startup removes selection, order and settings for all unregistered tasks, including those whose plugins failed to load. Opening the page alone preserves them.
 
 ## Imports Between External Characters
 

@@ -129,7 +129,7 @@ class TestDailyRoutineConfig(unittest.TestCase):
                     task.queue_batch_status(), [item["id"] for item in saved if item["enabled"]]
                 )
 
-    def test_plugin_settings_and_selection_survive_restart_absence_and_reload(self):
+    def test_first_run_prunes_only_tasks_missing_at_execution(self):
         @register_daily_task("cultivation_goal", daily_config=True, exclusive_group="daily_anomaly")
         class Plugin:
             @staticmethod
@@ -138,6 +138,7 @@ class TestDailyRoutineConfig(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as folder,
+            patch.object(NTEOneTimeTask, "run"),
             patch(
                 "ok.util.config.get_relative_path",
                 side_effect=lambda _, name: str(Path(folder) / name),
@@ -147,11 +148,15 @@ class TestDailyRoutineConfig(unittest.TestCase):
                 task = self._routine_task([])
                 task.config = Config("DailyRoutineTask", {task.CONF_ITEMS: task.default_items()})
                 task.on_create()
+                task.task_status = {}
+                task.single_task_request = None
+                task.do_run = Mock()
                 return task
 
             task = start()
             plugin = Plugin()
             task.executor.onetime_tasks.append(plugin)
+            task.run()
             task.set_item_enabled("cultivation_goal", True)
             task.daily_task_config("cultivation_goal", plugin)["weekly"] = True
             self.assertNotIn("daily_anomaly", task.queue_batch_status())
@@ -170,11 +175,22 @@ class TestDailyRoutineConfig(unittest.TestCase):
 
             child = Reloaded()
             task.executor.onetime_tasks.append(child)
+            task.run()
             self.assertIs(task.entries_by_id()["cultivation_goal"].task_class, Reloaded)
             self.assertIn("cultivation_goal", task.queue_batch_status())
             self.assertTrue(task.daily_task_config("cultivation_goal", child)["weekly"])
             task.executor.onetime_tasks.clear()
             self.assertNotIn("cultivation_goal", task.entries_by_id())
+            task.run()
+            self.assertIn("cultivation_goal", read_json_file(path))
+            task = start()
+            task.normalize_items()
+            self.assertIn("cultivation_goal", read_json_file(path))
+            task.run()
+            self.assertNotIn("cultivation_goal", read_json_file(path))
+            saved = read_json_file(Path(folder) / "DailyRoutineTask.json")[task.CONF_ITEMS]
+            self.assertNotIn("cultivation_goal", [item["id"] for item in saved])
+            self.assertIn({"id": "coffee", "enabled": True}, saved)
 
     def test_duplicate_daily_ids_cannot_replace_existing_entries(self):
         @register_daily_task("coffee")
@@ -532,6 +548,8 @@ class TestDailyRoutineStart(unittest.TestCase):
         child.info_set.side_effect = child.info.__setitem__
         task = _new_routine()
         task.request_single_task("coffee")
+        task._plugin_configs_checked = False
+        task._prune_missing_tasks = Mock()
         task.sleep_check_interval = -1
         task._active_routine_task = None
         task.task_for_id = Mock(return_value=child)
@@ -558,6 +576,7 @@ class TestDailyRoutineStart(unittest.TestCase):
 
         task.run()
 
+        task._prune_missing_tasks.assert_called_once_with()
         prepare.assert_called_once_with()
         task.task_for_id.assert_called_once_with("coffee")
         child.do_run.assert_called_once_with()
@@ -571,6 +590,7 @@ class TestDailyRoutineStart(unittest.TestCase):
 
         task.run()
         task.do_run.assert_called_once_with()
+        task._prune_missing_tasks.assert_called_once_with()
 
     @patch.object(NTEOneTimeTask, "run")
     def test_single_item_records_unsuccessful_outcomes(self, _prepare):
@@ -604,6 +624,7 @@ class TestDailyRoutineStart(unittest.TestCase):
             task.run()
 
         prepare.assert_not_called()
+        task._prune_missing_tasks.assert_not_called()
         child.do_run.assert_not_called()
         task.do_run.assert_not_called()
         self.assertEqual(task.task_status, {})
