@@ -1833,3 +1833,9 @@ msgstr "Ajusta a câmera e vai até onde a bola vai cair. Quando desativado, os 
 
 msgid "活动"
 msgstr "Evento"
+
+msgid "约会目标不可用时跳过"
+msgstr "Pular se o alvo do encontro estiver indisponível"
+
+msgid "找到指定目标但不可用时, 跳过任务, 不使用兜底目标"
+msgstr "Se o alvo indicado for encontrado, mas estiver indisponível, pular a tarefa sem escolher um alvo alternativo."
