@@ -807,13 +807,9 @@ class DailyRoutineTab(CustomTab):
         running = active and task.enabled and task.running
         paused = active and task.enabled and task.paused
         items = self._visible_items()
-        complete = bool(
-            task is not None
-            and selection_is_complete(
-                items,
-                {item["id"]: task.entries_by_id()[item["id"]] for item in items},
-            )
-        )
+        entries = task.entries_by_id() if task is not None else {}
+        visible = {item["id"]: entries[item["id"]] for item in items if item["id"] in entries}
+        complete = len(visible) == len(items) and selection_is_complete(items, visible)
         with QSignalBlocker(self.select_all_check):
             self.select_all_check.setChecked(complete)
         self.select_all_check.setText(self.tr("取消全选") if complete else self.tr("全选"))

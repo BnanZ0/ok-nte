@@ -22,7 +22,13 @@ from src.tasks.onetime.AnomalyHunter import AnomalyHunter
 from src.tasks.onetime.AnomalyPilgrimage import AnomalyPilgrimage
 from src.tasks.onetime.AnomalyTask import AnomalyTask
 
-__all__ = ["DailyRoutineEntry", "DailyRoutineTask", "format_failed_item", "selection_is_complete"]
+__all__ = [
+    "DailyRoutineEntry",
+    "DailyRoutineTask",
+    "format_failed_item",
+    "register_daily_task",
+    "selection_is_complete",
+]
 
 
 @dataclass(frozen=True)
@@ -32,6 +38,26 @@ class DailyRoutineEntry:
     enabled_by_default: bool = False
     exclusive_group: str | None = None
     daily_config: bool = False
+
+
+def register_daily_task(
+    task_id: str,
+    *,
+    enabled_by_default: bool = False,
+    exclusive_group: str | None = None,
+    daily_config: bool = False,
+):
+    """Declare a loaded one-time task as a daily routine option."""
+    if not task_id.strip():
+        raise ValueError("Daily task ID cannot be empty")
+
+    def decorate(cls):
+        cls.daily_routine_entry = DailyRoutineEntry(
+            task_id, cls, enabled_by_default, exclusive_group, daily_config
+        )
+        return cls
+
+    return decorate
 
 
 _ANOMALY_HUNTER_ID = "daily_anomaly_hunter"
@@ -204,6 +230,14 @@ class _SingleTaskRequest:
     cancelled: bool = False
 
 
+class _DailyConfigStore(Config):
+    def verify_config(self, current, default_config):
+        # Plugin IDs may be absent at startup. Each task validates its own values on access.
+        defaults = {task_id: {} for task_id in current}
+        defaults.update(default_config)
+        return super().verify_config(current, defaults)
+
+
 class _DailyTaskConfig(Config):
     """A task config view persisted in the daily routine task-config store."""
 
@@ -237,7 +271,6 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
         self.single_task_request: _SingleTaskRequest | None = None
         self._active_routine_task = None
         self.routine_task_configs = None
-        self.default_config[self.CONF_ITEMS] = self.default_items()
         self.default_config.update(
             {
                 self.CONF_ITEMS: self.default_items(),
@@ -263,9 +296,19 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
     def default_task_configs():
         return {entry.task_id: {} for entry in DAILY_ROUTINE_ENTRIES}
 
-    @staticmethod
-    def entries_by_id():
-        return {entry.task_id: entry for entry in DAILY_ROUTINE_ENTRIES}
+    def entries_by_id(self):
+        entries = {entry.task_id: entry for entry in DAILY_ROUTINE_ENTRIES}
+        for task in self.executor.onetime_tasks:
+            entry = vars(type(task)).get("daily_routine_entry")
+            if not isinstance(entry, DailyRoutineEntry):
+                continue
+            if entry.task_id in entries:
+                self.log_error_gated(
+                    f"Duplicate daily task ID {entry.task_id!r}, ignoring {type(task)}"
+                )
+                continue
+            entries[entry.task_id] = entry
+        return entries
 
     @property
     def current_task_key(self):
@@ -298,7 +341,7 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
             }
 
     def on_create(self):
-        self.routine_task_configs = Config(
+        self.routine_task_configs = _DailyConfigStore(
             self.TASK_CONFIGS_FILE_NAME,
             self.default_task_configs(),
         )
@@ -321,14 +364,17 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
             if not isinstance(item, dict):
                 continue
             task_id = item.get("id")
-            if task_id not in entries or task_id in seen:
+            if not isinstance(task_id, str) or not task_id or task_id in seen:
+                continue
+            seen.add(task_id)
+            if task_id not in entries:
+                normalized.append(item)
                 continue
             group = entries[task_id].exclusive_group
             enabled = bool(item.get("enabled", False)) and group not in enabled_groups
             if enabled and group:
                 enabled_groups.add(group)
             normalized.append({"id": task_id, "enabled": enabled})
-            seen.add(task_id)
 
         # Insert missing tasks after their default predecessor without moving saved tasks.
         insert_at = 0
@@ -347,10 +393,16 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
 
         if raw_items != normalized:
             self.config[self.CONF_ITEMS] = deepcopy(normalized)  # pyright: ignore[reportOptionalSubscript]
-        return normalized
+        return [item for item in normalized if item["id"] in entries]
 
     def set_items(self, items):
-        self.config[self.CONF_ITEMS] = deepcopy(items)  # pyright: ignore[reportOptionalSubscript]
+        # Preserve unloaded plugins in their saved slots across edits and reordering.
+        entries = self.entries_by_id()
+        merged = deepcopy(items)
+        for index, item in enumerate(self.config[self.CONF_ITEMS]): # pyright: ignore[reportOptionalSubscript]
+            if item["id"] not in entries:
+                merged.insert(index, item)
+        self.config[self.CONF_ITEMS] = merged # pyright: ignore[reportOptionalSubscript]
         return self.normalize_items()
 
     def set_item_enabled(self, task_id, enabled):

@@ -16,8 +16,8 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 
+from src.tasks.daily.DailyRoutineTask import DailyRoutineTask, register_daily_task
 from src.tasks.onetime.AnomalyTask import AnomalyTask
-from src.tasks.daily.DailyRoutineTask import DailyRoutineTask
 from src.ui.DailyRoutineTab import DailyRoutineTab
 from tests.support.qt_events import send_key
 
@@ -43,6 +43,7 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.runtime_patch.start()
         self.addCleanup(self.runtime_patch.stop)
         self.routine = object.__new__(DailyRoutineTask)
+        self.routine._executor = SimpleNamespace(onetime_tasks=[])
         self.routine.name = "Daily routine"
         self.routine._enabled = False
         self.routine._paused = False
@@ -135,6 +136,30 @@ class TestDailyRoutineUI(unittest.TestCase):
             Qt.MouseButton.LeftButton,
             Qt.MouseButton.NoButton,
         )
+
+    def test_plugin_rows_follow_loaded_tasks_and_keep_selection_after_reload(self):
+        @register_daily_task("city_delivery")
+        class Delivery(SimpleNamespace):
+            pass
+
+        child = Delivery(**vars(self.children["coffee"]))
+        self.children["city_delivery"] = child
+        tasks = self.routine.executor.onetime_tasks
+        tasks.append(child)
+        self.page.refresh_tasks()
+        row = self.page.rows["city_delivery"]
+        self.assertFalse(row.enabled_check.isChecked())
+        self.page._set_enabled("city_delivery", True)
+        self.page.select_task("city_delivery")
+
+        tasks.clear()
+        self.page.refresh_tasks()
+        self.assertNotIn("city_delivery", self.page.rows)
+        self.assertIsNone(self.page.selected_task_id)
+        self.page._set_enabled("coffee", True)
+        tasks.append(child)
+        self.page.refresh_tasks()
+        self.assertTrue(self.page.rows["city_delivery"].enabled_check.isChecked())
 
     def test_edit_and_reset_daily_settings_never_changes_normal_task_config(self):
         self.page.select_task("daily_claim")

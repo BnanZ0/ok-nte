@@ -7,6 +7,27 @@
 - Do not commit user logs, screenshots, configuration, account information, secrets, or personal paths.
 - For changes involving the combat planner, combat state, audio capture, or user-data compatibility, add the relevant tests and document the risks.
 
+## Add a plugin task to Daily Routine
+
+Apply `register_daily_task` to a one-time task that your plugin loads through ok-script. Daily Routine calls the instance's `do_run()` method.
+
+```python
+from src.tasks.BaseNTETask import BaseNTETask
+from src.tasks.daily.DailyRoutineTask import register_daily_task
+from src.tasks.NTEOneTimeTask import NTEOneTimeTask
+
+
+@register_daily_task("city_delivery")
+class CityDeliveryTask(NTEOneTimeTask, BaseNTETask):
+    def do_run(self):
+        ...
+```
+
+- Choose a stable, unique ID. When migrating, keep the old ID and remove the manual addition to `DAILY_ROUTINE_ENTRIES`. Duplicate IDs log an error and leave the existing entry in place.
+- Tasks start unchecked. Use `enabled_by_default=True` to select a new task by default or `exclusive_group="daily_anomaly"` to make it mutually exclusive with other tasks in that group.
+- Daily settings are stored separately from standalone settings. Pass `daily_config=True` to call the class's `setup_config` with `daily=True`.
+- Unloaded tasks disappear from the list. Their selection, position and settings are retained for the next load under the same ID.
+
 ## Imports Between External Characters
 
 Each external character directory has its own Python package namespace. Use relative imports
