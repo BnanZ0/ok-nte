@@ -1,0 +1,78 @@
+name: Check issue template
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  check:
+    if: github.repository == 'BnanZ0/ok-nte'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const target = { ...context.repo, issue_number: context.issue.number };
+            const { data: issue } = await github.rest.issues.get(target);
+            if (issue.state !== 'open' || issue.author_association === 'OWNER' || issue.user?.type !== 'User') return;
+
+            // Required field labels from .github/ISSUE_TEMPLATE/bug_report.yml.
+            // Match the form's content, not the submitter, source, labels, or writing style.
+            const required = [
+              '描述这个问题 / Description',
+              '如何复现 / How to reproduce',
+              '是否必现 / Is it reproducible?',
+              '截图、日志和录屏 / Screenshots, Logs & Recordings',
+              'ok-nte 出现 bug 的版本 / Buggy Version',
+            ];
+            const sections = new Map();
+            let section;
+            let fence;
+            for (const line of (issue.body ?? '').replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
+              const marker = line.match(/^ {0,3}(\x60{3,}|~{3,})(.*)$/);
+              if (marker) {
+                const run = marker[1];
+                if (!fence) fence = run;
+                else if (run[0] === fence[0] && run.length >= fence.length && !marker[2].trim()) fence = undefined;
+                continue;
+              }
+              const heading = !fence && line.match(/^ {0,3}#{1,3}\s+(.+?)\s*$/);
+              if (heading) {
+                section = heading[1];
+                if (!sections.has(section)) sections.set(section, []);
+              } else if (section) {
+                sections.get(section).push(line);
+              }
+            }
+            const missing = required.filter((field) => {
+              const value = sections.get(field)?.join('\n').trim();
+              return !value || /^_?no response_?$/i.test(value);
+            });
+            if (!missing.length) return;
+
+            // The chooser allows write/maintain/admin users to create blank issues.
+            if (['COLLABORATOR', 'MEMBER'].includes(issue.author_association)) {
+              const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
+                ...context.repo, username: issue.user.login,
+              });
+              if (['write', 'maintain', 'admin'].includes(data.role_name) ||
+                  ['write', 'maintain', 'admin'].includes(data.permission)) return;
+            }
+
+            const repoUrl = context.payload.repository.html_url;
+            await github.rest.issues.createComment({
+              ...target,
+              body: [
+                '这个 Issue 缺少 Bug 反馈模板的必填项：',
+                ...missing.map((field) => '- ' + field),
+                '',
+                '请编辑本 Issue 补齐后留言，维护者可以重开，无需重复发帖。',
+                '[Bug 反馈模板](' + repoUrl + '/issues/new?template=bug_report.yml) · [功能建议和使用问题](' + repoUrl + '/discussions)',
+                '',
+                'This issue is missing required bug-report fields. Please edit it and leave a comment to request reopening.',
+              ].join('\n'),
+            });
+            await github.rest.issues.update({ ...target, state: 'closed', state_reason: 'not_planned' });
