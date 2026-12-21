@@ -1,5 +1,6 @@
 from ok.test.TaskTestCase import TaskTestCase
 
+from src.Labels import Labels
 from src.config import config
 from src.tasks.onetime.DSDFarmTask import DSDFarmTask
 
@@ -7,6 +8,16 @@ from src.tasks.onetime.DSDFarmTask import DSDFarmTask
 class TestDSDFarmUI(TaskTestCase):
     task_class = DSDFarmTask
     config = config
+
+    def test_shifted_campfire_prompt(self):
+        self.set_image("tests/images/01.png")
+        task = self.task
+        icon = task.get_feature_by_name(Labels.interactable).mat
+        h, w = icon.shape[:2]
+        for x in (1536, 1567):
+            self.set_image("tests/images/01.png")
+            task.frame[753:753 + h, x:x + w, :3] = icon[:, :, :3]
+            self.assertTrue(any(abs(box.x - x) <= 1 for box in task.find_interac()))
 
     def test_shifted_health_slash(self):
         self.set_image("tests/images/01.png")

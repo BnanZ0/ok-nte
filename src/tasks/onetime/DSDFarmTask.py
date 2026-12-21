@@ -117,6 +117,12 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
         self.do_teleport_on_spot = False
         self.team_dead = False
 
+    @property
+    def interac_box(self):
+        # 1440p 下篝火交互图标右缘为 1630, 默认搜索框只到 1618。
+        box = super().interac_box
+        return box.copy(width_offset=round(box.width * 0.25))
+
     def _resolve_char_ui_offset(self, offsets):
         # 至少两个编号一致才跟随右移, 其余场景沿用默认布局。
         if len(offsets) >= 2:
