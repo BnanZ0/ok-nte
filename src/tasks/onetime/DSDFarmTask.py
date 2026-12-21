@@ -132,6 +132,13 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
                 return dx
         return super()._resolve_char_ui_offset(offsets)
 
+    def get_box_by_name(self, name):
+        box = super().get_box_by_name(name)
+        # 999 的 E/Q 与队伍栏一起向右移动。高亮和冷却数字必须使用相同的区域。
+        if name in (Labels.box_skill, Labels.box_ultimate) and self._char_ui_offset > 0:
+            return box.copy(x_offset=self._char_ui_offset)
+        return box
+
     def run(self):
         self.sleep_check_skip.all = True
         super().run()

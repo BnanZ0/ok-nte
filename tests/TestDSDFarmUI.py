@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from ok.test.TaskTestCase import TaskTestCase
 
 from src.Labels import Labels
@@ -52,3 +55,18 @@ class TestDSDFarmUI(TaskTestCase):
         for offsets in ([], [32], [21, 36], [32, 31, -9, 0]):
             self.assertEqual(self.task._resolve_char_ui_offset(offsets), 0)
         self.assertEqual(self.task._resolve_char_ui_offset([32, 32, 33, -9]), 32)
+
+    def test_skill_cooldowns_follow_shifted_hud(self):
+        task = self.task
+        with patch.object(task, "get_current_char", return_value=SimpleNamespace(index=0)):
+            for shift in (35, 0):
+                self.set_image("tests/images/01.png")
+                frame = task.frame
+                if shift:
+                    frame[240:960, 2300:] = frame[240:960, 2256:-44].copy()
+                    frame[1200:, 2140:] = frame[1200:, 2140 - shift:-shift].copy()
+                self.assertEqual(task.in_team(), (True, 2, 4))
+                task.scene.cd_refreshed = False
+                task.refresh_cd()
+                self.assertEqual(task.cds[0]["skill"], 15.7)
+                self.assertEqual(task.cds[0]["ultimate"], 20.1)
