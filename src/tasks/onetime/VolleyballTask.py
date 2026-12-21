@@ -173,17 +173,17 @@ class VolleyballTask(NTEOneTimeTask, RecordTask):
         skip_task = self.get_task_by_class(SkipDialogTask)
         self._receive_key = "j"
         in_game = True
-        first_match = True
+        self._player_view_selected = False
         new_match = True
         while True:
             if self.find_exit():
                 if new_match and self.auto_chase_enabled():
                     self.sleep(0.5)
-                    if not self.prepare_overhead_view(first_match):
+                    if not self.prepare_overhead_view():
                         self.log_warning(
                             "Volleyball camera setup failed, continuing landing search"
                         )
-                    first_match = new_match = False
+                    new_match = False
                     if not self.find_exit():
                         continue
 
@@ -233,26 +233,26 @@ class VolleyballTask(NTEOneTimeTask, RecordTask):
         if self.send_key(self._receive_key, interval=interval, action_name="volleyball_hit"):
             self._receive_key = "k" if self._receive_key == "j" else "j"
 
-    def prepare_overhead_view(self, first_match):
-        if not self.bring_to_front(after_sleep=0.2):
-            return False
-        if first_match and not self.select_player_view():
-            return False
-        if not self.is_foreground() or not self.move_mouse_relative(0, 4800):
+    def prepare_overhead_view(self):
+        if not self._player_view_selected:
+            self._player_view_selected = self.select_player_view()
+            if not self._player_view_selected:
+                return False
+        if not self.move_mouse_relative(0, 4800):
             return False
         self.sleep(0.25)
         return True
 
     def select_player_view(self):
         # 主控和主控远都有鼠标图标, 先找到无图标的排球视角再切一次。
-        for step in range(3):
+        for step in range(6):
             self.next_frame()
-            if not self.find_exit() or not self.is_foreground():
+            if not self.find_exit():
                 return False
             ball_view = not self.find_one(Labels.volleyball_mouse_icon)
             if step == 2 and not ball_view:
                 return False
-            self.send_key("z", after_sleep=0.3)
+            self.send_key("z", after_sleep=0.5)
             if ball_view:
                 break
         return bool(

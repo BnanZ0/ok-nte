@@ -13,6 +13,7 @@ class TestVolleyballTask(unittest.TestCase):
         task = self.task = object.__new__(VolleyballTask)
         task.config = {task.CONF_MODE: task.MODE_EXP}
         task._receive_key = "j"
+        task._player_view_selected = False
         task._executor = Mock()
         task._executor.method.width = 2560
         task._executor.method.height = 1440
@@ -23,7 +24,6 @@ class TestVolleyballTask(unittest.TestCase):
         task.pos = PositionMap(task)
         task.is_spike = Mock(return_value=False)
         task.bring_to_front = Mock(return_value=True)
-        task.is_foreground = Mock(return_value=True)
         task.move_mouse_relative = Mock(return_value=1)
         task.send_key = Mock(return_value=True)
         task.send_key_down = Mock()
@@ -34,34 +34,35 @@ class TestVolleyballTask(unittest.TestCase):
         task = self.task
         for initial in range(3):
             with self.subTest(initial=initial):
+                task._player_view_selected = False
                 task.send_key.reset_mock()
                 task.move_mouse_relative.reset_mock()
                 task.find_one.side_effect = lambda label: (
                     (initial + task.send_key.call_count) % 3 != 0
                 )
-                self.assertTrue(task.prepare_overhead_view(first_match=True))
+                self.assertTrue(task.prepare_overhead_view())
                 self.assertEqual(task.send_key.call_count, (1, 3, 2)[initial])
                 self.assertTrue(all(c.args == ("z",) for c in task.send_key.call_args_list))
                 dx, dy = task.move_mouse_relative.call_args.args
                 self.assertEqual(dx, 0)
                 self.assertGreater(dy, 0)
 
-    def test_camera_requires_foreground_and_confirmed_icon(self):
+    def test_camera_requires_match_and_confirmed_icon(self):
         task = self.task
-        task.is_foreground.return_value = False
-        self.assertFalse(task.prepare_overhead_view(first_match=True))
+        task.find_exit.return_value = False
+        self.assertFalse(task.prepare_overhead_view())
         task.send_key.assert_not_called()
-        task.is_foreground.return_value = True
+        task.find_exit.return_value = True
         for visible in (True, False):
             task.find_one.return_value = visible
-            self.assertFalse(task.prepare_overhead_view(first_match=True))
+            self.assertFalse(task.prepare_overhead_view())
         task.move_mouse_relative.assert_not_called()
 
     def test_delayed_icon_does_not_require_another_z(self):
         task = self.task
         task.find_one.side_effect = [None, None, Box(2501, 582, 28, 24)]
         task.wait_until.side_effect = lambda condition, **kwargs: condition() or condition()
-        self.assertTrue(task.prepare_overhead_view(first_match=True))
+        self.assertTrue(task.prepare_overhead_view())
         self.assertEqual([c.args for c in task.send_key.call_args_list], [("z",)])
         task.move_mouse_relative.assert_called_once()
 
