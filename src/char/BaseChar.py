@@ -850,7 +850,7 @@ class BaseChar:
             post_action=post_action,
             time_out=1,
         )
-        box_ultimate = self.task.get_box_by_name(Labels.box_ultimate)
+        box_ultimate = self.task.get_combat_ui_box(Labels.box_ultimate)
         snapshot = box_ultimate.crop_frame(self.task.frame)
         processed_snapshot = gf.isolate_text_to_black(snapshot)
 
@@ -1236,13 +1236,13 @@ class BaseChar:
     def current_skill(self):
         """获取当前技能UI白色像素百分比。"""
         return self.task.calculate_color_percentage(
-            text_white_color, self.task.get_box_by_name("box_skill")
+            text_white_color, self.task.get_combat_ui_box("box_skill")
         )
 
     def current_ultimate(self):
         """获取当前终结技UI白色像素百分比。"""
         return self.task.calculate_color_percentage(
-            text_white_color, self.task.get_box_by_name("box_ultimate")
+            text_white_color, self.task.get_combat_ui_box("box_ultimate")
         )
 
     def check_outro(self):

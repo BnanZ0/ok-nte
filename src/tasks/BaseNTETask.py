@@ -352,7 +352,10 @@ class BaseNTETask(
         box = self.find_one(
             Labels.health_bar_slash,
             mask_function=iu.mask_corners,
-            horizontal_variance=0.01,
+            # The 999 Nights HUD is shifted right by the game.  At 1080p the
+            # slash sits ~23 px outside the old +/-0.01 search window; 0.03
+            # still keeps the same vertical tolerance and template.
+            horizontal_variance=0.03,
             vertical_variance=0.005,
             frame=frame,
         )
@@ -486,7 +489,10 @@ class BaseNTETask(
         interac_box = interac_box.copy(
             x_offset=-interac_box.width * 0.3,
             y_offset=-interac_box.height * 2.5,
-            width_offset=interac_box.width * 0.6,
+            # A prompt at the right edge of the 999 Nights HUD previously
+            # landed just outside this window.  Keep the same left margin and
+            # extend the right side to cover the shifted pink "interact" hint.
+            width_offset=interac_box.width * 1.0,
             height_offset=interac_box.height * 5,
             name="search_interac",
         )

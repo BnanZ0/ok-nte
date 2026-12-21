@@ -145,9 +145,12 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
                 self.sleep(0.5)
                 self.teleport_on_spot(zoom=None)
                 self.ensure_main()
-            self.deside_action()
+            completed = self.deside_action()
             self.next_frame()
-            self.add_success()
+            if completed:
+                self.add_success()
+            else:
+                self.add_failed("未正常进入并完成战斗")
         self.finish_rounds()
 
     def sleep_check(self):
@@ -191,17 +194,20 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
         location = self.config.get(self.CONF_LOCATION, None)
 
         if location == self.locations[0]:
-            self.location_0()
+            return self.location_0()
         elif location == self.locations[1]:
-            self.location_1()
+            return self.location_1()
         elif location == self.locations[2]:
-            self.location_2()
+            return self.location_2()
+        return False
 
     def location_0(self):
+        completed = False
         if self.walk_until_combat(run=True, delay=1):
-            self.deside_combat_action()
+            completed = self.deside_combat_action()
         self.sleep(0.5)
         self.ensure_teleport(lambda: self.teleport_to_nearest_bonfire())
+        return completed
 
     def location_1(self):
         self.send_key_down("w")
@@ -227,11 +233,13 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
             self.sleep(0.8)
         self.sleep(2)
         self.send_key_up("w")
+        completed = False
         if self.wait_until(self.in_combat, time_out=10):
-            self.deside_combat_action()
+            completed = self.deside_combat_action()
         self.sleep(0.5)
         box = self.box_of_screen(0.498, 0.102, 0.931, 0.827)
         self.ensure_teleport(lambda: self.teleport_to_top_bonfire(box))
+        return completed
 
     def location_2(self):
         self.send_key_down("w")
@@ -243,12 +251,14 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
         self.send_key_up("w")
         self.sleep(2.10)
         self.send_key_up("a")
+        completed = False
         if self.wait_until(self.in_combat, time_out=10):
-            self.deside_combat_action()
+            completed = self.deside_combat_action()
         self.sleep(0.5)
         box = self.box_of_screen(0.410, 0.234, 0.560, 0.556)
         self.do_teleport_on_spot = True
         self.ensure_teleport(lambda: self.teleport_to_top_bonfire(box))
+        return completed
 
     def ensure_teleport(self, fun):
         origin_fun = None
@@ -279,6 +289,7 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
         session.use_ultimate = self.config.get(self.CONF_USE_ULT, True)
         start_combat = self.clock.now()
         self.combat_once(max_combat_time=max_combat_time)
+        completed = bool(getattr(self, "last_combat_completed", False))
         self.team_dead = False
         while not self.is_in_team():
             self.team_dead = True
@@ -286,12 +297,15 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
             self.send_key("esc", after_sleep=2)
             self.next_frame()
         if self.team_dead:
-            return
+            return False
+        if not completed:
+            return False
         if self.config.get(self.CONF_WAIT_FULL_DURATION):
             remaining_time = max_combat_time - (self.clock.now() - start_combat)
             if remaining_time > 0:
                 self.log_info(f"战斗提前结束, 原地等待 {remaining_time:.1f} 秒以补齐时长上限。")
                 self.sleep(remaining_time)
+        return True
 
     def map_zoom(self, zoom="max"):
         self.ensure_main()

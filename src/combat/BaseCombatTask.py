@@ -29,6 +29,9 @@ from src.utils.clock import TimePoint
 
 logger = Logger.get_logger(__name__)
 cd_regex = re.compile(r"\d{1,2}\.\d")
+_NORMAL_COMBAT_END_MESSAGE = "combat check not in combat"
+_RIGHT_SHIFTED_HUD_SKILL_OFFSET_RATIO = 0.012
+_RIGHT_SHIFTED_HUD_MIN_CHAR_OFFSET_REF = 4.0
 
 
 class NotInCombatException(Exception):
@@ -111,6 +114,9 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
         self.chars: list[BaseChar] = []
         self.mouse_pos = None  # 当前鼠标位置
         self._combat_session: CombatSession | None = None
+        # Set by combat_once().  Callers that count farming rounds must not
+        # treat a timeout or a skill-click abort as a cleared battle.
+        self.last_combat_completed = False
 
         self.add_text_fix({"Ｅ": "e"})
         self.vibrate_chars_index: list[int] = []
@@ -368,8 +374,8 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
         cds["skill"] = 0
         cds["ultimate"] = 0
         cd_boxes = [
-            self.get_box_by_name(Labels.box_skill).scale(1.5),
-            self.get_box_by_name(Labels.box_ultimate).scale(1.5),
+            self.get_combat_ui_box(Labels.box_skill, scale=1.5),
+            self.get_combat_ui_box(Labels.box_ultimate, scale=1.5),
         ]
 
         def process_cd_frame(image):
@@ -429,9 +435,29 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
         if current > 0 and (not check_cd or not self.has_cd(name)):
             return True
 
+    def get_combat_ui_box(self, name, scale=1.0):
+        """Return a combat HUD box, compensating for the 999 Nights shift.
+
+        The game moves the right-side HUD ~1.2% of frame width to the right in
+        999 Nights.  Skill/cooldown widgets follow that larger offset, while
+        portrait widgets use the offset measured from the char digits.
+        """
+        box = self.get_box_by_name(name)
+        if scale != 1.0:
+            box = box.scale(scale)
+        if (
+            name in (Labels.box_skill, Labels.box_ultimate)
+            and getattr(self, "_char_ui_offset_ref", 0.0)
+            >= _RIGHT_SHIFTED_HUD_MIN_CHAR_OFFSET_REF
+        ):
+            box = box.copy(
+                x_offset=round(self.width * _RIGHT_SHIFTED_HUD_SKILL_OFFSET_RATIO)
+            )
+        return box
+
     def box_highlighted(self, name):
         current = self.calculate_color_percentage(
-            text_white_color, self.get_box_by_name(f"box_{name}")
+            text_white_color, self.get_combat_ui_box(f"box_{name}")
         )
         if current > 0:
             current = 1
@@ -452,6 +478,8 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
             wait_combat_time (int, optional): 等待进入战斗状态的超时时间 (秒)。默认为 200。
             raise_if_not_found (bool, optional): 如果未找到战斗状态是否抛出异常。默认为 True。
         """
+        self.last_combat_completed = False
+        completed = False
         try:
             self.wait_until(
                 self.in_combat, time_out=wait_combat_time, raise_if_not_found=raise_if_not_found
@@ -467,7 +495,12 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
                         self.raise_not_in_combat(
                             f"Combat maximum duration of {max_combat_time}s reached."
                         )
+                completed = True
         except NotInCombatException as e:
+            # check_combat() raises this message when the enemies are gone.
+            # Timeouts and skill-click aborts use other messages and must not
+            # be counted as a successful farming round.
+            completed = str(e) == _NORMAL_COMBAT_END_MESSAGE
             logger.info(f"combat_once out of combat break {e}")
         finally:
             team_status = (
@@ -479,7 +512,9 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
 
         if not self.wait_in_team(time_out=5, raise_if_not_found=False):
             team_status = TeamSurvivalStatus.WIPED
+            completed = False
 
+        self.last_combat_completed = completed
         return team_status
 
     def _decide_switch_to(

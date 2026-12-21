@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from statistics import median
 
 import cv2
 import numpy as np
@@ -34,9 +35,18 @@ class CharUIMixin(BaseTask):
     clock = clock
 
     _CURRENT_CHAR = CurrentCharConfig()
+    # Normal UI uses a small left correction for the portrait widgets.  In
+    # 999 Nights the game can move the whole HUD right instead; keep the
+    # measured offset in 2560x1440 reference pixels so every consumer scales
+    # consistently with the actual frame width.
+    _DEFAULT_CHAR_UI_OFFSET_REF = -9.0
+    _MAX_HUD_OFFSET_REF = 48.0
+    _RIGHT_SHIFTED_HUD_MIN_OFFSET_REF = 4.0
 
     def _init_char_ui_state(self):
         self._char_ui_offset = False
+        self._char_ui_offset_ref = self._DEFAULT_CHAR_UI_OFFSET_REF
+        self._hud_right_shift = False
         self._current_char_tracker = {
             "index": -1,
             "score": 1.0,
@@ -56,12 +66,14 @@ class CharUIMixin(BaseTask):
         return box
 
     def _shift_char_ui_box(self, box: Box, expend=False):
-        offset = -9 * self.width / 2560
-        width_offset = 0
+        offset = round(self._char_ui_offset_ref * self.width / 2560)
         if expend:
-            width_offset = -offset
-        box = box.copy(x_offset=offset, width_offset=width_offset)
-        return box
+            # Cover the unshifted template and the shifted target together.
+            # For the normal -9 reference offset this is exactly the previous
+            # x-9 / width+9 box.  For a right-shifted HUD it extends to the
+            # right instead of shrinking the box.
+            return box.copy(x_offset=min(0, offset), width_offset=abs(offset))
+        return box.copy(x_offset=offset)
 
     @property
     def _char_vertical_spacing(self):
@@ -197,7 +209,9 @@ class CharUIMixin(BaseTask):
                     threshold=0.7,
                     frame_processor=process,
                     mask_function=iu.mask_outside_white_rect,
-                    horizontal_variance=0.005,
+                    # 999 Nights shifts these digits ~16 px right at 1080p
+                    # (about 21 px at 1440p); 0.005 missed every slot.
+                    horizontal_variance=0.02,
                 )
                 if res:
                     results[i] = res
@@ -206,14 +220,32 @@ class CharUIMixin(BaseTask):
 
     def _update_char_ui_offset(self):
         arr = self._multi_stage_char_match()
-        results = [
-            c.x < self._get_char_text_box(idx).x for idx, c in enumerate(arr) if c is not None
+        deltas = [
+            c.x - self._get_char_text_box(idx).x for idx, c in enumerate(arr) if c is not None
         ]
 
-        if results:
-            self._char_ui_offset = sum(results) > (len(results) / 2)
+        if deltas:
+            # The four slots move together.  The median rejects a single
+            # noisy template hit.  Normal layouts can sit at -9, 0 or a couple
+            # of pixels right, so keep the original boolean left-offset
+            # behavior there and only enter adaptive mode for the much larger
+            # right shift seen in 999 Nights.
+            measured = median(deltas) * 2560 / self.width
+            if (
+                measured >= self._RIGHT_SHIFTED_HUD_MIN_OFFSET_REF
+                and len(deltas) >= 2
+            ):
+                self._hud_right_shift = True
+                self._char_ui_offset_ref = min(measured, self._MAX_HUD_OFFSET_REF)
+                self._char_ui_offset = True
+            else:
+                self._hud_right_shift = False
+                self._char_ui_offset = sum(d < 0 for d in deltas) > (len(deltas) / 2)
+                self._char_ui_offset_ref = self._DEFAULT_CHAR_UI_OFFSET_REF
         else:
             self._char_ui_offset = False
+            self._char_ui_offset_ref = self._DEFAULT_CHAR_UI_OFFSET_REF
+            self._hud_right_shift = False
         # logger.debug(f"update_char_ui_offset cost {self.clock.now() - now:.3f}")
         return arr
 
