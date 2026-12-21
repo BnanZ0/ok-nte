@@ -312,6 +312,7 @@ jobs:
       - name: Publish frozen full and body packages
         uses: softprops/action-gh-release@v3
         with:
+          name: ${{ github.ref_name }}
           body: |
             frozen full 和 body 包已上传, 安装器将在构建完成后补充。
           draft: false
@@ -378,6 +379,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          name: ${{ github.ref_name }}
           files: pyappify_dist/*
           overwrite_files: false
           fail_on_unmatched_files: true
@@ -439,6 +441,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          name: ${{ github.ref_name }}
           body_path: release_body.md
           draft: false
           prerelease: false
