@@ -85,6 +85,7 @@ class AnomalyTask(BaseStaminaTask, BaseCombatTask):
     # --- 任务消耗体力 ---
     TASK_COST = 40
     MAX_ENTRY_ATTEMPTS = 4
+    MAX_CLAIM_ATTEMPTS = 3
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -226,17 +227,23 @@ class AnomalyTask(BaseStaminaTask, BaseCombatTask):
         single_count = self.info_get("单倍次数")
         total_count = double_count + single_count
         completed_count = 0
+        claim_failures = 0
         while completed_count < total_count:
             double = completed_count < double_count
             self.wait_until(self.find_exit, time_out=30)
             self.wait_in_team()
             self.sleep(1)
             if not self.do_combat_and_claim(double):
-                self.log_warning("本次未成功领取奖励, 退出副本后重试当前目标")
+                claim_failures += 1
+                self.log_warning(f"本次未成功领取奖励 ({claim_failures}/{self.MAX_CLAIM_ATTEMPTS})")
                 self.exit_anomaly()
+                if claim_failures >= self.MAX_CLAIM_ATTEMPTS:
+                    self.log_warning("已达连续领奖失败上限, 结束异象界域任务")
+                    return False
                 if self.enter_anomaly(idx, retry=True) is not True:
                     return False
                 continue
+            claim_failures = 0
             completed_count += 1
             self.sleep(2)
             if completed_count < total_count:

@@ -114,6 +114,33 @@ class TestAnomalyTask(unittest.TestCase):
         )
         self.assertEqual(task.enter_anomaly_from_interac.call_args_list[1].kwargs, {"retry": True})
 
+    def test_claim_stops_after_three_consecutive_failures(self):
+        task = self._entry_task()
+        task.do_combat_and_claim = Mock(side_effect=[False, False, False, True, True, True])
+        task.exit_anomaly = Mock()
+        task.wait_click_confirm = Mock()
+
+        self.assertFalse(task.do_run())
+
+        self.assertEqual(task.do_combat_and_claim.call_count, 3)
+        self.assertEqual(task.enter_anomaly_from_interac.call_count, 3)
+        self.assertEqual(task.exit_anomaly.call_count, 3)
+        task.wait_click_confirm.assert_not_called()
+
+    def test_successful_claim_resets_failure_count(self):
+        task = self._entry_task()
+        task.do_combat_and_claim = Mock(side_effect=[False, False, True, False, False, True, True])
+        task.exit_anomaly = Mock()
+        task.wait_click_confirm = Mock()
+
+        self.assertTrue(task.do_run())
+
+        self.assertEqual(
+            [call.args[0] for call in task.do_combat_and_claim.call_args_list],
+            [True, True, True, True, True, True, False],
+        )
+        self.assertEqual(task.enter_anomaly_from_interac.call_count, 5)
+
     def test_failed_reentry_stops_combat(self):
         task = self._entry_task()
         task.enter_anomaly_from_interac.side_effect = [None] + [WaitFailedException()] * 5
