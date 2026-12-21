@@ -67,6 +67,9 @@ EN_INST = html.join(
 
 
 class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
+    # 2560x1440 下五位数血量的分隔符相对模板右移约 31px。
+    _HEALTH_SLASH_VARIANCE = 0.025
+
     CONF_LOCATION = "位置"
     CONF_USE_ULT = "使用终结技"
     CONF_DONT_SWITCH = "战斗时不切人"

@@ -61,6 +61,7 @@ class BaseNTETask(
 ):
     clock = clock
     CONF_CLAIM_REWARD_COUNT = "领取奖励次数"
+    _HEALTH_SLASH_VARIANCE = 0.01
     DEFAULT_MOVE = False
     INFO_DAILY_FAILURE_REASON = "日常失败原因"
 
@@ -352,7 +353,7 @@ class BaseNTETask(
         box = self.find_one(
             Labels.health_bar_slash,
             mask_function=iu.mask_corners,
-            horizontal_variance=0.01,
+            horizontal_variance=self._HEALTH_SLASH_VARIANCE,
             vertical_variance=0.005,
             frame=frame,
         )
