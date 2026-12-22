@@ -447,6 +447,17 @@ class TestDailyRoutineStart(unittest.TestCase):
         self.assertTrue(started)
         controller.do_start.assert_called_once_with(routine_task)
 
+    def test_run_propagates_batch_result_to_executor(self):
+        for result in (True, False):
+            with self.subTest(result=result), patch.object(NTEOneTimeTask, "run"):
+                task = _new_routine()
+                task.single_task_request = None
+                task._plugin_configs_checked = True
+                task.task_status = {}
+                task.do_run = Mock(return_value=result)
+
+                self.assertIs(task.run(), result)
+
     def test_daily_routine_do_run_executes_selected_tasks_in_order_and_records_results(self):
         task = _new_routine()
         task.scene = Mock()
