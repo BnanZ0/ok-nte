@@ -112,7 +112,7 @@ class TestGiftTask(unittest.TestCase):
         GiftTask._give_profile(task, "profile", profile, capped)
         self.assertEqual(attempts, [])
 
-    def test_missing_gifts_fail_after_giving_to_remaining_characters(self):
+    def test_missing_gifts_are_skipped_not_failed(self):
         task = object.__new__(GiftTask)
         profiles = {name: {"display_name": name, "target_count": 1} for name in "甲乙丙"}
         task.manager = SimpleNamespace(get_enabled_profiles=lambda: profiles)
@@ -133,17 +133,14 @@ class TestGiftTask(unittest.TestCase):
         task.info = {}
         task.info_set = task.info.__setitem__
 
-        for chinese, message in (
-            (True, "首屏没有已配置礼物"),
-            (False, "No gift on page 1"),
-        ):
+        for chinese in (True, False):
             with self.subTest(chinese=chinese):
                 sent.clear()
                 task.is_chinese = lambda: chinese
-                self.assertIs(task.do_run(), False)
+                # 礼物需要用户购买, 首屏没有已配置礼物是预期状态, 应跳过而非失败。
+                self.assertIs(task.do_run(), True)
                 self.assertEqual(sent, [gift])
-                reason = task.info[task.INFO_DAILY_FAILURE_REASON]
-                self.assertEqual(reason, f"甲: {message}\n乙: {message}")
+                self.assertNotIn(task.INFO_DAILY_FAILURE_REASON, task.info)
 
     def test_give_profile_does_not_count_unchanged_counter(self):
         task = object.__new__(GiftTask)

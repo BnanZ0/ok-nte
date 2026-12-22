@@ -349,10 +349,11 @@ class GiftTask(NTEOneTimeTask, BaseNTETask):
                 return
             gift_box = self._find_gift_box(profile)
             if gift_box is None:
-                summary["failed"].append((
-                    f"{profile['display_name']}: 首屏没有已配置礼物",
-                    f"{profile['display_name']}: No gift on page 1",
-                ))
+                # 礼物需要用游戏货币购买, 用户未购买时首屏没有已配置礼物是预期状态,
+                # 应视为跳过而非失败, 避免让整套日常误判为失败并触发无谓重跑。
+                summary["skipped"].append(
+                    f"{profile['display_name']}: 首屏没有已配置礼物(未购买或不在首屏)"
+                )
                 self.screenshot("gift_not_found")
                 return
             if not self._give_once(gift_box, remaining):
