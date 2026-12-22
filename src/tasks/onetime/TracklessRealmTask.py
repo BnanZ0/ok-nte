@@ -1,19 +1,12 @@
-"""自动轨外之境: 自动进入环线站点并循环战斗至配置站序完成。
+"""从大世界进入轨外之境, 按路线和站序连续挑战。
 
-流程 (2026-11-15 实机踩点 / 2026-11-27 云巢环线复核, 见
-docs/zh-CN/development/trackless-realm-notes.md):
-    大世界 → F1 探索指南 → 轨外之境页签 → 目标环线[前往] → 大地图[传送]
-    → 站台与「幽灵号」列车交互 → 路线图右侧站点票列表选未满星站 → 准备页
-    → 预设编队 (上行/下行各选一支队伍并核验头像) → [开始挑战]
-    → 上行/下行半场战斗 → 结算回路线图/下一站准备页。
-
-配队说明: 开打前在准备页点编队头像进入「预设编队」页签, 上行线/下行线分别
-套用配置的预设队伍, 并用头像纹理与颜色核验右侧编队与预设一致; 游戏本身仍持久
-保存编队, 核验通过时不会重复点击。
+游戏预设决定出战阵容, 角色中心绑定的出招表决定战斗动作。
+限时环线首站套用上下行预设, 后续站仅重新套用头像核验不一致的行线。
 """
 
 import re
 from contextlib import contextmanager
+from dataclasses import dataclass
 from functools import cache
 from itertools import groupby
 from sys import exception
@@ -25,7 +18,7 @@ from ok import Box, TaskDisabledException, get_path_relative_to_exe
 
 from src.char.core.CharFactory import get_char_implementation_class
 from src.char.custom.CustomCharManager import CustomCharManager
-from src.combat.BaseCombatTask import BaseCombatTask
+from src.combat.BaseCombatTask import BaseCombatTask, NotInCombatException
 from src.Labels import Labels
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.ui.icons import task_icon
@@ -121,6 +114,14 @@ STAR_EDGE_MARGIN = 60
 
 # ── 编队界面 (1920x1080 基准标定) ──
 CHAR_UI_MARK_BOX = (0.02, 0.11, 0.30, 0.18)  # 角色列表/预设编队 页签
+PRESET_MIN_TEAM = 1
+PRESET_MAX_TEAM = 6
+DEFAULT_UPPER_TEAM = 2
+DEFAULT_LOWER_TEAM = 4
+PRESET_ROW_SCAN_Y_RANGE = (240, 881, 5)
+PRESET_ROW_DEDUP_PX = 40
+PRESET_SCROLL_VIEW_Y = (0.20, 0.83)
+PRESET_SCROLL_MATCH_THRESHOLD = 0.75
 PRESET_LIST_SCROLL_POS = (0.16, 0.50)
 PRESET_SCROLL_TOP_RETRIES = 3
 PRESET_SCROLL_DOWN_LIMIT = 20
@@ -128,6 +129,10 @@ PRESET_SCROLL_DOWN_LIMIT = 20
 PRESET_SCROLL_TOP_BOX = (596, 222, 612, 249)
 PRESET_AVATAR_X = (110, 245, 377, 514)
 PRESET_AVATAR_Y = {1: 309, 2: 493, 3: 676, 4: 855}
+PRESET_SELECTION_HINT = (
+    f"按列表从上到下选第 {PRESET_MIN_TEAM}–{PRESET_MAX_TEAM} 项, "
+    f"第 {max(PRESET_AVATAR_Y) + 1}–{PRESET_MAX_TEAM} 项会自动滚动定位"
+)
 FORMATION_ROW_HIT = {"上行线": (860, 610), "下行线": (860, 790)}
 FORMATION_AVATAR_X = (967, 1102, 1243, 1378)
 FORMATION_AVATAR_Y = {"上行线": 623, "下行线": 798}
@@ -174,6 +179,12 @@ def _station_door_detail_templates(height):
         )
         for scale in (0.85, 0.92, 1.0)
     )
+
+
+@dataclass
+class _TriggerTarget:
+    marker: Box
+    paused: bool = False
 
 
 def enemy_direction(frame) -> str | None:
@@ -425,6 +436,25 @@ def compare_avatar_series(reference, actual, threshold=AVATAR_MATCH_THRESHOLD):
     return all(score >= threshold for score in scores), scores
 
 
+def _preset_scroll_delta(previous, current) -> float | None:
+    """匹配相邻两帧的重叠区域, 返回列表向上移动的 1080p 像素数。"""
+    height = current.shape[0]
+    # 避开顶部渐隐区, 用当前帧上半部在前一帧中沿 Y 轴查找。
+    margin = height // 16
+    template = current[margin : height // 2 - margin]
+    scores = cv.matchTemplate(previous[margin:], template, cv.TM_CCOEFF_NORMED)
+    _, score, _, (_, shift) = cv.minMaxLoc(scores)
+    if score < PRESET_SCROLL_MATCH_THRESHOLD:
+        return None
+    top, bottom = PRESET_SCROLL_VIEW_Y
+    scale = (bottom - top) * 1080 / height
+    # 排除主峰附近的响应, 只比较相隔至少半行的候选位移。
+    distant = np.abs(np.arange(len(scores)) - shift) * scale >= 90
+    if np.any(scores[distant] >= max(PRESET_SCROLL_MATCH_THRESHOLD, score - 0.05)):
+        return None
+    return shift * scale
+
+
 def select_ticket_rows(boxes, x_min, x_max, station_total, frame_height: float = 1080):
     """从 OCR 结果里挑出站点票号列, 过滤过场/战斗界面的杂数字.
 
@@ -525,24 +555,30 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         self.supported_languages = ["zh_CN"]
         self.name = "轨外之境"
         self.icon = task_icon("ghost_train")
-        # 不设 group_name, 让任务留在「手动」/On-demand 标签而不是「活动」分组。
-        self.description = "默认挑战限时环线，可从最低未满星站或指定站点开始，自动连打"
+        self.description = "先配置内置轴或外置轴, 再从大世界启动。可从最低未满星站或指定站点连打。"
         self.instructions = (
-            "1. 选择路线\n"
-            "默认是「限时环线」，赛季更名后仍选这一项。尚未解锁时，请选「节理环线」"
-            "并先通关全日路线。运行前可停在大世界。\n\n"
-            "2. 选择起点和站数\n"
-            "开启「从最低未满星站开始」时，忽略起始站序，从第一个未满三星的站点开始。"
-            "关闭时从指定站序开始（1 为始发站）。「连打站数」不会超过路线剩余站数。\n\n"
-            "3. 准备限时环线队伍\n"
-            "在游戏的「预设编队」中先存好上下行两队，并在任务设置里按列表从上到下选第 1–4 项。"
-            "预设可以改名, 不影响选队。首站套用预设, 后续站逐位核验上下行头像。"
-            "一致时直接开始, 否则只重套异常行线。复验失败时停止。\n\n"
-            "4. 清站与奖励\n"
-            "清站后，已有交互提示就直接交互；否则先做一轮后台转向搜索，"
-            "朝青色门标走，靠近后找浮游小姐去下一站。"
-            "多次找不到时，脚本会尝试退出当前站、从路线图选下一站。"
-            "开启「满星后自动领取奖励」后，路线满星时会尝试领取累计奖励。"
+            "<b>1. 先为出战角色配置战斗轴（出招表）</b>\n"
+            "打开「角色中心」, 在「角色管理」中为出战角色录入识别特征。"
+            "上下行使用不同阵容时, 请关闭「队伍管理」里的「固定」。\n"
+            "• 内置轴随软件安装。在「角色管理」中选中角色, 在「出招表」里选择对应的「内置代码」。\n"
+            "• 外置轴请在「队伍管理」中从「工坊」导入, 或点「导入」选择可信的 ZIP 包。"
+            "核对方案中的角色和出招表后点「应用方案」。"
+            "外置代码会在本机运行, 请只安装可信来源的轴。\n\n"
+            "<b>2. 选择路线并准备队伍</b>\n"
+            "默认选「限时环线」, 赛季更名后仍选这一项。尚未解锁时, 先选「节理环线」通关全日路线。\n"
+            "挑战限时环线前, 在游戏「预设编队」中保存两支满员队伍。"
+            f"在任务设置里分别为上下行{PRESET_SELECTION_HINT}。"
+            f"默认上行第 {DEFAULT_UPPER_TEAM} 队, 下行第 {DEFAULT_LOWER_TEAM} 队。"
+            "队名不影响选择, 滚动时只计算满员队伍。游戏预设只负责选人, 不会安装战斗轴。\n\n"
+            "<b>3. 设置站点并启动</b>\n"
+            "默认从最低未满三星的站点开始。要指定站点, 请关闭「从最低未满星站开始」, "
+            "再填「起始站序」（1 为始发站）。首次建议将「连打站数」设为 1。\n"
+            "回到大世界, 在「手动」页启动「轨外之境」。任务会自动前往站点、编队并挑战。"
+            "若头像复验失败, 请检查上下行预设序号和队员。若未识别到角色, 请检查角色特征。\n\n"
+            "<b>4. 连打与领奖</b>\n"
+            "清站后任务会寻找浮游小姐前往下一站, 多次找不到时会尝试从路线图选站。"
+            "连打最多到路线末站。如需领取累计奖励, 请开启「满星后自动领取奖励」。\n\n"
+            '任务作者 <a href="https://github.com/os233">os233</a>'
         )
         self.default_config.update(
             {
@@ -550,8 +586,8 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                 self.CONF_AUTO_START: True,
                 self.CONF_START_STATION: 1,
                 self.CONF_STATION_COUNT: 12,
-                self.CONF_UPPER_TEAM: 2,
-                self.CONF_LOWER_TEAM: 4,
+                self.CONF_UPPER_TEAM: DEFAULT_UPPER_TEAM,
+                self.CONF_LOWER_TEAM: DEFAULT_LOWER_TEAM,
                 self.CONF_CLAIM_REWARD: False,
             }
         )
@@ -571,12 +607,12 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                     "max": 12,
                 },
                 self.CONF_UPPER_TEAM: {
-                    "min": 1,
-                    "max": 4,
+                    "min": PRESET_MIN_TEAM,
+                    "max": PRESET_MAX_TEAM,
                 },
                 self.CONF_LOWER_TEAM: {
-                    "min": 1,
-                    "max": 4,
+                    "min": PRESET_MIN_TEAM,
+                    "max": PRESET_MAX_TEAM,
                 },
                 self.CONF_CLAIM_REWARD: {},
             }
@@ -587,8 +623,8 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                 self.CONF_AUTO_START: "打开时忽略起始站序, 从最低未满星站开始打",
                 self.CONF_START_STATION: "关闭自动选站时从第几站开始 (1 = 始发站)",
                 self.CONF_STATION_COUNT: "从起始站开始连续挑战的站数 (12 = 打到最后一站)",
-                self.CONF_UPPER_TEAM: "上行线套用的预设队伍（列表从上到下第 1–4 项）",
-                self.CONF_LOWER_TEAM: "下行线套用的预设队伍（列表从上到下第 1–4 项）",
+                self.CONF_UPPER_TEAM: f"上行线套用的预设队伍（{PRESET_SELECTION_HINT}）",
+                self.CONF_LOWER_TEAM: f"下行线套用的预设队伍（{PRESET_SELECTION_HINT}）",
                 self.CONF_CLAIM_REWARD: ("打开后满星时在路线图自动打开累计奖励面板并逐项领取"),
             }
         )
@@ -1263,8 +1299,9 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         return frame[max(0, cy - radius) : cy + radius, max(0, cx - radius) : cx + radius]
 
     def read_preset_avatar_hists(self, team: int, avatar_y: float | None = None):
-        y = PRESET_AVATAR_Y[team] if avatar_y is None else avatar_y
-        return [avatar_histogram(self._avatar_crop(x, y)) for x in PRESET_AVATAR_X]
+        if avatar_y is None:
+            avatar_y = PRESET_AVATAR_Y[team]
+        return [avatar_histogram(self._avatar_crop(x, avatar_y)) for x in PRESET_AVATAR_X]
 
     def read_formation_avatar_hists(self, line: str):
         y = FORMATION_AVATAR_Y[line]
@@ -1311,7 +1348,10 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         return self.operate(park_and_read, restore_cursor=True)
 
     def verify_formation(self, line: str, team: int, avatar_y: float | None = None):
-        """逐位比对头像，成功时保留同一干净帧的预设基准。"""
+        """逐位比对头像, 成功时保留同一干净帧的预设基准。"""
+        if avatar_y is None:
+            avatar_y = PRESET_AVATAR_Y[team]
+
         def compare():
             baseline = self.read_preset_avatar_hists(team, avatar_y=avatar_y)
             matched, scores = compare_avatar_series(
@@ -1321,8 +1361,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                 self._preset_baselines.setdefault((line, team), baseline)
             return matched, scores
 
-        preset_y = PRESET_AVATAR_Y[team] if avatar_y is None else avatar_y
-        return self._read_formation_without_hover(compare, line, preset_y)
+        return self._read_formation_without_hover(compare, line, avatar_y)
 
     def _preset_list_at_top(self) -> bool:
         frame = self.frame
@@ -1343,10 +1382,10 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         return bool((neutral.mean(axis=0) >= 0.9).mean() >= 0.28)
 
     def ensure_preset_row_visible(self, team: int, *, baseline=None) -> float | None:
-        """优先检查顶部原槽, 有首站基准时按四人头像查找重排后的预设。"""
-        y = PRESET_AVATAR_Y.get(team)
-        if y is None:
+        """首次按列表顺序定位满员预设, 后续按四人头像查找重排后的预设。"""
+        if not PRESET_MIN_TEAM <= team <= PRESET_MAX_TEAM:
             return None
+        y = PRESET_AVATAR_Y.get(team)
 
         def full_row(row_y):
             return all(
@@ -1365,9 +1404,9 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         for attempt in range(PRESET_SCROLL_TOP_RETRIES + 1):
             self.next_frame()
             if self._preset_list_at_top():
-                if matches(y):
+                if y is not None and matches(y):
                     return y
-                if baseline is not None:
+                if y is None or baseline is not None:
                     break
             elif attempt < PRESET_SCROLL_TOP_RETRIES:
                 self.scroll_relative(*PRESET_LIST_SCROLL_POS, 10)
@@ -1378,34 +1417,53 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
 
         previous = None
         unchanged = 0
+        offset = 0.0
+        seen: list[float] = []
+        top, bottom = PRESET_SCROLL_VIEW_Y
         for step in range(PRESET_SCROLL_DOWN_LIMIT + 1):
             if step:
                 self.scroll_relative(*PRESET_LIST_SCROLL_POS, -2)
                 self.sleep(0.45)
                 self.next_frame()
-            for full, samples in groupby(range(240, 881, 5), key=full_row):
-                if not full:
-                    continue
-                rows = list(samples)
-                row_y = round((rows[0] + rows[-1]) / 2)
-                if matches(row_y):
-                    return row_y
-
             frame = self.frame
             height, width = frame.shape[:2]
             avatars = frame[
-                round(height * 0.20):round(height * 0.83),
+                round(height * top):round(height * bottom),
                 round(width * 0.025):round(width * 0.30),
                 :3,
             ]
             current = cv.resize(avatars, (96, 128), interpolation=cv.INTER_AREA)
             if previous is not None and cv.absdiff(previous, current).mean() < 1.0:
                 unchanged += 1
-                if unchanged >= 2:
-                    break
             else:
                 unchanged = 0
+            if baseline is None and previous is not None:
+                delta = _preset_scroll_delta(previous, current)
+                if delta is None:
+                    return None
+                offset += delta
             previous = current
+
+            for full, samples in groupby(range(*PRESET_ROW_SCAN_Y_RANGE), key=full_row):
+                if not full:
+                    continue
+                rows = list(samples)
+                row_y = round((rows[0] + rows[-1]) / 2)
+                if not matches(row_y):
+                    continue
+                if baseline is not None:
+                    return row_y
+                # 在列表坐标中去重, 点击仍使用当前屏幕的行中心。
+                list_y = row_y + offset
+                if any(abs(list_y - prior) <= PRESET_ROW_DEDUP_PX for prior in seen):
+                    continue
+                seen.append(list_y)
+                if step and len(seen) == team:
+                    return row_y
+            if step == 0 and baseline is None and y is None and len(seen) != len(PRESET_AVATAR_Y):
+                return None
+            if unchanged >= 2:
+                break
         return None
 
     def apply_preset_line(self, line: str, team: int) -> bool:
@@ -1472,10 +1530,13 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
 
     def _preset_team(self, line: str) -> int:
         key, default = {
-            "上行线": (self.CONF_UPPER_TEAM, 2),
-            "下行线": (self.CONF_LOWER_TEAM, 4),
+            "上行线": (self.CONF_UPPER_TEAM, DEFAULT_UPPER_TEAM),
+            "下行线": (self.CONF_LOWER_TEAM, DEFAULT_LOWER_TEAM),
         }[line]
-        return max(1, min(4, int(self.config.get(key, default) or default)))
+        value = self.config.get(key, default)
+        if value is None or value == "":
+            return default
+        return max(PRESET_MIN_TEAM, min(PRESET_MAX_TEAM, int(value)))
 
     def _line_matches_preset(self, line: str) -> bool:
         baseline = self._preset_baseline(line, self._preset_team(line))
@@ -1639,7 +1700,29 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         self.operate_click(btn, after_sleep=2)
         return True
 
+    def _check_retarget_transition(self):
+        if self._watch_line_switch:
+            self._check_lower_handoff()
+            return
+        if self._line_poll_timer is not None and not self._line_poll_timer.expired():
+            return
+        self._line_poll_timer = self.clock.timer(timeout=0.3)
+        if self.is_in_team():
+            return
+        with self.skip_sleep_checks() as skip:
+            skip.check_combat = True
+            if not self._record_dialog_visible():
+                return
+            self.sleep(0.15)
+            self.next_frame()
+            if not self.is_in_team() and self._record_dialog_visible():
+                raise NotInCombatException("索敌期间确认成绩弹窗, 结束当前战斗")
+
     def in_combat(self):
+        self._check_lower_handoff()
+        return super().in_combat()
+
+    def _check_lower_handoff(self):
         # 检查必须在通用战斗判定之前; 锁敌成功可能让交战状态跨半场保持为真。
         if self._watch_line_switch:
             if not self._lower_handoff and (
@@ -1656,7 +1739,12 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             if self._lower_handoff:
                 # 走 combat_once 的正常收尾路径, 先保留旧角色供 combat_end 清理。
                 self.raise_not_in_combat("检测到下行线, 结束旧战斗并重新识别队伍")
-        return super().in_combat()
+
+    def switch_other_char(self, current_char):
+        if self._lower_handoff or not self.is_in_team():
+            self.log_info("半场交接或队伍界面不可见, 跳过战后切人")
+            return
+        return super().switch_other_char(current_char)
 
     def combat_end(self):
         super().combat_end()
@@ -1713,11 +1801,64 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             self.middle_click(after_sleep=0.3)
 
     def target_enemy(self, wait=True, lv=True, turn=False):
-        if wait and turn and self.is_in_team() and not self.has_health_bar() and not self.find_lv():
+        if not wait or not turn:
+            return super().target_enemy(wait=wait, lv=lv, turn=turn)
+        if not self.is_in_team():
+            if self._watch_line_switch:
+                self.log_info("上行索敌时队伍界面不可见, 原地复核转场")
+                return self._recheck_upper_target(lv, hidden=True)
+        elif not self.has_health_bar() and not self.find_lv():
             if key := self.find_enemy_direction():
                 self._turn_to_enemy(key)
                 turn = False
+            elif self._watch_line_switch:
+                wave = self.read_wave()
+                if wave and wave[0] == wave[1] > 0:
+                    self.log_info("上行末波无敌人指示, 原地复核转场")
+                    return self._recheck_upper_target(lv)
         return super().target_enemy(wait=wait, lv=lv, turn=turn)
+
+    def _recheck_upper_target(self, lv: bool, *, hidden: bool = False) -> bool:
+        timer = self.clock.timer(timeout=self.target_enemy_time_out)
+        hud_loss = None
+        blank_frame = False
+        while not timer.expired():
+            self.next_frame()
+            self._check_lower_handoff()
+            if self.is_in_team():
+                hud_loss = None
+                blank_frame = False
+                if self.is_boss() or self.combat_detect(lv=lv):
+                    return True
+                if (key := self.find_enemy_direction()) and not timer.expired():
+                    self._turn_to_enemy(key)
+                    return bool(super().target_enemy(wait=True, lv=lv, turn=False))
+                if hidden:
+                    wave = self.read_wave()
+                    if wave and wave[0] < wave[1]:
+                        return bool(super().target_enemy(wait=True, lv=lv, turn=True))
+                    hidden = wave is None
+            elif not hidden:
+                if hud_loss is None:
+                    hud_loss = self.clock.timer(timeout=0.5)
+                    self.log_info("上行末波复核期间队伍界面消失")
+                elif hud_loss.expired():
+                    absent = self._station_hud_absent()
+                    if absent and blank_frame:
+                        raise NotInCombatException("上行末波连续两帧站点与队伍界面消失, 提前复核")
+                    blank_frame = absent
+            self.sleep(0.1)
+        if hud_loss is not None and hud_loss.expired():
+            self.next_frame()
+            if not self.is_in_team() and self._station_hud_absent():
+                raise NotInCombatException("上行末波后站点与队伍界面消失, 回到站点复核")
+        return False
+
+    def _station_hud_absent(self) -> bool:
+        if self.read_station_line() is not None:
+            return False
+        wave, invalid = self._read_wave_sample()
+        return wave is None and not invalid
 
     @contextmanager
     def _station_sleep_checks(self):
@@ -1768,6 +1909,16 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         self._turn_to_enemy(key)
         return attempts + 1
 
+    def _wait_upper_engagement(self) -> bool:
+        timer = self.clock.timer(timeout=2)
+        while not timer.expired():
+            self.sleep(min(0.25, timer.remaining()))
+            if not timer.expired() and self.in_combat():
+                self.log_info(f"上行入战复核命中, 耗时 {timer.elapsed():.3f}s")
+                return True
+        self.log_info(f"上行入战复核超时, 耗时 {timer.elapsed():.3f}s")
+        return False
+
     def fight_station(self):
         """站点战斗: 交战一律交给战斗模块 (combat_once), 任务只做站点编排."""
         self._reset_combat_state(clear_chars=False)
@@ -1778,6 +1929,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         retarget_attempts = 0
         cleared_timer = None
         awaiting_lower_combat = False
+        first_engagement = True
         try:
             while not timer.expired():
                 if self.handle_buff_popup() or self.handle_confirm_dialog():
@@ -1797,7 +1949,20 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                 wave, invalid_wave = self._read_wave_sample()
                 if wave is not None:
                     self.info_set("怪物波次", f"{wave[0]}/{wave[1]}")
-                if self.in_combat():
+                engaged = self.in_combat()
+                full_wave = wave is not None and wave[0] == wave[1] > 0
+                if not engaged and wave is not None and wave[0] > 0:
+                    key = self.find_enemy_direction()
+                    if key is not None:
+                        cleared_timer = None
+                        retarget_attempts = self._retarget_station_enemy(key, retarget_attempts)
+                        continue
+                    if first_engagement and line == "上行线" and full_wave:
+                        engaged = self._wait_upper_engagement()
+                        if not engaged:
+                            continue
+                if engaged:
+                    first_engagement = False
                     cleared_timer = None
                     sweep_since_combat = retarget_attempts = 0
                     awaiting_lower_combat = self._fight_station_line(requires_lower, seen_lines)
@@ -1811,16 +1976,14 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                 if not can_clear or (wave is not None and wave[0] < wave[1]):
                     cleared_timer = None
 
-                if wave is not None and wave[0] > 0:
-                    key = self.find_enemy_direction()
-                    if key is not None:
-                        cleared_timer = None
-                        retarget_attempts = self._retarget_station_enemy(key, retarget_attempts)
-                        continue
-                elif cleared_timer is not None and self.find_enemy_direction() is not None:
+                if (
+                    cleared_timer is not None
+                    and wave is None
+                    and self.find_enemy_direction() is not None
+                ):
                     cleared_timer = None
 
-                if wave is not None and wave[0] == wave[1] > 0:
+                if full_wave:
                     if not can_clear:
                         self.sleep(2)
                         continue
@@ -1923,35 +2086,67 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
 
     def find_nav_marker(self):
         """站内波次触发点的青色圆环导航标记。"""
+        return self._find_nav_marker_in(NAV_MARKER_BOX)
+
+    def _find_nav_marker_in(self, bounds):
         return self.find_one(
             Labels.trackless_nav_marker,
-            box=self.box_of_screen(*NAV_MARKER_BOX, name="nav_marker"),
+            box=self.box_of_screen(*bounds, name="nav_marker"),
             threshold=0.62,
         )
 
     def walk_to_trigger(self) -> bool:
         """走向波次触发点: 优先追踪青色导航标记, 无标记时重居中后直走。
 
-        遇敌、恢复导航、满波次或波次读数异常时交回站点循环。
+        恢复导航后继续跟踪, 遇敌、满波次或波次读数异常时交回站点循环。
         """
         wave_timer = None
         wave_stop = False
 
-        def wave_needs_recheck():
+        def wave_needs_recheck(*, blind=False):
             nonlocal wave_timer, wave_stop
             if not wave_stop and (wave_timer is None or wave_timer.expired()):
                 wave_timer = self.clock.timer(timeout=0.7)
                 wave, invalid = self._read_wave_sample()
-                wave_stop = invalid or (wave is not None and wave[0] == wave[1] > 0)
+                if invalid:
+                    self.log_info("寻路波次分数非法, 停步复核")
+                    wave_stop = True
+                elif wave is not None and wave[0] == wave[1] > 0:
+                    if blind:
+                        digits = self._read_wave_digits()
+                        self.log_info(f"直走满波候选 {wave}, 数字区 {digits}")
+                        if digits is None:
+                            self.next_frame()
+                            if (
+                                self.in_combat()
+                                or self.is_route_panel_open()
+                                or self.find_enemy_direction() is not None
+                            ):
+                                return True
+                            digits, invalid = self._read_wave_sample()
+                            self.log_info(f"直走新帧波次 {digits}, 非法={invalid}")
+                            if digits is None and not invalid:
+                                digits = self._read_wave_digits()
+                                self.log_info(f"直走新帧数字区 {digits}")
+                        if digits == (0, wave[1]):
+                            self.log_info("直走确认零波, 保持前进")
+                            return False
+                    wave_stop = True
             return wave_stop
 
-        def should_stop():
-            return (
-                self.in_combat()
-                or self.is_route_panel_open()
-                or self.find_enemy_direction() is not None
-                or wave_needs_recheck()
-            )
+        def should_stop(*, blind=False):
+            if self.in_combat():
+                reason = "入战"
+            elif self.is_route_panel_open():
+                reason = "路线面板"
+            elif self.find_enemy_direction() is not None:
+                reason = "敌人方向"
+            elif wave_needs_recheck(blind=blind):
+                reason = "波次复核"
+            else:
+                return False
+            self.log_info(f"停止寻路: {reason}")
+            return True
 
         for attempt in range(self.TRIGGER_SWEEP_ATTEMPTS):
             if self.in_combat() or self.is_route_panel_open() or wave_needs_recheck():
@@ -1966,30 +2161,119 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             self.sleep(self.NPC_LOOK_SETTLE)
         return False
 
-    def _approach_trigger(self, should_stop, wave_needs_recheck) -> bool:
-        if self.find_nav_marker() is not None:
-            reached = self.walk_to_box(
-                self.find_nav_marker,
-                time_out=self.TRIGGER_WALK_TIMEOUT,
-                end_condition=should_stop,
-                x_threshold=0.08,
+    def _calc_walk_direction(self, last_target, last_direction, y_offset, x_threshold, centered):
+        if not isinstance(last_target, _TriggerTarget):
+            return super()._calc_walk_direction(
+                last_target, last_direction, y_offset, x_threshold, centered
             )
-            return bool(reached)
-        self.middle_click(after_sleep=0.2)
-        if wave_needs_recheck():
-            return True
-        self.send_key_down("w")
-        try:
-            self.send_key("lshift")
-            if self.wait_until(
-                lambda: should_stop() or self.find_nav_marker() is not None,
-                time_out=self.TRIGGER_WALK_TIMEOUT,
-                raise_if_not_found=False,
-            ):
+        if last_target.paused:
+            return None, False
+        marker = last_target.marker
+        x, y = marker.center()
+        dx, dy = x / self.width - 0.5, y / self.height - 0.5
+        edge = dx * dx + dy * dy >= 0.35 ** 2
+        if edge and abs(dy) > abs(dx):
+            direction = "s" if dy > 0 else "w"
+            centered = False
+        else:
+            direction, centered = super()._calc_walk_direction(
+                marker, last_direction, y_offset, x_threshold, centered
+            )
+        if direction != last_direction:
+            kind = "边缘" if edge else "场内"
+            reverse = (last_direction, direction) in (("a", "d"), ("d", "a"))
+            action = "反转停步" if reverse else "移动"
+            self.log_info(
+                f"触发点{kind}{action} ({dx + 0.5:.3f},{dy + 0.5:.3f}) "
+                f"{last_direction or '-'}->{direction}"
+            )
+            if reverse:
+                last_target.paused = True
+                return None, False
+        return direction, centered
+
+    def _approach_trigger(self, should_stop, wave_needs_recheck) -> bool:
+        budget = self.clock.timer(timeout=self.TRIGGER_WALK_TIMEOUT)
+        marker = self.find_nav_marker()
+        if budget.expired():
+            return False
+        if marker is None:
+            self.middle_click(after_sleep=0.2)
+            if wave_needs_recheck():
                 return True
-        finally:
-            self.send_key_up("w")
-        return False
+
+            def scan_forward():
+                nonlocal marker
+                if should_stop(blind=True):
+                    return True
+                marker = self.find_nav_marker()
+                return marker is not None
+
+            self.send_key_down("w")
+            try:
+                self.send_key("lshift")
+                stopped = self.wait_until(
+                    scan_forward, time_out=budget.remaining(), raise_if_not_found=False
+                )
+            finally:
+                self.send_key_up("w")
+            if marker is None:
+                self.log_info(f"直走未找到导航标记, 耗时 {budget.elapsed():.3f}s")
+                return bool(stopped)
+            self.log_info(f"直走恢复导航标记, 继续跟踪, 耗时 {budget.elapsed():.3f}s")
+
+        if budget.expired():
+            return False
+        misses = 0
+        recoveries = 0
+        interrupted = False
+
+        def track_marker():
+            nonlocal marker, misses, recoveries
+            if marker is not None:
+                x, y = marker.center()
+                x, y = x / self.width, y / self.height
+                left, top, right, bottom = NAV_MARKER_BOX
+                bounds = (
+                    max(left, x - 0.12),
+                    max(top, y - 0.16),
+                    min(right, x + 0.12),
+                    min(bottom, y + 0.16),
+                )
+                marker = self._find_nav_marker_in(bounds)
+            if marker is None:
+                marker = self.find_nav_marker()
+                if marker is None:
+                    misses += 1
+                else:
+                    recoveries += 1
+                    misses = 0
+            return _TriggerTarget(marker) if marker is not None else None
+
+        def stop_tracking():
+            nonlocal interrupted
+            interrupted = interrupted or should_stop()
+            return interrupted or misses >= 2 or budget.expired()
+
+        reached = self.walk_to_box(
+            track_marker,
+            time_out=budget.remaining(),
+            end_condition=stop_tracking,
+            x_threshold=0.08,
+        )
+        if interrupted:
+            reason = "站点信号"
+        elif misses >= 2:
+            reason = "连续丢标"
+        elif budget.expired():
+            reason = "超时"
+        else:
+            reason = "跟踪结束"
+        self.log_info(
+            f"导航跟踪{reason}, 连续丢标={misses}, 全区找回={recoveries}, "
+            f"耗时 {budget.elapsed():.3f}s"
+        )
+        return interrupted or (bool(reached) and misses < 2 and not budget.expired())
 
     # ── 清站后: NPC 对话推进 / 结束行程 ──────────────────────────────
 
@@ -2312,6 +2596,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         timer = self.clock.timer(timeout=self.POST_STATION_TIMEOUT)
         esc_timer = self.clock.timer(timeout=45)
         end_requested = False
+        exit_pending = None
         while not timer.expired():
             self.executor.check_enabled(check_pause=False)
             if self.is_prep_open():
@@ -2323,10 +2608,15 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
                     self.log_info("已结束行程, 回到站台")
                     return
                 continue
+            pending = exit_pending is not None and not exit_pending.expired()
             _nxt, end = self.read_npc_dialog()
             if end is not None:
+                if pending:
+                    self.sleep(0.5)
+                    continue
                 self.log_info("NPC 对话: 点击[结束行程]")
-                self.operate_click(end, after_sleep=3)
+                self.operate_click(end, down_time=0.08, after_sleep=1)
+                exit_pending = self.clock.timer(timeout=12)
                 end_requested = True
                 continue
             if self.handle_buff_popup() or self.handle_confirm_dialog():
@@ -2335,7 +2625,7 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
             if not in_station and self.is_route_panel_open() is False and bool(self.is_in_team()):
                 self.log_info("已结束行程, 回到站台")
                 return
-            if end_requested and not in_station:
+            if end_requested and (not in_station or pending):
                 self.sleep(0.5)
                 continue
             if esc_timer.expired():
@@ -2380,44 +2670,69 @@ class TracklessRealmTask(NTEOneTimeTask, BaseCombatTask):
         if wave is not None or RE_WAVE.search(text.replace(" ", "")) is None:
             return wave, False
         # 如 12/2：缩小到纯数字区域再识别，不猜测或截断已完成波数。
-        digits = self._ocr_region(WAVE_NUMBER_BOX, "wave_number")
-        wave = parse_wave_text("".join(b.name for b in digits))
+        wave = self._read_wave_digits()
         return wave, wave is None
+
+    def _read_wave_digits(self):
+        digits = self._ocr_region(WAVE_NUMBER_BOX, "wave_number")
+        return parse_wave_text("".join(b.name for b in digits))
 
     def read_wave(self):
         """识别波次计数 (N/M), 返回 (n, m) 或 None。"""
         return self._read_wave_sample()[0]
 
-    def handle_confirm_dialog(self) -> bool:
-        """点[确认]覆盖成绩继续挑战; 点击无效时用 ESC 菜单重置输入。"""
-        found = self.ocr(
-            box=self.box_of_screen(0.30, 0.16, 0.70, 0.28, name="record_dialog"),
-            match=re.compile("确认记录|挑战成绩"),
+    def _record_dialog_visible(self) -> bool:
+        return bool(
+            self.ocr(
+                box=self.box_of_screen(0.30, 0.16, 0.70, 0.28, name="record_dialog"),
+                match=re.compile("确认记录|挑战成绩"),
+            )
         )
-        if not found:
+
+    def _record_confirm_button(self):
+        box = self.box_of_screen(*RECORD_CONFIRM_OK_BOX, name="record_confirm_ok")
+        button = self.find_confirm(box)
+        if button is not None:
+            return button
+        matches = self.ocr(box=box, match=re.compile(r"确\s*认"))
+        return matches[0] if matches else None
+
+    def handle_confirm_dialog(self) -> bool:
+        """确认成绩弹窗关闭, 恢复输入后重新定位按钮。"""
+        if not self._record_dialog_visible():
             self._confirm_dialog_stuck = 0
             return False
-        self._confirm_dialog_stuck += 1
-        confirm_box = self.box_of_screen(*RECORD_CONFIRM_OK_BOX, name="record_confirm_ok")
-        ok = self.find_confirm(confirm_box)
-        if ok is None:
-            found_ok = self.ocr(
-                box=confirm_box,
-                match=re.compile(r"确\s*认"),
-            )
-            ok = found_ok[0] if found_ok else None
-        if self._confirm_dialog_stuck > 3:
-            self._reset_confirm_dialog()
-            return True
-        if ok is not None:
+        for attempt in range(2):
+            button = self._record_confirm_button()
+            if button is None:
+                self._confirm_dialog_stuck += 1
+                if self._confirm_dialog_stuck > 3:
+                    self._reset_confirm_dialog()
+                else:
+                    self.log_warning("确认弹窗未找到[确认]按钮")
+                    self.sleep(0.25)
+                return True
             self.log_info("检测到覆盖成绩确认弹窗, 点击[确认]")
-            self.operate_click(ok, after_sleep=2)
-        else:
-            self.log_warning("确认弹窗未找到[确认]按钮")
+            self.operate_click(button, down_time=0.08, after_sleep=0.25)
+            if self.wait_until(
+                lambda: not self._record_dialog_visible(),
+                time_out=1.5,
+                settle_time=0.2,
+                raise_if_not_found=False,
+            ):
+                self._confirm_dialog_stuck = 0
+                return True
+            self.next_frame()
+            if attempt or not self._record_dialog_visible():
+                break
+            self._reset_confirm_dialog()
+            self.next_frame()
+            if not self._record_dialog_visible():
+                break
         return True
 
     def _reset_confirm_dialog(self):
-        self.log_warning("确认弹窗连续点击无效, 用 ESC 菜单重置输入状态")
+        self.log_warning("成绩弹窗未关闭, 用 ESC 菜单重置输入状态")
         self.send_key("esc", after_sleep=1.5)
         cont = self.ocr(
             box=self.box_of_screen(0.14, 0.53, 0.36, 0.67, name="esc_continue"),

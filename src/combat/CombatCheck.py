@@ -162,6 +162,9 @@ class CombatCheck(BaseNTETask):
         is_boss = self.find_one(Labels.boss_lv_text, box=box, frame_processor=filter)
         return bool(is_boss)
 
+    def _check_retarget_transition(self):
+        """Allow a task to interrupt a turning search on a confirmed scene change."""
+
     def target_enemy(self, wait=True, lv=True, turn=False):
         if not wait:
             self.middle_click()
@@ -174,14 +177,20 @@ class CombatCheck(BaseNTETask):
         logger.info(f"targeting enemy for {time_out}s")
         timer = self.clock.timer(timeout=time_out)
         while not timer.expired():
+            if turn:
+                self._check_retarget_transition()
             if self.is_in_team():
                 if self.wait_until(
                     lambda: self.is_boss() or self.combat_detect(lv=lv), time_out=0.2
                 ):
                     return True
                 if turn:
+                    if timer.expired():
+                        break
                     self.send_key("a", down_time=0.1)
                     self.sleep(0.3)
+                    if timer.expired():
+                        break
                     self.middle_click()
                     self.sleep(0.3)
                 else:
