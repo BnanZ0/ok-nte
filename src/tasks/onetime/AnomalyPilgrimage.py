@@ -21,6 +21,7 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
     """Cycle weekly targets within the reward and stamina budgets."""
 
     TASK_NAME = "异象巡礼"
+    CONF_OVERRIDE = "根据培养目标接管异象巡礼"
     CONF_TARGET = "目标"
     CONF_START_DATE = "轮换起始日期"
     CONF_DAILY_START_DAY = "每周开始运行日"
@@ -109,12 +110,51 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
             failed_targets: list[str] = []
             queue: list[str] | None = None
             remaining = 0
+            routine = getattr(self.config, "routine_task", None)
+            provider = None
+            if routine is not None and getattr(self.config, "task_id", None) == "anomaly_pilgrimage":
+                try:
+                    provider = routine.pilgrimage_provider()
+                except TaskDisabledException:
+                    raise
+                except Exception as error:
+                    self.log_warning(f"获取巡礼目标提供者失败, 保留原轮换: {error}")
+            slot_checked = False
 
             def enter_target_full() -> None:
-                nonlocal queue, remaining
+                nonlocal queue, remaining, slot_checked
                 self.open_target_list()
                 if queue is None:
                     remaining, queue = self.plan_target_queue(targets, offset)
+                if queue and provider is not None and not slot_checked:
+                    # The provider may leave the list to inspect the guide. Entry retries
+                    # must reuse this slot without scanning again or advancing rotation.
+                    slot_checked = True
+                    original = queue[0]
+                    try:
+                        choice = provider()
+                        if choice is not None:
+                            target, gap = choice
+                            if (
+                                not isinstance(target, str)
+                                or target not in WEEKLYBOSS_ITEM.list_names()
+                                or type(gap) is not int
+                                or gap <= 0
+                            ):
+                                raise ValueError("无效的周本目标或缺口")
+                            if target in failed_targets:
+                                self.log_warning("培养目标已挑战失败, 保留原轮换")
+                            else:
+                                queue[0] = target
+                                self.log_warning(
+                                    f"异象巡礼接管: {original} → {target}, 缺 {gap}, "
+                                    f"本周剩余 {remaining - completed_count} 次, 消耗共享领奖次数"
+                                )
+                    except TaskDisabledException:
+                        raise
+                    except Exception as error:
+                        self.log_warning(f"培养材料读取失败, 保留原轮换 {original}: {error}")
+                    self.open_target_list()
                 if queue:
                     target = queue[0]
                     self.info_set(self.CONF_TARGET, target)
@@ -127,6 +167,7 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
                     self.log_info("巡礼剩余次数或体力不足, 停止任务")
                     return None
                 target = queue.pop(0)
+                slot_checked = False
                 if not self.run_target(target):
                     failed_targets.append(target)
                     self.info_set("失败目标", list(failed_targets))

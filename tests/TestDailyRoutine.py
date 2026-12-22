@@ -129,6 +129,38 @@ class TestDailyRoutineConfig(unittest.TestCase):
                     task.queue_batch_status(), [item["id"] for item in saved if item["enabled"]]
                 )
 
+    def test_pilgrimage_provider_requires_batch_membership_and_explicit_opt_in(self):
+        @register_daily_task("cultivation_goal", daily_config=True)
+        class Plugin:
+            sleep_check_interval = 1
+
+            @staticmethod
+            def setup_config(schema, *, daily):
+                pass
+
+            def daily_pilgrimage_target(self):
+                return ("Hollowflower Seeds", 2)
+
+        routine = self._routine_task([])
+        routine._active_routine_task = None
+        routine.sleep_check_interval = 2
+        plugin = Plugin()
+        original = plugin.config = {}
+        routine.executor.onetime_tasks.append(plugin)
+        routine.task_for_id = lambda key: plugin
+        routine.task_status = {"anomaly_pilgrimage": "running", "cultivation_goal": "pending"}
+        key = "根据培养目标接管异象巡礼"
+        schema = routine.daily_task_schema("cultivation_goal", plugin)
+        self.assertFalse(schema.default_config[key])
+        self.assertIn("警告", schema.config_description[key])
+        self.assertIsNone(routine.pilgrimage_provider())
+        routine.daily_task_config("cultivation_goal", plugin)[key] = True
+        self.assertEqual(routine.pilgrimage_provider()(), ("Hollowflower Seeds", 2))
+        self.assertIs(plugin.config, original)
+        self.assertIsNone(routine._active_routine_task)
+        del routine.task_status["cultivation_goal"]
+        self.assertIsNone(routine.pilgrimage_provider())
+
     def test_first_run_prunes_only_tasks_missing_at_execution(self):
         @register_daily_task("cultivation_goal", daily_config=True, exclusive_group="daily_anomaly")
         class Plugin:

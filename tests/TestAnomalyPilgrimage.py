@@ -39,6 +39,54 @@ class TestAnomalyPilgrimage(unittest.TestCase):
         now = self.enterContext(patch("src.tasks.onetime.AnomalyPilgrimage.datetime"))
         now.now.return_value.astimezone.return_value.date.return_value = day
 
+    def with_provider(self, *choices, remaining=3):
+        class Config(dict):
+            pass
+
+        task = FakePilgrimage(("A", "B", "C"), remaining=remaining)
+        task.config = Config(task.config)
+        task.config.task_id = "anomaly_pilgrimage"
+        provider = Mock(side_effect=choices)
+        task.config.routine_task = SimpleNamespace(pilgrimage_provider=lambda: provider)
+        return task, provider
+
+    def test_override_consumes_one_slot_then_resumes_original_queue(self):
+        task, provider = self.with_provider(("D", 1), None, None)
+        self.assertTrue(task.do_run())
+        self.assertEqual(task.enter_target_from_list.call_args_list, [call("D"), call("B"), call("C")])
+        self.assertEqual(task.config[task.CONF_TARGET], ["A", "B", "C"])
+        self.assertEqual(task.claim_target_reward.call_count, 3)
+
+    def test_failed_or_invalid_reads_keep_rotation(self):
+        task, _ = self.with_provider(ValueError(), ("unknown", 1), ("D", 0))
+        self.assertTrue(task.do_run())
+        self.assertEqual(task.enter_target_from_list.call_args_list, [call("A"), call("B"), call("C")])
+
+    def test_borrowed_pilgrimage_does_not_consult_daily_provider(self):
+        task, provider = self.with_provider(("D", 1), remaining=1)
+        task.config.task_id = "another_task"
+        self.assertTrue(task.do_run())
+        provider.assert_not_called()
+        task.enter_target_from_list.assert_called_once_with("A")
+
+    def test_no_reward_no_scan(self):
+        task, provider = self.with_provider(remaining=0)
+        self.assertIsNone(task.do_run())
+        provider.assert_not_called()
+
+    def test_provider_stop_is_not_a_fallback(self):
+        task, _ = self.with_provider(TaskDisabledException())
+        with self.assertRaises(TaskDisabledException):
+            task.do_run()
+        task.enter_target_from_list.assert_not_called()
+
+    def test_entry_retry_reuses_override(self):
+        task, provider = self.with_provider(("D", 2), remaining=1)
+        task.enter_target_from_list.side_effect = [CannotFindException(), None]
+        self.assertTrue(task.do_run())
+        self.assertEqual(task.enter_target_from_list.call_args_list, [call("D"), call("D")])
+        provider.assert_called_once()
+
     def test_rotation_settings_are_daily_only(self):
         task = AnomalyPilgrimage
         for daily in (False, True):

@@ -496,18 +496,51 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
         entry = self.entries_by_id().get(task_id)
         return self.get_task_by_class(entry.task_class) if entry is not None else None
 
+    def pilgrimage_provider(self):
+        """Only consult an opted-in task in this batch, never run its daily action."""
+        providers = []
+        for task_id in self.task_status:
+            if task_id == "anomaly_pilgrimage":
+                continue
+            task = self.task_for_id(task_id)
+            if not callable(getattr(type(task), "daily_pilgrimage_target", None)):
+                continue
+            config = self.daily_task_config(task_id, task)
+            if config.get(AnomalyPilgrimage.CONF_OVERRIDE) is True:
+                providers.append((task_id, task, config))
+        if len(providers) != 1:
+            if providers:
+                self.log_warning("多个任务请求接管异象巡礼, 保留原轮换")
+            return None
+        task_id, task, config = providers[0]
+
+        def read_target():
+            with self._active_task_context(task_id, task, config):
+                return task.daily_pilgrimage_target()
+
+        return read_target
+
     def daily_task_schema(self, task_id, task):
         entry = self.entries_by_id()[task_id]
         setup_config = getattr(entry.task_class, "setup_config", None)
         if callable(setup_config):
             schema = _DailyTaskSchema({}, {}, {})
             setup_config(schema, daily=entry.daily_config)
-            return schema
-        return _DailyTaskSchema(
-            deepcopy(task.default_config),
-            deepcopy(task.config_description),
-            deepcopy(task.config_type),
-        )
+        else:
+            schema = _DailyTaskSchema(
+                deepcopy(task.default_config),
+                deepcopy(task.config_description),
+                deepcopy(task.config_type),
+            )
+        if callable(getattr(entry.task_class, "daily_pilgrimage_target", None)):
+            key = AnomalyPilgrimage.CONF_OVERRIDE
+            schema.default_config[key] = False
+            schema.config_description[key] = (
+                "⚠ 警告: 需在本批次启用异象巡礼。缺料时替换当前轮换目标, "
+                "消耗每周共享领奖次数。补齐或识别失败时沿用原轮换。"
+                "插件不再独立刷周本。请将异象巡礼排在消耗体力前。"
+            )
+        return schema
 
     def daily_task_config(self, task_id, task, schema=None):
         if schema is None:
