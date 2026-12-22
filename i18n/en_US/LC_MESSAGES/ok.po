@@ -99,8 +99,8 @@ msgstr "Add feature"
 msgid "匹配文字"
 msgstr "Match Text"
 
-msgid "适用于大世界、轨外之境、999夜等各类场景与副本"
-msgstr "Suitable for various scenes and domains such as overworld, Beyond the Rails, 999 Nights, etc."
+msgid "适用于大世界、999夜等各类场景与副本"
+msgstr "Suitable for various scenes and domains such as overworld, 999 Nights, etc."
 
 msgid "可用指令"
 msgstr "Available Commands"

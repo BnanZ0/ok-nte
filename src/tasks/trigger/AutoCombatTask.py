@@ -29,7 +29,7 @@ class AutoCombatTask(BaseCombatTask, TriggerTask):
         self.default_config = {"_enabled": True}
         self.trigger_interval = 0.1
         self.name = "自动战斗"
-        self.description = "适用于大世界、轨外之境、999夜等各类场景与副本"
+        self.description = "适用于大世界、999夜等各类场景与副本"
         self.instructions = (INST, EN_INST)
         self.icon = task_icon("fight")
         self.default_config.update(

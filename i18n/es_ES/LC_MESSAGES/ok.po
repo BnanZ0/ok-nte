@@ -99,8 +99,8 @@ msgstr "Añadir característica"
 msgid "匹配文字"
 msgstr "Coincidir texto"
 
-msgid "适用于大世界、轨外之境、999夜等各类场景与副本"
-msgstr "Adecuado para varios escenarios y mazmorras como mundo abierto, Beyond the Rails, 999 Nights, etc."
+msgid "适用于大世界、999夜等各类场景与副本"
+msgstr "Adecuado para varios escenarios y mazmorras como mundo abierto, 999 Nights, etc."
 
 msgid "可用指令"
 msgstr "Comandos disponibles"
