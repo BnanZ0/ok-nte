@@ -100,9 +100,25 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
         start_day = self.config.get(self.CONF_DAILY_START_DAY)
         if start_day is not None and today.weekday() < self.WEEKDAYS.index(start_day):
             return None
+        targets = self.resolve_targets()
+        offset = self.rotation_offset(today)
+        return self._run_queue(lambda: self.plan_target_queue(targets, offset))
+
+    def run_pilgrimage(self, targets: list[str]) -> bool | None:
+        """Run the affordable prefix once, ignoring configured targets and daily rotation.
+
+        Return None for no budget, False on failure, or True for a completed prefix.
+        """
+        targets = self._validated_targets(targets)
+
+        def plan_once() -> tuple[int, list[str]]:
+            remaining, limit = self._read_reward_budget()
+            return remaining, targets[:limit]
+
+        return self._run_queue(plan_once)
+
+    def _run_queue(self, plan: Callable[[], tuple[int, list[str]]]) -> bool | None:
         try:
-            targets = self.resolve_targets()
-            offset = self.rotation_offset(today)
             self.info_set("完成次数", 0)
             self.info_set("失败目标", [])
             completed_count = 0
@@ -114,7 +130,8 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
                 nonlocal queue, remaining
                 self.open_target_list()
                 if queue is None:
-                    remaining, queue = self.plan_target_queue(targets, offset)
+                    remaining, queue = plan()
+                    self.info_set("计划挑战次数", len(queue))
                 if queue:
                     target = queue[0]
                     self.info_set(self.CONF_TARGET, target)
@@ -153,15 +170,17 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
         self.open_f1_domain()
         self.operate_click(*self.pos.panels.f1.domain.pilgrimage, after_sleep=1.5)
 
-    def plan_target_queue(self, targets: list[str], offset: int | None) -> tuple[int, list[str]]:
+    def _read_reward_budget(self) -> tuple[int, int]:
         remaining = self.read_remaining_attempts()
         stamina = self.get_stamina()
         if stamina < 0:
             raise CannotFindException("无法识别巡礼可用体力")
         self.info_set("本周剩余次数", remaining)
-        limit = min(remaining, stamina // self.STAMINA_COST)
-        self.info_set("计划挑战次数", limit)
         self.info_set("消耗体力", 0)
+        return remaining, min(remaining, stamina // self.STAMINA_COST)
+
+    def plan_target_queue(self, targets: list[str], offset: int | None) -> tuple[int, list[str]]:
+        remaining, limit = self._read_reward_budget()
         start = 0 if offset is None else offset + self.WEEKLY_REWARD_LIMIT - remaining
         return remaining, [targets[(start + index) % len(targets)] for index in range(limit)]
 
@@ -313,11 +332,13 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
         raise CannotFindException("无法将巡礼列表滚动到顶部")
 
     def resolve_targets(self) -> list[str]:
+        return self._validated_targets(self.config.get(self.CONF_TARGET, []))
+
+    def _validated_targets(self, targets: list[str]) -> list[str]:
         """Validate the complete queue without discarding duplicates or entries."""
         names = WEEKLYBOSS_ITEM.list_names()
         if not names:
             raise ValueError("没有可用的巡礼素材, 请检查资源是否完整")
-        targets = self.config.get(self.CONF_TARGET, [])
         if not isinstance(targets, list) or not targets:
             raise ValueError("请至少选择1项巡礼目标")
         if any(not isinstance(target, str) or target not in names for target in targets):

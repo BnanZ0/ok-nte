@@ -168,6 +168,44 @@ class TestAnomalyPilgrimage(unittest.TestCase):
         with self.assertRaises(ValueError):
             task.resolve_targets()
 
+    def test_explicit_queue_runs_once_without_using_daily_settings(self):
+        task = FakePilgrimage(("B", "C"))
+        task.config[task.CONF_START_DATE] = "invalid"
+        original = task.config.copy()
+        targets = ["D"]
+
+        self.assertTrue(task.run_pilgrimage(targets))
+        task.enter_target_from_list.assert_called_once_with("D")
+        self.assertEqual(task.info["计划挑战次数"], 1)
+        self.assertEqual(task.info["本周剩余次数"], 2)
+        self.assertEqual(targets, ["D"])
+        self.assertEqual(task.config, original)
+
+    def test_explicit_queue_runs_only_the_affordable_prefix(self):
+        expected = [call("B"), call("B"), call("A")]
+        for stamina, remaining, count in (
+            (180, 3, 3),
+            (180, 2, 2),
+            (119, 3, 1),
+            (59, 3, 0),
+            (180, 0, 0),
+        ):
+            with self.subTest(stamina=stamina, remaining=remaining):
+                task = FakePilgrimage(stamina=stamina, remaining=remaining)
+                targets = ["B", "B", "A"]
+                self.assertIs(task.run_pilgrimage(targets), True if count else None)
+                self.assertEqual(task.enter_target_from_list.call_args_list, expected[:count])
+                self.assertEqual(task.info["计划挑战次数"], count)
+                self.assertEqual(task.info["完成次数"], count)
+
+    def test_explicit_queue_is_validated_before_entry(self):
+        for targets in ([], ["A", "missing"]):
+            with self.subTest(targets=targets):
+                task = FakePilgrimage(remaining=1)
+                with self.assertRaises(ValueError):
+                    task.run_pilgrimage(targets)
+                task.open_target_list.assert_not_called()
+
     def test_queue_keeps_duplicates_and_wraps_in_configured_order(self):
         for targets, expected in (
             (("A", "A", "B"), [call("A"), call("A"), call("B")]),
