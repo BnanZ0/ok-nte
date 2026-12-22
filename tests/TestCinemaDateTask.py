@@ -22,6 +22,34 @@ class TestCinemaDateTask(unittest.TestCase):
         task.wait_click_confirm = lambda pre_action, **_: pre_action() or True
         return task
 
+    def test_completed_header(self):
+        for labels, expected in [
+            (["0 / 1", "完成今日约会"], True),
+            (["完成今日约会 0／1"], True),
+            (["完成今日约会", "1/1"], False),
+            (["0/1"], False),
+            (["完成今日约会", "10/10"], False),
+            ([], False),
+        ]:
+            with self.subTest(labels=labels):
+                boxes = [Box(0 if "完成" in name else 100, 0, 40, 20, name=name) for name in labels]
+                task = self.make_task([boxes], [], [])
+                task.box_of_screen = Mock()
+                self.assertIs(task._date_completed(), expected)
+
+    def test_completed_date_needs_no_phone_or_target(self):
+        task = self.make_task([[Box(0, 0, 50, 20, name="完成今日约会0/1")]], [], [])
+        task.box_of_screen = Mock()
+        task.ensure_main = Mock()
+        task._tp_to_cinema = Mock()
+        task._go_to_front_desk = Mock()
+        task.wait_until = Mock(side_effect=lambda condition, **kw: True if "pre_action" in kw else condition())
+        task.sleep = Mock()
+        task._select_date = Mock()
+        self.assertIs(task.run_cinema_date("浔"), True)
+        task._select_date.assert_not_called()
+        task._find_selectable_target.assert_not_called()
+
     def test_clipped_target_is_rechecked_and_clicked_at_the_new_position(self):
         clipped = Box(1506, 940, 31, 32, name="浔")
         visible = Box(1506, 792, 31, 32, name="浔")
@@ -51,7 +79,7 @@ class TestCinemaDateTask(unittest.TestCase):
                 task.ensure_main = Mock()
                 task._tp_to_cinema = Mock()
                 task._go_to_front_desk = Mock()
-                task._open_date_invite = Mock()
+                task._open_date_invite = Mock(return_value=False)
 
                 self.assertIs(task.do_run(), expected)
                 task.operate_click.assert_not_called()
