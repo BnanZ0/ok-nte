@@ -1833,3 +1833,12 @@ msgstr "Ajusta a câmera e vai até onde a bola vai cair. Quando desativado, os 
 
 msgid "活动"
 msgstr "Evento"
+
+msgid "重置今日日常记录"
+msgstr "Limpar o registro de rotinas de hoje"
+
+msgid "任务正在启动、排队或运行中, 暂时无法重置今日日常记录"
+msgstr "Uma tarefa está iniciando, na fila ou em execução. Tente limpar o registro de rotinas de hoje mais tarde."
+
+msgid "今日暂无可重置的日常记录"
+msgstr "Não há registros de rotinas de hoje para limpar."

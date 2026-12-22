@@ -1,10 +1,13 @@
 import tempfile
 import unittest
+from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
+from threading import Lock
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from ok import TaskDisabledException
+from ok import TaskDisabledException, og
 from ok.util.config import Config
 from ok.util.file import read_json_file, write_json_file
 
@@ -29,8 +32,20 @@ from src.tasks.onetime.AnomalyHunter import AnomalyHunter
 from src.tasks.onetime.AnomalyTask import AnomalyTask
 
 
+@contextmanager
+def _temporary_config_folder():
+    with tempfile.TemporaryDirectory() as folder, patch.object(Config, "config_folder", folder):
+        yield Path(folder)
+
+
 def _new_routine():
     task = object.__new__(DailyRoutineTask)
+    task._enabled = task.running = False
+    task.single_task_request = None
+    task.task_status = {}
+    task.monthly_card_config = {"Monthly Card Time": 5}
+    task._record_lock = Lock()
+    task._record = {}
     task._executor = SimpleNamespace(onetime_tasks=[])
     return task
 
@@ -87,18 +102,50 @@ class TestDailyRoutineConfig(unittest.TestCase):
         self.assertIs(entries["daily_anomaly"].task_class, AnomalyTask)
         self.assertIs(entries["daily_anomaly_hunter"].task_class, AnomalyHunter)
 
-    @patch("src.tasks.daily.DailyRoutineTask._DailyConfigStore")
-    def test_on_create_uses_a_separate_task_config_store(self, config_class):
+    def test_on_create_uses_a_separate_task_config_store(self):
         task = self._routine_task([])
-        config_class.return_value = DailyRoutineTask.default_task_configs()
+        with _temporary_config_folder() as folder:
+            task.on_create()
+            self.assertEqual(task.routine_task_configs, task.default_task_configs())
+            self.assertTrue((folder / "DailyRoutineTaskConfigs.json").is_file())
+            self.assertEqual(task._record["results"], {})
 
-        task.on_create()
-
-        config_class.assert_called_once_with(
-            DailyRoutineTask.TASK_CONFIGS_FILE_NAME,
-            DailyRoutineTask.default_task_configs(),
-        )
-        self.assertIs(task.routine_task_configs, config_class.return_value)
+    def test_reset_today_rejects_busy_requests_and_preserves_settings(self):
+        task = self._routine_task([{"id": "coffee", "enabled": True}])
+        task.tr = lambda text: f"tr:{text}"
+        task.log_warning = Mock()
+        controller = SimpleNamespace(is_task_pending=lambda candidate: candidate is task)
+        with (
+            _temporary_config_folder(),
+            patch.object(og, "app", SimpleNamespace(start_controller=controller)),
+        ):
+            task.on_create()
+            task.routine_task_configs["coffee"] = {"option": True}
+            task._record["date"] = task._game_day()
+            task._record["results"] = {"coffee": "success"}
+            task._request_reset_today()
+            task.log_warning.assert_called_once_with(
+                "tr:任务正在启动、排队或运行中, 暂时无法重置今日日常记录", notify=True
+            )
+            controller.is_task_pending = lambda candidate: False
+            for attribute in ("_enabled", "running"):
+                setattr(task, attribute, True)
+                self.assertFalse(task.reset_today())
+                setattr(task, attribute, False)
+            task.request_single_task("coffee")
+            self.assertFalse(task.reset_today())
+            task.single_task_request = None
+            task.clear_unfinished_statuses()
+            self.assertEqual(
+                read_json_file(task._record.config_file)["results"], {"coffee": "success"}
+            )
+            task.log_warning.reset_mock()
+            self.assertTrue(task.reset_today())
+            task.log_warning.assert_not_called()
+            self.assertEqual(task.config[task.CONF_ITEMS], [{"id": "coffee", "enabled": True}])
+            self.assertEqual(task.routine_task_configs["coffee"], {"option": True})
+            task._request_reset_today()
+            task.log_warning.assert_called_once_with("tr:今日暂无可重置的日常记录", notify=True)
 
     def test_saved_plugin_choices_survive_creation_before_plugin_registration(self):
         task = self._routine_task([])
@@ -144,6 +191,7 @@ class TestDailyRoutineConfig(unittest.TestCase):
                 side_effect=lambda _, name: str(Path(folder) / name),
             ),
         ):
+
             def start():
                 task = self._routine_task([])
                 task.config = Config("DailyRoutineTask", {task.CONF_ITEMS: task.default_items()})
@@ -417,13 +465,11 @@ class TestDailyRoutineConfig(unittest.TestCase):
         stored_configs = routine_task.default_task_configs()
         stored_configs[task_id] = {**schema.default_config, target_key: "海囚"}
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            config_path = Path(tmpdir) / "DailyRoutineTaskConfigs.json"
+        with _temporary_config_folder() as folder:
+            config_path = folder / "DailyRoutineTaskConfigs.json"
             write_json_file(config_path, stored_configs)
-            with (
-                patch("ok.util.config.get_relative_path", return_value=str(config_path)),
-                patch("ok.util.config.write_json_file", wraps=write_json_file) as write_config,
-            ):
+            write_json_file(folder / "DailyRoutineSuccess.json", {"date": "", "results": {}})
+            with patch("ok.util.config.write_json_file", wraps=write_json_file) as write_config:
                 routine_task.on_create()
                 self.assertEqual(
                     read_json_file(config_path)[task_id][target_key], "Tear of the Sea"
@@ -460,6 +506,8 @@ class TestDailyRoutineStart(unittest.TestCase):
 
     def test_daily_routine_do_run_executes_selected_tasks_in_order_and_records_results(self):
         task = _new_routine()
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        task._record = Config("DailyRoutineSuccess", {"date": "", "results": {}}, folder=folder)
         task.scene = Mock()
         task.is_chinese = Mock(return_value=False)
         task.normalize_items = Mock(
@@ -575,6 +623,7 @@ class TestDailyRoutineStart(unittest.TestCase):
     @patch.object(NTEOneTimeTask, "run")
     def test_single_item_uses_daily_settings_without_batch_completion(self, prepare):
         task, child = self._single_item()
+        task._record = {"date": task._game_day(), "results": {"coffee": "success"}}
         original_config = child.config
 
         def run_child():
@@ -653,6 +702,8 @@ class FakeStaminaTask(BaseStaminaTask, BaseCombatTask):
 class TestDailyRoutineExecution(unittest.TestCase):
     def _routine(self, task_id="daily_anomaly", activity=DailyActivity(60, 40), target=120):
         task = _new_routine()
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        task._record = Config("DailyRoutineSuccess", {"date": "", "results": {}}, folder=folder)
         task.scene = Mock()
         task.config = {}
         task.routine_task_configs = {task_id: {BaseStaminaTask.CONF_STAMINA_TARGET: target}}
@@ -746,6 +797,9 @@ class TestDailyRoutineExecution(unittest.TestCase):
 
                 children["daily_anomaly"].do_run.assert_called_once_with()
                 children["daily_anomaly"].on_daily_end.assert_called_once_with(None)
+                self.assertEqual(
+                    task._record["results"], {"daily_anomaly": "skipped", "daily_claim": "success"}
+                )
                 children["daily_anomaly"].shift_id.assert_not_called()
                 children["daily_claim"].do_run.assert_called_once_with()
                 self.assertEqual(
@@ -762,7 +816,85 @@ class TestDailyRoutineExecution(unittest.TestCase):
         children["daily_anomaly"].do_run.assert_called_once_with()
         self.assertEqual(task.task_status["daily_anomaly"], "skipped")
 
-    def test_each_run_reads_fresh_progress_and_keeps_user_target(self):
+    @patch.object(NTEOneTimeTask, "run")
+    def test_restart_retries_only_failure_and_reset_runs_all(self, _prepare):
+        with _temporary_config_folder():
+            task, children = self._routine()
+            task.on_create()
+            children["daily_anomaly"].do_run.return_value = False
+            self.assertFalse(task.run())
+            children["daily_claim"].do_run.assert_called_once()
+
+            task, children = self._routine()
+            task.on_create()
+            self.assertTrue(task.run())
+            children["daily_anomaly"].do_run.assert_called_once()
+            children["daily_claim"].do_run.assert_not_called()
+            report = next(
+                call.args[0]
+                for call in task.log_info.call_args_list
+                if "Daily Routine Report" in call.args[0]
+            )
+            self.assertIn("Succeeded: 1 | Failed: 0 | Skipped: 1", report)
+            self.assertIn("daily_claim (already completed today)", report)
+            self.assertTrue(task.run())
+            self.assertEqual(set(task.task_status.values()), {"skipped"})
+            self.assertTrue(task.reset_today())
+            task.on_create()
+            self.assertTrue(task.run())
+            self.assertEqual(set(task.task_status.values()), {"success"})
+
+    @patch.object(NTEOneTimeTask, "run")
+    def test_restart_remembers_child_skip_but_retries_unavailable_task(self, _prepare):
+        with _temporary_config_folder():
+            task, children = self._routine(activity=DailyActivity(180, 100))
+            task.on_create()
+            del children["daily_claim"]
+            self.assertTrue(task.run())
+            self.assertEqual(set(task.task_status.values()), {"skipped"})
+
+            task, children = self._routine()
+            task.on_create()
+            self.assertTrue(task.run())
+            children["daily_anomaly"].do_run.assert_not_called()
+            children["daily_claim"].do_run.assert_called_once()
+            self.assertEqual(
+                task.task_status, {"daily_anomaly": "skipped", "daily_claim": "success"}
+            )
+            self.assertIn(
+                "daily_anomaly (already skipped today)", str(task.log_info.call_args_list)
+            )
+            self.assertTrue(task.reset_today())
+            task.on_create()
+            self.assertTrue(task.run())
+            self.assertEqual(set(task.task_status.values()), {"success"})
+
+    def test_interrupted_report_keeps_prior_skip_reasons(self):
+        task, _ = self._routine()
+        task._record.update(date=task._game_day(), results={"daily_anomaly": "skipped"})
+        task.ensure_main.side_effect = [None, RuntimeError("lost main screen")]
+        with self.assertRaises(RuntimeError):
+            task.do_run()
+        report = task.log_bot_info.call_args.args[0]
+        self.assertIn("Interrupted", report)
+        self.assertIn("daily_anomaly (already skipped today)", report)
+
+    @patch("src.tasks.daily.DailyRoutineTask.datetime")
+    def test_refresh_during_batch(self, clock):
+        task, children = self._routine()
+        task.monthly_card_config["Monthly Card Time"] = 6
+        local = clock.now.return_value
+        local.astimezone.return_value = datetime(2026, 1, 1, 5, 59, 59, tzinfo=UTC)
+
+        def refresh(result):
+            local.astimezone.return_value = datetime(2026, 1, 1, 6, tzinfo=UTC)
+
+        children["daily_anomaly"].on_daily_end.side_effect = refresh
+        self.assertTrue(task.do_run())
+        self.assertTrue(task.do_run())
+        self.assertEqual(task.task_status, {"daily_anomaly": "success", "daily_claim": "skipped"})
+
+    def test_each_run_after_reset_reads_fresh_progress_and_keeps_user_target(self):
         task, children = self._routine()
         children["daily_anomaly"].read_daily_activity.side_effect = [
             DailyActivity(60, 40),
@@ -770,6 +902,7 @@ class TestDailyRoutineExecution(unittest.TestCase):
         ]
 
         self.assertTrue(task.do_run())
+        self.assertTrue(task.reset_today())
         self.assertTrue(task.do_run())
 
         self.assertEqual(children["daily_anomaly"].stamina_targets, [60, 20])
@@ -847,6 +980,9 @@ class TestDailyRoutineExecution(unittest.TestCase):
             task.do_run()
 
         self.assertEqual(task.task_status, {"daily_anomaly": "success"})
+        self.assertEqual(
+            read_json_file(task._record.config_file)["results"], {"daily_anomaly": "success"}
+        )
 
     def test_failed_config_load_leaves_context_unchanged(self):
         task, children = self._routine()
@@ -967,7 +1103,7 @@ class TestDailyReportFailureFormatting(unittest.TestCase):
 
         self.assertEqual(len(lines), 4)  # title + 3 reason lines
         self.assertTrue(lines[-1].endswith("..."))
-        for body in [lines[1].removeprefix("  └ "), *(l.removeprefix("    ") for l in lines[2:])]:
+        for body in [lines[1].removeprefix("  └ "), *(s.removeprefix("    ") for s in lines[2:])]:
             self.assertLessEqual(_display_width(body), 30)
 
         unspaced = "X" * 100
@@ -1008,6 +1144,8 @@ class TestDailyReportFailureFormatting(unittest.TestCase):
 
     def _routine_for_report(self, chinese: bool):
         task = _new_routine()
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        task._record = Config("DailyRoutineSuccess", {"date": "", "results": {}}, folder=folder)
         task.scene = Mock()
         task.config = {}
         task.routine_task_configs = {

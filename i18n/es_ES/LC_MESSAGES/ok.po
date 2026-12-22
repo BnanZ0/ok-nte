@@ -2090,3 +2090,12 @@ msgstr "Ajusta la cámara y se mueve a donde caerá el balón. Al desactivarlo, 
 
 msgid "活动"
 msgstr "Evento"
+
+msgid "重置今日日常记录"
+msgstr "Borrar el registro de rutinas de hoy"
+
+msgid "任务正在启动、排队或运行中, 暂时无法重置今日日常记录"
+msgstr "Hay una tarea iniciándose, en cola o en ejecución. Intenta borrar el registro de rutinas de hoy más tarde."
+
+msgid "今日暂无可重置的日常记录"
+msgstr "No hay registros de rutinas de hoy que borrar."

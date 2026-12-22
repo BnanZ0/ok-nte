@@ -2059,3 +2059,12 @@ msgstr ""
 
 msgid "活动"
 msgstr ""
+
+msgid "重置今日日常记录"
+msgstr ""
+
+msgid "任务正在启动、排队或运行中, 暂时无法重置今日日常记录"
+msgstr ""
+
+msgid "今日暂无可重置的日常记录"
+msgstr ""

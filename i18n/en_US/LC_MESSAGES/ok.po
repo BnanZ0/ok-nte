@@ -2090,3 +2090,12 @@ msgstr "Adjusts the camera and moves to the landing spot. When off, Farm EXP and
 
 msgid "活动"
 msgstr "Event"
+
+msgid "重置今日日常记录"
+msgstr "Reset today's routine records"
+
+msgid "任务正在启动、排队或运行中, 暂时无法重置今日日常记录"
+msgstr "A task is starting, queued, or running. Try resetting today's routine records later."
+
+msgid "今日暂无可重置的日常记录"
+msgstr "There are no routine records to reset today."
