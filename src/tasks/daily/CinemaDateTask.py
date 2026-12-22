@@ -66,6 +66,7 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
             self.log_info("今日影院约会已完成")
             self.ensure_main(esc=True, time_out=60)
             return True
+        self.sleep(0.5)
         selected = self._select_date(target)
         if not selected:
             return selected
@@ -156,21 +157,17 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
                 self.operate_click(0.715, 0.543, interval=1)
 
         self.wait_until(in_panel, pre_action=action, time_out=20, raise_if_not_found=True)
-        # 今日次数用完时可能没有绿色电话, 必须先检查标题栏。
-        result = self.wait_until(
-            lambda: self._date_completed() or self._find_selectable_target(),
-            time_out=20,
-            raise_if_not_found=True,
-        )
-        self.sleep(0.5)
-        return result is True
+        self.sleep(1)
+        return self._date_completed()
 
     def _date_completed(self) -> bool:
         counter = self.box_of_screen(0.720, 0.158, 0.957, 0.220, hcenter=True)
-        boxes = self.ocr(
+        boxes = self.wait_ocr(
             box=counter,
             match=re.compile(r"^0\s*[/／]\s*1$"),
             frame_processor=gf.isolate_text_to_black,
+            time_out=20,
+            raise_if_not_found=True
         )
         return bool(boxes)
 
