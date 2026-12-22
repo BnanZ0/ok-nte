@@ -122,6 +122,7 @@ class DebugCharTask(NTEOneTimeTask, BaseCombatTask):
 
     def _scan_team(self) -> None:
         try:
+            self.ensure_main()
             in_team, _, count = self.in_team()
             if not in_team or count == 0:
                 raise RuntimeError(self.tr("队伍不存在"))
