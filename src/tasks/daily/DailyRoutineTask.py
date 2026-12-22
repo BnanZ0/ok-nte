@@ -550,13 +550,13 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
                     self._run_routine_task(task_id, task, single_request=request)
                 return
             super().run()
-            self._run_batch()
+            return self._run_batch()
         finally:
             self.clear_unfinished_statuses()
 
-    def _run_batch(self):
+    def _run_batch(self) -> bool:
         try:
-            self.do_run()
+            return self.do_run()
         except TaskDisabledException:
             raise
         except Exception as error:

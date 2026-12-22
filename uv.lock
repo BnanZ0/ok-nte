@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -438,7 +438,7 @@ requires-dist = [
     { name = "comtypes", specifier = ">=1.5.0" },
     { name = "librosa", specifier = ">=1.0.1" },
     { name = "mido", specifier = ">=1.3.3" },
-    { name = "ok-script", extras = ["ocr", "qt"], specifier = "==3.0.28" },
+    { name = "ok-script", extras = ["ocr", "qt"], specifier = "==3.0.32" },
     { name = "onnxocr-ppocrv6", specifier = "==0.0.3" },
     { name = "opencc", specifier = ">=1.4.2" },
     { name = "opencv-python", specifier = ">=5.0.0.93" },
@@ -475,7 +475,7 @@ wheels = [
 
 [[package]]
 name = "ok-script"
-version = "3.0.28"
+version = "3.0.32"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mouse" },
@@ -489,10 +489,10 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cd/c4/9ca42f2072ff5f65bac569864664847e08f915dbc5c573611cc1448633ca/ok_script-3.0.28.tar.gz", hash = "sha256:20faff9e96dbe96ba7df7a69e6ae55b471d8bbe452fd4a02801dbb93d9b834d2", size = 1434167, upload-time = "2026-12-17T06:15:30.928Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/93/ee/354d0b960c1952d5afff9564591f5d06e70a995019321fd99b94b405c021/ok_script-3.0.32.tar.gz", hash = "sha256:77132b9a659caae769dd49f254b4f3eef7e39598cbcc8a7c3c4edd9f2408c6a6", size = 1439658, upload-time = "2026-12-22T09:09:21.361Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/41/18/d3278cc107633ecc4d0964b8b04cebabd8765c42fb7c40ac06182a29a4f1/ok_script-3.0.28-cp312-cp312-win_amd64.whl", hash = "sha256:029c43f3430a8f5b3094f96bed83f34ccd66594d081cf0f843a4ac1c7f69858a", size = 1154109, upload-time = "2026-12-17T06:15:26.21Z" },
-    { url = "https://files.pythonhosted.org/packages/ec/07/7ab302f3ba68e210397fdb7d5a4ae0d6381722879e6226d26d0898e6b867/ok_script-3.0.28-py3-none-any.whl", hash = "sha256:dceb38e21b683cd4d2a12f6c71551effdf17cb47fb67a7545cd31b78f9cb5b39", size = 991678, upload-time = "2026-12-17T06:15:29.923Z" },
+    { url = "https://files.pythonhosted.org/packages/44/34/24709b919bb772f47496e7d4f374dd0f34013446138ebddedf6b8c7a06b2/ok_script-3.0.32-cp312-cp312-win_amd64.whl", hash = "sha256:f8dca9cfc1c070ed40228c6c04ecf4a98a077957cf50b0fa8d368b3bb16b1687", size = 1155813, upload-time = "2026-12-22T09:09:16.303Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/1a/e5437a22183797037c44e9afb7071ee8b87c2a42a765c1b7cbbb5c6b684c/ok_script-3.0.32-py3-none-any.whl", hash = "sha256:d2a34428408ad1cedcd2a5dde4d771081e2a300d1b9f1e44c8ba9860b85fa8a8", size = 993377, upload-time = "2026-12-22T09:09:20.272Z" },
 ]
 
 [package.optional-dependencies]
