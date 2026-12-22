@@ -162,14 +162,16 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
 
     def _date_completed(self) -> bool:
         counter = self.box_of_screen(0.720, 0.158, 0.957, 0.220, hcenter=True)
-        boxes = self.wait_ocr(
-            box=counter,
-            match=re.compile(r"^0\s*[/／]\s*1$"),
-            frame_processor=gf.isolate_text_to_black,
+        boxes = self.wait_until(
+            lambda: self.ocr(
+                box=counter,
+                match=re.compile(r"^[01]\s*[/／]\s*1$"),
+                frame_processor=gf.isolate_text_to_black,
+            ),
             time_out=20,
-            raise_if_not_found=True
+            raise_if_not_found=True,
         )
-        return bool(boxes)
+        return boxes[0].name.startswith("0")
 
     def _select_date(self, target) -> bool | None:
         target_box = None

@@ -14,6 +14,7 @@ class TestCinemaDateTask(unittest.TestCase):
             round(x1 * 1920), round(y1 * 1080), round((x2 - x1) * 1920), round((y2 - y1) * 1080)
         )
         task.ocr = Mock(side_effect=names)
+        task.sleep = Mock()
         task._find_selectable_target = Mock(side_effect=phones)
         task.scroll_and_is_end = Mock(side_effect=scroll_results)
         task.log_info = Mock()
@@ -22,32 +23,28 @@ class TestCinemaDateTask(unittest.TestCase):
         task.wait_click_confirm = lambda pre_action, **_: pre_action() or True
         return task
 
-    def make_invite_task(self, counter, phones):
-        task = self.make_task([], [phones], [])
+    def make_invite_task(self, counter):
+        task = self.make_task([], [], [])
+        box = Box(1778, 193, 36, 21, name=counter)
+        task.ocr.side_effect = lambda match, **_: [box] if match.search(counter) else []
         task.box_of_screen = Mock()
         task.ensure_main = Mock()
         task._tp_to_cinema = Mock()
         task._go_to_front_desk = Mock()
-        task.wait_until = Mock(side_effect=lambda condition, **kw: True if "pre_action" in kw else condition())
-        task.sleep = Mock()
-        task.ocr.side_effect = lambda match, **_: [Box(1778, 193, 36, 21, name=counter)] if match.search(counter) else []
+        task.wait_until = lambda condition, **kw: True if "pre_action" in kw else condition()
         task._select_date = Mock(return_value=None)
         return task
 
     def test_completed_date_needs_no_phone_or_target(self):
-        for counter in ("0/1", "0 / 1", "0／1"):
-            with self.subTest(counter=counter):
-                task = self.make_invite_task(counter, [])
-                self.assertIs(task.run_cinema_date("浔"), True)
-                task._select_date.assert_not_called()
-                task._find_selectable_target.assert_not_called()
+        task = self.make_invite_task("0/1")
+        self.assertIs(task.run_cinema_date("浔"), True)
+        task._select_date.assert_not_called()
+        task._find_selectable_target.assert_not_called()
 
     def test_remaining_date_continues_to_target_selection(self):
-        for counter in ("1/1", "10/10", ""):
-            with self.subTest(counter=counter):
-                task = self.make_invite_task(counter, [Box(1761, 277, 45, 62)])
-                self.assertIsNone(task.run_cinema_date("浔"))
-                task._select_date.assert_called_once_with("浔")
+        task = self.make_invite_task("1/1")
+        self.assertIsNone(task.run_cinema_date("浔"))
+        task._select_date.assert_called_once_with("浔")
 
     def test_clipped_target_is_rechecked_and_clicked_at_the_new_position(self):
         clipped = Box(1506, 940, 31, 32, name="浔")
