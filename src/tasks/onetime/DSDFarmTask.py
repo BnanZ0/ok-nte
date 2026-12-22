@@ -1,11 +1,10 @@
-from statistics import median
-
 from ok import TaskDisabledException
 
 from src.combat.BaseCombatTask import BaseCombatTask
 from src.Labels import Labels
 from src.tasks.BaseNTETask import Box
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
+from src.tasks.onetime.DSDUIOffsetMixin import DSDUIOffsetMixin
 from src.ui.icons import task_icon
 from src.utils import html_format as html
 
@@ -68,12 +67,7 @@ EN_INST = html.join(
 )
 
 
-class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
-    # 2560x1440 下五位数血量的分隔符相对模板右移约 31px。
-    _HEALTH_SLASH_VARIANCE = 0.025
-    # 不同场景的队员编号相对模板右移约 21~36px (2560x1440)。
-    _CHAR_TEXT_VARIANCE = 0.016
-
+class DSDFarmTask(DSDUIOffsetMixin, NTEOneTimeTask, BaseCombatTask):
     CONF_LOCATION = "位置"
     CONF_USE_ULT = "使用终结技"
     CONF_DONT_SWITCH = "战斗时不切人"
@@ -116,28 +110,6 @@ class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
         self.combat_detect_policy.uncertain_seconds = 2
         self.do_teleport_on_spot = False
         self.team_dead = False
-
-    @property
-    def interac_box(self):
-        # 1440p 下篝火交互图标右缘为 1630, 默认搜索框只到 1618。
-        box = super().interac_box
-        return box.copy(width_offset=round(box.width * 0.25))
-
-    def _resolve_char_ui_offset(self, offsets):
-        # 至少两个编号一致才跟随右移, 其余场景沿用默认布局。
-        if len(offsets) >= 2:
-            dx = round(median(offsets))
-            agreeing = sum(abs(x - dx) <= self.width * 0.002 for x in offsets)
-            if dx > self.width * 0.005 and agreeing > len(offsets) / 2:
-                return dx
-        return super()._resolve_char_ui_offset(offsets)
-
-    def get_box_by_name(self, name):
-        box = super().get_box_by_name(name)
-        # 999 的 E/Q 与队伍栏一起向右移动。高亮和冷却数字必须使用相同的区域。
-        if name in (Labels.box_skill, Labels.box_ultimate) and self._char_ui_offset > 0:
-            return box.copy(x_offset=self._char_ui_offset)
-        return box
 
     def run(self):
         self.sleep_check_skip.all = True

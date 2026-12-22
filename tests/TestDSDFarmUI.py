@@ -6,6 +6,7 @@ from ok.test.TaskTestCase import TaskTestCase
 from src.Labels import Labels
 from src.config import config
 from src.tasks.onetime.DSDFarmTask import DSDFarmTask
+from src.tasks.trigger.AutoCombatTask import AutoCombatTask
 
 
 class TestDSDFarmUI(TaskTestCase):
@@ -45,16 +46,54 @@ class TestDSDFarmUI(TaskTestCase):
                 self.assertEqual(task.in_team(), (True, 2, 4))
                 self.assertEqual(task.get_char_box(0).x, portrait.x + shift)
                 self.assertEqual(task.get_base_char_element_box().x, element.x + shift)
+                self.assertEqual(task.get_base_char_element_box().width, element.width)
                 self.assertEqual(task._detect_current_char_once().index, 2)
         self.set_image("tests/images/02.png")
         self.assertEqual(task.in_team(), (True, 1, 4))
         self.assertEqual(task.get_char_box(0).x, portrait.x)
 
-    def test_team_shift_requires_consensus(self):
+    def test_team_shift_requires_consensus_and_survives_occlusion(self):
         self.set_image("tests/images/01.png")
-        for offsets in ([], [32], [21, 36], [32, 31, -9, 0]):
-            self.assertEqual(self.task._resolve_char_ui_offset(offsets), 0)
-        self.assertEqual(self.task._resolve_char_ui_offset([32, 32, 33, -9]), 32)
+        task = self.task
+        task.in_team()
+        skill = task.get_box_by_name(Labels.box_skill)
+
+        def calibrate(offsets):
+            matches = [
+                task.get_box_by_name(f"char_{i + 1}_text").copy(x_offset=dx)
+                for i, dx in enumerate(offsets)
+            ]
+            matches.extend([None] * (4 - len(matches)))
+            with patch.object(task, "_multi_stage_char_match", return_value=matches):
+                task._update_char_ui_offset()
+            return task.get_box_by_name(Labels.box_skill).x - skill.x
+
+        ambiguous = ([], [32], [21, 36], [32, 31, -9, 0])
+        for offsets in ambiguous:
+            self.assertEqual(calibrate(offsets), 0)
+        self.assertEqual(calibrate([32, 32, 33, -9]), 32)
+        for offsets in ambiguous:
+            self.assertEqual(calibrate(offsets), 32)
+        self.assertEqual(calibrate([0, 0, 1]), 0)
+
+    def test_auto_combat_keeps_original_layout(self):
+        self.set_image("tests/images/01.png")
+        task = self.task
+        normal = AutoCombatTask(task.executor, None)
+        normal.after_init(executor=task.executor, scene=task.scene)
+        self.assertEqual(normal.in_team(), (True, 2, 4))
+        portrait = normal.get_char_box(0)
+        frame = task.frame
+        frame[240:960, 2300:] = frame[240:960, 2259:-41].copy()
+        self.assertEqual(task.in_team(), (True, 2, 4))
+        self.assertEqual(normal.get_char_box(0).x, portrait.x)
+        self.assertEqual(task.get_char_box(0).x, portrait.x + 41)
+        for label in (Labels.box_skill, Labels.box_ultimate):
+            self.assertEqual(task.get_box_by_name(label).x, normal.get_box_by_name(label).x + 32)
+        self.assertLess(normal.interac_box.width, task.interac_box.width)
+        frame[1320:1380, 1140:1480] = frame[1320:1380, 1109:1449].copy()
+        self.assertIsNotNone(task.is_in_team())
+        self.assertIsNone(normal.is_in_team())
 
     def test_skill_cooldowns_follow_shifted_hud(self):
         task = self.task

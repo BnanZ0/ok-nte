@@ -37,7 +37,7 @@ class CharUIMixin(BaseTask):
     _CHAR_TEXT_VARIANCE = 0.005
 
     def _init_char_ui_state(self):
-        self._char_ui_offset = 0
+        self._char_ui_offset = False
         self._current_char_tracker = {
             "index": -1,
             "score": 1.0,
@@ -57,11 +57,12 @@ class CharUIMixin(BaseTask):
         return box
 
     def _shift_char_ui_box(self, box: Box, expend=False):
-        margin = 9 * self.width / 2560
-        return box.copy(
-            x_offset=self._char_ui_offset or -margin,
-            width_offset=margin if expend else 0,
-        )
+        offset = -9 * self.width / 2560
+        width_offset = 0
+        if expend:
+            width_offset = -offset
+        box = box.copy(x_offset=offset, width_offset=width_offset)
+        return box
 
     @property
     def _char_vertical_spacing(self):
@@ -206,16 +207,16 @@ class CharUIMixin(BaseTask):
 
     def _update_char_ui_offset(self):
         arr = self._multi_stage_char_match()
-        offsets = [
-            c.x - self._get_char_text_box(idx).x for idx, c in enumerate(arr) if c is not None
+        results = [
+            c.x < self._get_char_text_box(idx).x for idx, c in enumerate(arr) if c is not None
         ]
-        self._char_ui_offset = self._resolve_char_ui_offset(offsets)
-        return arr
 
-    def _resolve_char_ui_offset(self, offsets):
-        if sum(dx < 0 for dx in offsets) > len(offsets) / 2:
-            return -9 * self.width / 2560
-        return 0
+        if results:
+            self._char_ui_offset = sum(results) > (len(results) / 2)
+        else:
+            self._char_ui_offset = False
+        # logger.debug(f"update_char_ui_offset cost {self.clock.now() - now:.3f}")
+        return arr
 
 
 class CharElementUIMixin(CharUIMixin):
