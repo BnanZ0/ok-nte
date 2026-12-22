@@ -13,7 +13,6 @@ from src.utils import image_utils as iu
 class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
     CINEMA_DATE_TARGET = "约会目标"
     CONF_TARGET_FALLBACK = "允许约会目标兜底"
-    CONF_SKIP_UNAVAILABLE = "约会目标不可用时跳过"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -26,14 +25,12 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
             {
                 self.CINEMA_DATE_TARGET: "",
                 self.CONF_TARGET_FALLBACK: False,
-                self.CONF_SKIP_UNAVAILABLE: False,
             }
         )
         self.config_description.update(
             {
                 self.CINEMA_DATE_TARGET: "支持正则表达式匹配目标名称, 留空时选择顶部可选目标",
                 self.CONF_TARGET_FALLBACK: "指定目标找不到或不可用时, 尝试选择顶部可选目标",
-                self.CONF_SKIP_UNAVAILABLE: "找到指定目标但不可用时, 跳过任务, 不使用兜底目标",
             }
         )
 
@@ -47,7 +44,7 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
             self.log_error("CinemaDateTask error", e)
             raise
 
-    def do_run(self) -> bool | None:
+    def do_run(self) -> bool:
         target = self.config.get(self.CINEMA_DATE_TARGET, "")
         for retries_left in range(3, -1, -1):
             try:
@@ -58,7 +55,7 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
                     return False
                 self.log_warning(f"影院约会准备失败, 剩余 {retries_left} 次重试")
 
-    def run_cinema_date(self, target="") -> bool | None:
+    def run_cinema_date(self, target=""):
         self.ensure_main(esc=True, time_out=60)
         self._tp_to_cinema()
         self._go_to_front_desk()
@@ -67,9 +64,8 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
             self.ensure_main(esc=True, time_out=60)
             return True
         self.sleep(0.5)
-        selected = self._select_date(target)
-        if not selected:
-            return selected
+        if not self._select_date(target):
+            return False
         self.sleep(2)
 
         def post():
@@ -173,7 +169,7 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
         )
         return boxes[0].name.startswith("0")
 
-    def _select_date(self, target) -> bool | None:
+    def _select_date(self, target):
         target_box = None
         if target == "":
             self.log_info("默认使用顶部可选目标")
@@ -204,9 +200,6 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
                         if self.scroll_and_is_end(*scroll_at, -int(page_scroll * 0.25), snap_box):
                             break
                         continue
-                    elif self.config.get(self.CONF_SKIP_UNAVAILABLE, False):
-                        self.log_info(f"找到目标 {name_box} 但不可用, 跳过影院约会")
-                        return None
                     else:
                         self.log_warning(f"找到目标 {name_box} 但不可用")
                     break

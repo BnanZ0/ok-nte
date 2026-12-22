@@ -2090,9 +2090,3 @@ msgstr "Ajusta la cámara y se mueve a donde caerá el balón. Al desactivarlo, 
 
 msgid "活动"
 msgstr "Evento"
-
-msgid "约会目标不可用时跳过"
-msgstr "Omitir si el objetivo de la cita no está disponible"
-
-msgid "找到指定目标但不可用时, 跳过任务, 不使用兜底目标"
-msgstr "Si se encuentra al objetivo indicado pero no está disponible, se omite la tarea sin elegir un objetivo alternativo."

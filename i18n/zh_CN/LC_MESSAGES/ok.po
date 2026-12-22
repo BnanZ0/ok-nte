@@ -2059,9 +2059,3 @@ msgstr ""
 
 msgid "活动"
 msgstr ""
-
-msgid "约会目标不可用时跳过"
-msgstr ""
-
-msgid "找到指定目标但不可用时, 跳过任务, 不使用兜底目标"
-msgstr ""

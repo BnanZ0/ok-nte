@@ -32,7 +32,7 @@ class TestCinemaDateTask(unittest.TestCase):
         task._tp_to_cinema = Mock()
         task._go_to_front_desk = Mock()
         task.wait_until = lambda condition, **kw: True if "pre_action" in kw else condition()
-        task._select_date = Mock(return_value=None)
+        task._select_date = Mock(return_value=False)
         return task
 
     def test_completed_date_needs_no_phone_or_target(self):
@@ -43,7 +43,7 @@ class TestCinemaDateTask(unittest.TestCase):
 
     def test_remaining_date_continues_to_target_selection(self):
         task = self.make_invite_task("1/1")
-        self.assertIsNone(task.run_cinema_date("浔"))
+        self.assertIs(task.run_cinema_date("浔"), False)
         task._select_date.assert_called_once_with("浔")
 
     def test_clipped_target_is_rechecked_and_clicked_at_the_new_position(self):
@@ -57,28 +57,6 @@ class TestCinemaDateTask(unittest.TestCase):
         self.assertLess(task.scroll_and_is_end.call_args.args[2], 0)
         task.operate_click.assert_called_once_with(visible, interval=1)
         self.assertFalse(task.fallback_target)
-
-    def test_only_unavailable_target_can_skip_before_fallback(self):
-        locked = Box(1506, 420, 31, 32, name="浔")
-        phone = Box(1761, 277, 45, 62)
-        for found, skip, fallback, expected in (
-            (True, True, True, None),
-            (True, True, False, None),
-            (True, False, False, False),
-            (False, True, False, False),
-        ):
-            with self.subTest(found=found, skip=skip, fallback=fallback):
-                task = self.make_task([[locked] if found else []], [[phone]], [True])
-                task.config[task.CINEMA_DATE_TARGET] = "浔"
-                task.config[task.CONF_SKIP_UNAVAILABLE] = skip
-                task.config[task.CONF_TARGET_FALLBACK] = fallback
-                task.ensure_main = Mock()
-                task._tp_to_cinema = Mock()
-                task._go_to_front_desk = Mock()
-                task._open_date_invite = Mock(return_value=False)
-
-                self.assertIs(task.do_run(), expected)
-                task.operate_click.assert_not_called()
 
     def test_locked_target_on_first_page_falls_back_to_an_available_character(self):
         locked = Box(1506, 420, 31, 32, name="浔")
