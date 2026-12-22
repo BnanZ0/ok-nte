@@ -34,6 +34,7 @@ class CharUIMixin(BaseTask):
     clock = clock
 
     _CURRENT_CHAR = CurrentCharConfig()
+    _CHAR_TEXT_VARIANCE = 0.005
 
     def _init_char_ui_state(self):
         self._char_ui_offset = False
@@ -197,7 +198,7 @@ class CharUIMixin(BaseTask):
                     threshold=0.7,
                     frame_processor=process,
                     mask_function=iu.mask_outside_white_rect,
-                    horizontal_variance=0.005,
+                    horizontal_variance=self._CHAR_TEXT_VARIANCE,
                 )
                 if res:
                     results[i] = res

@@ -4,6 +4,7 @@ from src.combat.BaseCombatTask import BaseCombatTask
 from src.Labels import Labels
 from src.tasks.BaseNTETask import Box
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
+from src.tasks.onetime.DSDUIOffsetMixin import DSDUIOffsetMixin
 from src.ui.icons import task_icon
 from src.utils import html_format as html
 
@@ -66,7 +67,7 @@ EN_INST = html.join(
 )
 
 
-class DSDFarmTask(NTEOneTimeTask, BaseCombatTask):
+class DSDFarmTask(DSDUIOffsetMixin, NTEOneTimeTask, BaseCombatTask):
     CONF_LOCATION = "位置"
     CONF_USE_ULT = "使用终结技"
     CONF_DONT_SWITCH = "战斗时不切人"
