@@ -7,6 +7,7 @@ import win32api
 import win32con
 import win32gui
 from ok import og
+from ok.device.interaction_methods import keys
 from ok.device.intercation import (
     INPUT,
     MOUSEINPUT,
@@ -17,7 +18,7 @@ from ok.util.logger import Logger
 from win32api import GetCursorPos
 
 from src.interaction.cursor_sync import CursorSync
-from src.interaction.keyboard_layout import QwertyPhysicalKeyMapper
+from src.interaction.keyboard_layout import qwerty_physical_vk
 from src.interaction.mouse_blocker import MouseInputBlocker
 
 logger = Logger.get_logger(__name__)
@@ -31,9 +32,7 @@ class NTEInteraction(PostMessageInteraction):
         self._input_lock = threading.RLock()
         self._mouse_blocker = MouseInputBlocker()
         self._mouse_block_depth = 0
-        self.user32 = ctypes.windll.user32
-        self.qwerty_physical_key_mapper = QwertyPhysicalKeyMapper()
-        self._disable_key_mapping = 0
+        self._send_key_vk = None
         self._cursor_sync = CursorSync()
         self._cursor_sync.start()
 
@@ -46,28 +45,39 @@ class NTEInteraction(PostMessageInteraction):
 
     def send_key(self, key, down_time=0.01):
         with self._input_lock:
-            key = self._map_key(key)
-            self._disable_key_mapping += 1
+            # The parent calls send_key_down and send_key_up with the original key.
+            self._send_key_vk = None if keys.is_mouse_button(key) else self._resolve_vk(key)
             try:
                 return super().send_key(key, down_time=down_time)
             finally:
-                self._disable_key_mapping -= 1
+                self._send_key_vk = None
 
     def send_key_down(self, key, activate=True) -> Any:
         with self._input_lock:
-            key = self._map_key(key)
             if activate:
                 self.try_activate()
-            vk_code = self.get_key_by_str(key)
+            if button := keys.get_mouse_button(key):
+                mask = keys.MK_XBUTTON1 if button == keys.XBUTTON1 else keys.MK_XBUTTON2
+                return self.post(
+                    keys.WM_XBUTTONDOWN, win32api.MAKELONG(mask, button), self._mouse_lparam()
+                )
+            vk_code = self._send_key_vk or self._resolve_vk(key)
             lparam = self.make_lparam(vk_code, is_up=False)
             return self.post(win32con.WM_KEYDOWN, vk_code, lparam)
 
     def send_key_up(self, key) -> Any:
         with self._input_lock:
-            key = self._map_key(key)
-            vk_code = self.get_key_by_str(key)
+            if button := keys.get_mouse_button(key):
+                return self.post(
+                    keys.WM_XBUTTONUP, win32api.MAKELONG(0, button), self._mouse_lparam()
+                )
+            vk_code = self._send_key_vk or self._resolve_vk(key)
             lparam = self.make_lparam(vk_code, is_up=True)
             return self.post(win32con.WM_KEYUP, vk_code, lparam)
+
+    def _mouse_lparam(self):
+        x, y = self.mouse_pos
+        return win32api.MAKELONG(int(x), int(y))
 
     def post(self, message, wParam=0, lParam=0, hwnd=None) -> Any:
         try:
@@ -99,13 +109,12 @@ class NTEInteraction(PostMessageInteraction):
                 continue
         return fallback_hwnd
 
-    def _map_key(self, key):
-        if self._disable_key_mapping or not og.global_config.get_config("Game Hotkey Config").get(
-            "Use QWERTY Physical Keys", False
-        ):
-            return key
-
-        return self.qwerty_physical_key_mapper.map_key(key) or key
+    def _resolve_vk(self, key):
+        config = og.global_config.get_config("Game Hotkey Config")
+        if config.get("Use QWERTY Physical Keys", False):
+            if vk := qwerty_physical_vk(key):
+                return vk
+        return self.get_key_by_str(key)
 
     def click(self, x=-1, y=-1, move_back=False, name=None, down_time=0.01, move=True, key="left"):
         with self._input_lock:

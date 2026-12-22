@@ -23,7 +23,9 @@ class TestMidiPostMessage(unittest.TestCase):
         self.failures = {}
         self.interaction = NTEInteraction.__new__(NTEInteraction)
         self.interaction._input_lock = threading.RLock()
-        self.interaction._disable_key_mapping = 1
+        self.interaction._send_key_vk = None
+        runtime = self.enterContext(patch("src.interaction.NTEInteraction.og"))
+        runtime.global_config.get_config.return_value = {"Use QWERTY Physical Keys": False}
         self.interaction._dynamic_target_hwnd = 0
         self.interaction.hwnd_window = SimpleNamespace(hwnd=123, top_hwnd=0)
         self.interaction.try_activate = lambda: None
