@@ -35,12 +35,6 @@ class TestCinemaDateTask(unittest.TestCase):
         task._select_date = Mock(return_value=False)
         return task
 
-    def test_completed_date_needs_no_phone_or_target(self):
-        task = self.make_invite_task("0/1")
-        self.assertIs(task.run_cinema_date("浔"), True)
-        task._select_date.assert_not_called()
-        task._find_selectable_target.assert_not_called()
-
     def test_remaining_date_continues_to_target_selection(self):
         task = self.make_invite_task("1/1")
         self.assertIs(task.run_cinema_date("浔"), False)

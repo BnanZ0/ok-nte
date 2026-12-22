@@ -60,9 +60,9 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
         self._tp_to_cinema()
         self._go_to_front_desk()
         if self._open_date_invite():
-            self.log_info("今日影院约会已完成")
+            self.log_info("检测到今日影院约会已完成，跳过本次执行")
             self.ensure_main(esc=True, time_out=60)
-            return True
+            return None
         self.sleep(0.5)
         if not self._select_date(target):
             return False
