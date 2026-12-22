@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
 from functools import cache
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 import cv2
 import numpy as np
@@ -162,18 +162,23 @@ class CombatCheck(BaseNTETask):
         is_boss = self.find_one(Labels.boss_lv_text, box=box, frame_processor=filter)
         return bool(is_boss)
 
+    def on_target_enemy(self) -> Any:
+        pass
+
     def target_enemy(self, wait=True, lv=True, turn=False):
         if not wait:
             self.middle_click()
             return
 
         time_out = self.target_enemy_time_out
-        if turn:
+        if turn and time_out > 0:
             # 引入了转向，需要额外增加耗时，原本的时间不足以完成
             time_out += 2.5
         logger.info(f"targeting enemy for {time_out}s")
         timer = self.clock.timer(timeout=time_out)
         while not timer.expired():
+            if self.on_target_enemy():
+                return
             if self.is_in_team():
                 if self.wait_until(
                     lambda: self.is_boss() or self.combat_detect(lv=lv), time_out=0.2
