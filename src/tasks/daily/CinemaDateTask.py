@@ -62,7 +62,11 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
         self.ensure_main(esc=True, time_out=60)
         self._tp_to_cinema()
         self._go_to_front_desk()
-        self._open_date_invite()
+        if self._open_date_invite():
+            self.log_info("今日影院约会已完成")
+            self.ensure_main(esc=True, time_out=60)
+            return True
+        self.sleep(0.5)
         selected = self._select_date(target)
         if not selected:
             return selected
@@ -140,7 +144,7 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
         finally:
             self.send_key_up("s")
 
-    def _open_date_invite(self):
+    def _open_date_invite(self) -> bool:
         box = self.box_of_screen(0.960, 0.031, 0.984, 0.073, hcenter=True)
 
         def in_panel():
@@ -153,8 +157,21 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
                 self.operate_click(0.715, 0.543, interval=1)
 
         self.wait_until(in_panel, pre_action=action, time_out=20, raise_if_not_found=True)
-        self.wait_until(self._find_selectable_target, time_out=20, raise_if_not_found=True)
-        self.sleep(0.5)
+        self.sleep(1)
+        return self._date_completed()
+
+    def _date_completed(self) -> bool:
+        counter = self.box_of_screen(0.720, 0.158, 0.957, 0.220, hcenter=True)
+        boxes = self.wait_until(
+            lambda: self.ocr(
+                box=counter,
+                match=re.compile(r"^[01]\s*[/／]\s*1$"),
+                frame_processor=gf.isolate_text_to_black,
+            ),
+            time_out=20,
+            raise_if_not_found=True,
+        )
+        return boxes[0].name.startswith("0")
 
     def _select_date(self, target) -> bool | None:
         target_box = None
