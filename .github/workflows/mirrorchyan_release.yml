@@ -15,7 +15,7 @@ permissions:
 jobs:
   mirrorchyan:
     if: ${{ github.repository_owner == 'BnanZ0' }}
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Upload frozen full package from release
         uses: MirrorChyan/uploading-action@v1
