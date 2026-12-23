@@ -1,6 +1,7 @@
 from ok import Logger, TriggerTask
 
 from src.combat.BaseCombatTask import BaseCombatTask, NotInCombatException
+from src.tasks.onetime.DSDUIOffsetMixin import DSDUIOffsetMixin
 from src.ui.icons import task_icon
 from src.utils import html_format as html
 
@@ -18,7 +19,7 @@ EN_INST = html.join(
 )
 
 
-class AutoCombatTask(BaseCombatTask, TriggerTask):
+class AutoCombatTask(DSDUIOffsetMixin, BaseCombatTask, TriggerTask):
     CONF_USE_ULT = "使用终结技"
     CONF_AUTO_TARGET = "自动目标"
     CONF_COMBAT_START_PRIORITY = "启用开战优先级"
@@ -26,6 +27,7 @@ class AutoCombatTask(BaseCombatTask, TriggerTask):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self._hud_offset_x = 0
         self.default_config = {"_enabled": True}
         self.trigger_interval = 0.1
         self.name = "自动战斗"
