@@ -30,6 +30,7 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
         "塞润尼缇": "Confessional Flower Seed",
         "黑之书": "A Page from Delusion's Shore",
         "海囚": "Tear of the Sea",
+        "囿巢鸟": "Nest Guard Fragment",
         "围巢鸟": "Nest Guard Fragment",
         "斑蝶": TARGET_COLORFUL_TICKET_STUB,
     }
@@ -210,6 +211,7 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
             raise ValueError("没有可用的追猎素材, 请检查资源是否完整")
         if target is None:
             return names[0]
+        target = self.migrate_target(target)
         if target not in names:
             self.log_warning(f"未知追猎目标: {target}, 默认执行: {names[0]}")
             return names[0]

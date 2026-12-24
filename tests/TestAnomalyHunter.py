@@ -142,6 +142,20 @@ class TestAnomalyHunterWorldBossIntegration(unittest.TestCase):
         self.assertEqual(hunter.normalize_target("unknown_boss"), default_target)
         hunter.log_warning.assert_called_once()
 
+    def test_worldboss_chinese_names_and_legacy_spelling_resolve_to_materials(self):
+        hunter = object.__new__(AnomalyHunter)
+        hunter.log_warning = Mock()
+        folder = Path(__file__).resolve().parents[1] / "assets" / "game" / "worldboss_item"
+        bosses = read_json_file(folder / "boss_names.json")
+        self.assertTrue(bosses)
+        for material, names in bosses.items():
+            with self.subTest(material=material):
+                self.assertEqual(hunter.migrate_target(names["zh_CN"]), material)
+                self.assertEqual(hunter.normalize_target(names["zh_CN"]), material)
+
+        self.assertEqual(hunter.normalize_target("围巢鸟"), "Nest Guard Fragment")
+        hunter.log_warning.assert_not_called()
+
     def test_load_config_migrates_saved_boss_even_if_save_fails(self):
         hunter = object.__new__(AnomalyHunter)
         hunter.default_config = {}
