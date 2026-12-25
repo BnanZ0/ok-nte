@@ -1,5 +1,6 @@
 import re
 import time
+import unicodedata
 
 from ok import Box, TaskDisabledException, WaitFailedException
 
@@ -8,6 +9,10 @@ from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.utils import game_filters as gf
 from src.utils import image_utils as iu
+
+
+def _normalize_target(text: str) -> str:
+    return "".join(unicodedata.normalize("NFKC", text).split())
 
 
 class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
@@ -171,23 +176,26 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
 
     def _select_date(self, target):
         target_box = None
-        if target == "":
+        pattern = _normalize_target(target)
+        if not pattern:
             self.log_info("默认使用顶部可选目标")
             target_box = self._top_selectable_target()
         else:
             pages = 20
             page_scroll = 19
-            match = re.compile(target, re.IGNORECASE)
+            match = re.compile(pattern, re.IGNORECASE)
+            candidates = []
             scroll_at = (0.8391, 0.5333)
             snap_box = self.box_of_screen(0.7234, 0.5463, 0.7714, 0.8741)
 
             for page in range(pages):
                 search_box = self.box_of_screen(0.772, 0.228, 0.914, 0.905)
-                target_boxes = self.ocr(
-                    box=search_box, frame_processor=gf.isolate_text_to_black, match=match, log=True
+                names = self.ocr(box=search_box, frame_processor=gf.isolate_text_to_black, log=True)
+                candidates.extend(box.name for box in names)
+                name_box = next(
+                    (box for box in names if match.search(_normalize_target(box.name))), None
                 )
-                if target_boxes:
-                    name_box = target_boxes[0]
+                if name_box:
                     loc_y = name_box.y + name_box.height
                     boxes = self._find_selectable_target()
                     for box in boxes:
@@ -209,6 +217,10 @@ class CinemaDateTask(NTEOneTimeTask, BaseNTETask):
             else:
                 self.log_info(f"已滚动 {page + 1} 次, 达到滚动上限")
 
+            if not target_box:
+                self.log_info(
+                    f"未选中指定约会目标, OCR 候选名称: {list(dict.fromkeys(candidates))}"
+                )
             if not target_box and self.config.get(self.CONF_TARGET_FALLBACK, True):
                 self.log_info("尝试使用顶部可选目标")
                 fallback_scroll = page_scroll if page else -page_scroll
