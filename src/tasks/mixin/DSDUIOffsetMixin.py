@@ -6,7 +6,7 @@ from src.Labels import Labels
 
 
 class DSDUIOffsetMixin:
-    """999 夜 HUD 右移的临时补丁, 官方修复后移除本类及 DSDFarmTask 的继承。"""
+    """999 夜 HUD 右移的临时补丁, 官方修复后移除本类及 DSDFarmTask 和 AutoCombatTask 的继承。"""
 
     _HEALTH_SLASH_VARIANCE = 0.025
     _CHAR_TEXT_VARIANCE = 0.016

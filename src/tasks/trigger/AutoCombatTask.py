@@ -1,6 +1,7 @@
 from ok import Logger, TriggerTask
 
 from src.combat.BaseCombatTask import BaseCombatTask, NotInCombatException
+from src.tasks.mixin.DSDUIOffsetMixin import DSDUIOffsetMixin
 from src.ui.icons import task_icon
 from src.utils import html_format as html
 
@@ -18,7 +19,7 @@ EN_INST = html.join(
 )
 
 
-class AutoCombatTask(BaseCombatTask, TriggerTask):
+class AutoCombatTask(DSDUIOffsetMixin, BaseCombatTask, TriggerTask):  # type: ignore
     CONF_USE_ULT = "使用终结技"
     CONF_AUTO_TARGET = "自动目标"
     CONF_COMBAT_START_PRIORITY = "启用开战优先级"
@@ -52,6 +53,8 @@ class AutoCombatTask(BaseCombatTask, TriggerTask):
         super().switch_to_combat_start_char()
 
     def run(self):
+        super().run()
+
         if not self.scene.is_in_team(self.is_in_team):
             return
 

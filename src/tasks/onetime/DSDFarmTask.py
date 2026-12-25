@@ -3,8 +3,8 @@ from ok import TaskDisabledException
 from src.combat.BaseCombatTask import BaseCombatTask
 from src.Labels import Labels
 from src.tasks.BaseNTETask import Box
+from src.tasks.mixin.DSDUIOffsetMixin import DSDUIOffsetMixin
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
-from src.tasks.onetime.DSDUIOffsetMixin import DSDUIOffsetMixin
 from src.ui.icons import task_icon
 from src.utils import html_format as html
 
