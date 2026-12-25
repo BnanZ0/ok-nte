@@ -107,11 +107,11 @@ wheels = [
 
 [[package]]
 name = "comtypes"
-version = "1.5.0"
+version = "1.5.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/21/cf/cd2f9e605c258d216ae48d86918ecff5bc652de338e090df3df4cd5d0d27/comtypes-1.5.0.tar.gz", hash = "sha256:831ddb867bc17bc89cac525b4f32132ebd4bef1ffe6432406ec9f5d858c1a122", size = 289180, upload-time = "2026-11-09T22:42:37.287Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f4/22/9513b041bbac70e0690a64dbb498996c7be746adf5ed9c3fb688ed45d96c/comtypes-1.5.1.tar.gz", hash = "sha256:b0dad7f2e0d3112d0d0482b36070a994ecf78888f1aa57766cadad7cd90fb2c0", size = 324266, upload-time = "2026-12-23T13:45:37.041Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/89/dc/818b43a6766800973e1611aeaff55e20cb38e36f3c499db1795838675f44/comtypes-1.5.0-py3-none-any.whl", hash = "sha256:c648ed3b243b1eb3b7cb893a873d1b35104ca1c8922061f4b1efafeb255bacb5", size = 325563, upload-time = "2026-11-09T22:42:35.97Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/ea/5f07655b0001329174cb335eb57b6dc6b408c4a82c394f41539bdb618bb6/comtypes-1.5.1-py3-none-any.whl", hash = "sha256:364728c248bab2e5306739b008cebd203fc4d8293c5e3fc70d418e72a6c51be7", size = 364178, upload-time = "2026-12-23T13:45:36.13Z" },
 ]
 
 [[package]]
@@ -293,7 +293,7 @@ wheels = [
 
 [[package]]
 name = "mcp"
-version = "2.3.0"
+version = "2.4.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -311,22 +311,22 @@ dependencies = [
     { name = "typing-inspection" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9d/8d/e0d339616f4810e9051d4aba6887afab289ab1f81875fe908b606cdfd0e3/mcp-2.3.0.tar.gz", hash = "sha256:8b147a50441cf059dc88c684e0aeed3687f0aa0f39c6cde7b90330effd2b34d8", size = 4171955, upload-time = "2026-10-02T22:06:56.091Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b4/15/6cf6ac2bd3132052f1339f366a5684940083a291834ce973bd6cead7c083/mcp-2.4.1.tar.gz", hash = "sha256:9617ceb4193b1f6600c38749a71a5ec707fbc1201f8ae5bff2d951252eb5030d", size = 5019459, upload-time = "2026-12-23T00:59:14.592Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/20/d7/4a2878f128df729db3ca04e71bfce26405cc2e0c9ebe19c592feeb4c61b9/mcp-2.3.0-py3-none-any.whl", hash = "sha256:dd0c44c089d16453e8ae31a3877a0054d7a2314caaa81f5e0541b9b1734b2377", size = 368664, upload-time = "2026-10-02T22:06:52.119Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/76/065b985741857b145f8b3bec92548f39ae1781d52f58e21c583c5a34ca46/mcp-2.4.1-py3-none-any.whl", hash = "sha256:172d0b4eca9ec477363d66482792d4f94fffed40d63983403bf4ed9d179f0681", size = 515883, upload-time = "2026-12-23T00:59:11.54Z" },
 ]
 
 [[package]]
 name = "mcp-types"
-version = "2.3.0"
+version = "2.4.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9e/2d/7c251e34207f6c51000312fc8839111ac45cfe02023f90b44e7f1051dd8e/mcp_types-2.3.0.tar.gz", hash = "sha256:d1e46549edb35ee19a94940fcee6d1addd7e589ab7ea92dda83f5d84781fc362", size = 65898, upload-time = "2026-10-02T22:06:57.863Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7b/c6/7826eabde68c0a74093477d0f07d81b418ceaa49812a5e19d8745c017af9/mcp_types-2.4.1.tar.gz", hash = "sha256:330e190ecf6bf41386cf101fd275545f68479887c2c44d622658d749b367295a", size = 66594, upload-time = "2026-12-23T00:59:16.183Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ce/48/32583066b155bb5d4507e7887dc88ee23118cc4de8e2a12870c49719e2a8/mcp_types-2.3.0-py3-none-any.whl", hash = "sha256:968efdbdaedfab06adae40d378a34395f1090c5921d4be3c9cde283aaf76d91d", size = 69108, upload-time = "2026-10-02T22:06:54.099Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/d4/f2a4bf200fc0511a73e198e621ff197f4a851df90f4b9bc1d4afa5beb6ae/mcp_types-2.4.1-py3-none-any.whl", hash = "sha256:7de6ba58ee5448a5609e7b78781c84bea90d6dbf624eaee0f62ff1adc8be8f3a", size = 69836, upload-time = "2026-12-23T00:59:13.373Z" },
 ]
 
 [[package]]
@@ -435,10 +435,10 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "comtypes", specifier = ">=1.5.0" },
+    { name = "comtypes", specifier = ">=1.5.1" },
     { name = "librosa", specifier = ">=1.0.1" },
     { name = "mido", specifier = ">=1.3.3" },
-    { name = "ok-script", extras = ["ocr", "qt"], specifier = "==3.0.33" },
+    { name = "ok-script", extras = ["ocr", "qt"], specifier = "==3.0.34" },
     { name = "onnxocr-ppocrv6", specifier = "==0.0.3" },
     { name = "opencc", specifier = ">=1.4.2" },
     { name = "opencv-python", specifier = ">=5.0.0.93" },
@@ -453,7 +453,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "mcp", specifier = "==2.3.0" },
+    { name = "mcp", specifier = "==2.4.1" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "polib", specifier = ">=1.2.0" },
     { name = "pyinstaller", specifier = "==6.22.3" },
@@ -475,7 +475,7 @@ wheels = [
 
 [[package]]
 name = "ok-script"
-version = "3.0.33"
+version = "3.0.34"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mouse" },
@@ -489,10 +489,10 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a6/39/c88db48d43cf3eb42f669be6d5faa82599136fa7f13dfb329b4637347b5b/ok_script-3.0.33.tar.gz", hash = "sha256:328ba82c1dbf66daf14bbd45245ce39dcb50f627ebaa6f0e045ff7a9b2c3afa9", size = 1439645, upload-time = "2026-12-22T10:23:05.954Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7a/2e/f370a73fd168276f8f40a556ed596b74d10ab01a245b6f1ada0373567377/ok_script-3.0.34.tar.gz", hash = "sha256:2d6608e0ee0cd502e55f6c2b965e350ab423d3ed1c82ee4f0dddecebfe2c607b", size = 1440885, upload-time = "2026-12-23T03:34:17.323Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b7/c7/d21d2c132b28ebb42c119790673d3993e06fa0cab4bb70bad7e5790f3e66/ok_script-3.0.33-cp312-cp312-win_amd64.whl", hash = "sha256:7a48ec81c7fb1e1ac96012e3de2da8f73a28f8f49609d96cc6df667cfd2e9d5b", size = 1155822, upload-time = "2026-12-22T10:23:00.937Z" },
-    { url = "https://files.pythonhosted.org/packages/7d/ba/68f3a8ed8899cee9bb01a8ea2505a0959f14c43df774edbc7156c90e9737/ok_script-3.0.33-py3-none-any.whl", hash = "sha256:88c5ce4c28832131f176dde7fd40f97e49fb91bdcd5f0d40a28c94e5ddf83e1c", size = 993383, upload-time = "2026-12-22T10:23:05.009Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/4a/f7840cb5a4a607f3e48f305a300d9116326f9c33aed33b631f2658890823/ok_script-3.0.34-cp312-cp312-win_amd64.whl", hash = "sha256:5b394850b0bf29759e2b69c8282997088024b2469f6f564d32827a94e67f9c85", size = 1156090, upload-time = "2026-12-23T03:34:12.942Z" },
+    { url = "https://files.pythonhosted.org/packages/41/a8/9ef21236c2b2b72e32fc0c5109871bf28723e79008ecfbe88a1867fbb014/ok_script-3.0.34-py3-none-any.whl", hash = "sha256:b544a8ac5d5d691f64ced2b0977c5822dc47a5f9b2e31aa1b3d720b31284655f", size = 993663, upload-time = "2026-12-23T03:34:16.3Z" },
 ]
 
 [package.optional-dependencies]
