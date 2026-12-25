@@ -55,8 +55,9 @@ class NTEScene(BaseScene):
     def is_in_team(self, fun):
         if self._is_in_team is None:
             self._is_in_team = fun()
-            if self._is_in_team is not self._is_in_team_record.get("state"):
-                self._is_in_team_record["state"] = self._is_in_team
+            state = bool(self._is_in_team)
+            if state is not self._is_in_team_record["state"]:
+                self._is_in_team_record["state"] = state
                 self._is_in_team_record["timestamp"] = clock.now()
         return self._is_in_team
 

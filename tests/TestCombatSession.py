@@ -4,12 +4,14 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from ok import Box
 from ok.task.exceptions import FinishedException, TaskDisabledException
 
 from src.char.BaseChar import BaseChar
 from src.char.core.CharRegistry import CharRegistry
 from src.combat.BaseCombatTask import BaseCombatTask, NotInCombatException, SleepCheckSkip
 from src.combat.planner import CombatPlanner
+from src.scene.NTEScene import NTEScene
 from src.tasks.onetime.DSDFarmTask import DSDFarmTask
 from src.utils.clock import TimePoint
 
@@ -31,6 +33,36 @@ class TestCombatSession(unittest.TestCase):
         task.get_current_char = lambda raise_exception=False: task.current_char
         task.click = lambda *_args, **_kwargs: None
         return task
+
+    def test_team_settle_delay_tracks_visibility_changes_across_frames(self):
+        task = self._task()
+        task.scene = scene = NTEScene()
+        task.sleep = Mock()
+        task.is_in_team = lambda: Box(100, 100, 10, 20)
+        task._update_char_ui_offset = lambda: [Box(200, 100, 10, 20), None, None, None]
+        task.get_current_char_index = lambda char_count: 0
+
+        with patch.object(task.clock, "now", return_value=TimePoint(10)) as now:
+            first = scene.is_in_team(task.is_in_team)
+            self.assertIsInstance(first, Box)
+            self.assertIs(scene.is_in_team(task.is_in_team), first)
+
+            scene.reset()
+            now.return_value = TimePoint(11)
+            self.assertIsNot(scene.is_in_team(task.is_in_team), first)
+            self.assertEqual(scene.get_is_in_team_record(), (True, TimePoint(10)))
+            self.assertEqual(task.in_team(), (True, 0, 1))
+            task.sleep.assert_not_called()
+
+            scene.reset()
+            self.assertIsNone(scene.is_in_team(lambda: None))
+            self.assertEqual(scene.get_is_in_team_record(), (False, TimePoint(11)))
+            scene.reset()
+            now.return_value = TimePoint(12)
+            scene.is_in_team(task.is_in_team)
+            now.return_value = TimePoint(12.25)
+            self.assertEqual(task.in_team(), (True, 0, 1))
+            task.sleep.assert_called_once_with(0.25)
 
     def test_begin_combat_session_switches_once_and_records_start_char(self):
         task = self._task()
