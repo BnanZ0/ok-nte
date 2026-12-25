@@ -87,8 +87,9 @@ class DailyClaimTask(BaseStaminaTask):
             block=True,
         )
         self.sleep(1)
-        if self.find_one(Labels.f1_activity_mission):
-            self.operate_click(0.2348, 0.7653)
+
+        if claim := self.find_one(Labels.f1_activity_mission, box=Labels.box_f1_activity_claim):
+            self.operate_click(claim)
             self.sleep(2)
 
         self.ocr_daily_activity()

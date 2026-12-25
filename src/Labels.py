@@ -17,6 +17,7 @@ class Labels(str, Enum):
     box_char_2 = 'box_char_2'
     box_char_3 = 'box_char_3'
     box_char_4 = 'box_char_4'
+    box_f1_activity_claim = 'box_f1_activity_claim'
     box_f1_activity_reward = 'box_f1_activity_reward'
     box_house_list_snapshot = 'box_house_list_snapshot'
     box_house_preview_snapshot = 'box_house_preview_snapshot'
