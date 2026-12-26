@@ -471,7 +471,9 @@ class TestCustomChar(TaskTestCase):
                 self.manager.resolve_team([a, ""], builtin_fallback=True),
                 ("", ["builtin:zero", None]),
             )
-        self.assertEqual(self.manager.resolve_team([a], builtin_fallback=True), ("", [""]))
+        self.assertEqual(self.manager.resolve_team([a], builtin_fallback=True), ("external", [""]))
+        self._preset("empty_second", [(a, "")])
+        self.assertEqual(self.manager.resolve_team([a], builtin_fallback=False), ("external", [None]))
 
     def test_load_team_switches_presets_without_changing_personal_combo(self):
         combo = self.manager.add_combo("personal", "skill")
@@ -486,9 +488,24 @@ class TestCustomChar(TaskTestCase):
         task.get_global_config.return_value = options
 
         def load(*members):
-            results = [(bool(cid), cid, 0.95) for cid in members]
-            with patch.object(self.manager, "match_feature", side_effect=results):
-                return [char.impl_id for char in BaseCombatTask._load_team(task, len(members))]
+            def get_box(index):
+                box = MagicMock()
+                box.scale.return_value.crop_frame.return_value = members[index]
+                return box
+
+            def match(_task, cropped, target_char=None):
+                if target_char is not None:
+                    return (
+                        (True, cropped, 0.95)
+                        if cropped and cropped == target_char
+                        else (False, None, 0.0)
+                    )
+                return (bool(cropped), cropped or None, 0.95 if cropped else 0.0)
+
+            task.get_char_box.side_effect = get_box
+            with patch.object(self.manager, "match_feature", side_effect=match):
+                task.chars = BaseCombatTask._load_team(task, len(members))
+                return [char.impl_id for char in task.chars]
 
         self.assertEqual(load(b, a), ["builtin:iroi", "builtin:zero"])
         self.assertEqual(load(a, c), [combo, "builtin:nitsa"])

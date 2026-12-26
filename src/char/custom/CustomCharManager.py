@@ -815,7 +815,7 @@ class CustomCharManager:
         entries = {entry.impl_id: entry for entry in self._implementation_entries()}
         members = set(ids)
         name = ""
-        best = {}
+        best: dict[str, str] | None = None
         if ids and all(ids) and len(members) == len(ids):
             for preset in self.get_team_presets():
                 slots = [s for s in preset["slots"] if s["char_id"] or s["impl_id"]]
@@ -827,10 +827,11 @@ class CustomCharManager:
                     if (impl := slot["impl_id"])
                     and (impl in entries or self.is_custom_combo_exist(impl))
                 }
-                if len(overrides) > len(best):
+                if best is None or len(overrides) > len(best):
                     name, best = preset["name"], overrides
                     if len(best) == len(ids):
                         break
+        best = best or {}
 
         if builtin_fallback:
             builtins = {e.char_cls: e.impl_id for e in entries.values() if e.source == "builtin"}
