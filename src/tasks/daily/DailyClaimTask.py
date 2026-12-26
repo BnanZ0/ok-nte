@@ -97,8 +97,7 @@ class DailyClaimTask(BaseStaminaTask):
         if target := self.get_activity_reward_box():
             self.wait_until(
                 lambda: not self.find_one(Labels.f1_activity_panel),
-                pre_action=lambda: self.operate_click(target, interval=1),
-                raise_if_not_found=True,
+                pre_action=lambda: self.operate_click(target, interval=1)
             )
             self.sleep(0.5)
             self.wait_until(
