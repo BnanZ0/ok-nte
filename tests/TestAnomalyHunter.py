@@ -91,6 +91,18 @@ class TestAnomalyHunterClaimFallback(unittest.TestCase):
             self._run_claim_wait(hunter, daily=True, outcomes=[], cancelled=True)
         hunter.operate_click.assert_not_called()
 
+    def test_daily_cancellation_after_click_is_not_a_timeout(self):
+        hunter = self._make_hunter(keep_reward_dungeon=None)
+
+        def request_exit(*args, **kwargs):
+            hunter._executor.exit_event.is_set.return_value = True
+
+        hunter.operate_click.side_effect = request_exit
+        with self.assertRaises(TaskDisabledException):
+            self._run_claim_wait(hunter, daily=True, outcomes=[[]])
+        hunter.operate_click.assert_called_once()
+        hunter.start_hunter_attempt.assert_called_once()
+
     def test_daily_failed_route_before_click_can_retry(self):
         hunter = self._make_hunter(keep_reward_dungeon=None)
         hunter.walk_to_boss_treasure.side_effect = [False, True]

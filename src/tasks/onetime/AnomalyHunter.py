@@ -426,6 +426,9 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
             raise TaskDisabledException()
         click_claim()
         if not self.wait_until(self.is_in_team):
+            self.executor.check_enabled()
+            if self.exit_is_set():
+                raise TaskDisabledException()
             raise RuntimeError("未确认日常追猎领奖结果, 停止本轮追猎")
         return True
 
