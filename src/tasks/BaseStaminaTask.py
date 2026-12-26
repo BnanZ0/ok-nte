@@ -58,11 +58,14 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
             action=action, reset_action=self.ensure_main, raise_if_failed=True
         )
 
-    def ocr_daily_activity(self) -> int | None:
+    def ocr_daily_activity(self, *, frame=None) -> int | None:
         activity_re = re.compile(r"(\d+)")
         activity_box = self.box_of_screen(0.184, 0.188, 0.256, 0.255, name="activity", hcenter=True)
         activity = self.ocr(
-            box=activity_box, match=activity_re, frame_processor=gf.isolate_dialog_to_black
+            box=activity_box,
+            match=activity_re,
+            frame_processor=gf.isolate_dialog_to_black,
+            frame=frame,
         )
         daily_activity = None
         if activity and (match := activity_re.search(activity[0].name)):

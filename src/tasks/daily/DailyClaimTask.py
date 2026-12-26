@@ -1,4 +1,5 @@
 from ok import (
+    Box,
     CannotFindException,
     TaskDisabledException,
     WaitFailedException,
@@ -15,6 +16,8 @@ class DailyClaimTask(BaseStaminaTask):
     CONF_CLAIM_MAIL = "邮件"
     CONF_CLAIM_ACTIVITY = "活跃度奖励"
     CONF_CLAIM_BATTLE_PASS = "环期任务奖励"
+    ACTIVITY_TIMEOUT = 12.0
+    ACTIVITY_POLL_INTERVAL = 0.2
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -86,30 +89,89 @@ class DailyClaimTask(BaseStaminaTask):
             lambda: self.scroll(0.2379, 0.7285, 200),
             block=True,
         )
-        self.sleep(1)
+        timer = self.clock.timer(timeout=self.ACTIVITY_TIMEOUT)
+        popup_box = self.box_of_screen(0.42, 0.22, 0.58, 0.46, name="activity_reward_popup")
+        mission_clicked = reward_clicked = False
+        next_escape = 0.0
+        last_frame = None
+        status = "等待活跃度面板"
+        for frame in self._activity_frames(timer):
+            if frame is None:
+                status = "未获取到画面"
+                continue
+            last_frame = frame
+            if self.find_one(Labels.reward_popup, box=popup_box, frame=frame):
+                status = "等待获得物品弹窗关闭"
+                if timer.elapsed() >= next_escape and not timer.expired():
+                    self.send_key("esc")
+                    next_escape = timer.elapsed() + 1.0
+                continue
+            if not self.find_one(Labels.f1_activity_panel, frame=frame):
+                status = "等待活跃度面板"
+                continue
 
-        if claim := self.find_one(Labels.f1_activity_mission, box=Labels.box_f1_activity_claim):
-            self.operate_click(claim)
-            self.sleep(2)
+            # 任务卡和宝箱各点一次即可领取同类奖励, 动画期间只刷新画面。
+            if not mission_clicked and not reward_clicked:
+                claim = self.find_one(
+                    Labels.f1_activity_mission, box=Labels.box_f1_activity_claim, frame=frame
+                )
+                if claim and not timer.expired():
+                    self.operate_click(claim)
+                    mission_clicked = True
+                    status = "等待任务卡领取结果"
+                    continue
 
-        self.ocr_daily_activity()
-        target = self.get_activity_reward_box()
-        if not target:
-            if self.find_one(Labels.f1_activity_claimed, box=Labels.box_f1_activity_reward):
-                self.log_info("活跃度奖励已领取")
+            # 领奖动画下仍可能匹配到面板图标, 必须在同一帧确认活跃度和每一档。
+            activity = self.ocr_daily_activity(frame=frame)
+            status = f"活跃度 OCR={activity!r}"
+            if activity != self.DAILY_ACTIVITY_REQUIREMENT or timer.expired():
+                continue
+            missing = self._unconfirmed_activity_rewards(frame)
+            if not missing and not timer.expired():
+                self.log_info(f"活跃度 100 且五档均已领取, 用时 {timer.elapsed():.2f}s")
                 return True
-            self.log_error("无法找到活跃度奖励领取框")
-            return False
-        self.wait_until(
-            lambda: not self.get_activity_reward_box(),
-            pre_action=lambda: self.operate_click(target, interval=1),
-        )
-        self.sleep(1)
-        return True
+            status = f"活跃度 100, 未确认档位={missing}"
+            if not reward_clicked:
+                target = self.get_activity_reward_box(frame=frame)
+                if target and not timer.expired():
+                    self.operate_click(target)
+                    reward_clicked = True
 
-    def get_activity_reward_box(self):
+        self.log_error(f"活跃度领奖超时 ({timer.elapsed():.2f}s), {status}")
+        if last_frame is not None:
+            height, width = last_frame.shape[:2]
+            panel = last_frame[
+                round(height * 0.15) : round(height * 0.85),
+                round(width * 0.12) : round(width * 0.93),
+            ]
+            self.screenshot("activity_claim_timeout", frame=panel.copy())
+        return False
+
+    def _activity_frames(self, timer):
+        while not timer.expired():
+            frame = self.executor.next_frame(time_out=min(0.5, timer.remaining()))
+            if timer.expired():
+                break
+            yield frame
+            if not timer.expired():
+                self.sleep(min(self.ACTIVITY_POLL_INTERVAL, timer.remaining()))
+
+    def _unconfirmed_activity_rewards(self, frame) -> list[int]:
         box = self.get_box_by_name(Labels.box_f1_activity_reward)
-        mask = iu.binarize_bgr_by_brightness(self.frame, threshold=245, to_bgr=False)
+        missing = []
+        for index in range(5):
+            left = box.x + round(box.width * index / 5)
+            right = box.x + round(box.width * (index + 1) / 5)
+            slot = Box(left, box.y, right - left, box.height)
+            if not self.find_one(Labels.f1_activity_claimed, box=slot, frame=frame):
+                missing.append((index + 1) * 20)
+        return missing
+
+    def get_activity_reward_box(self, *, frame=None):
+        box = self.get_box_by_name(Labels.box_f1_activity_reward)
+        if frame is None:
+            frame = self.frame
+        mask = iu.binarize_bgr_by_brightness(frame, threshold=245, to_bgr=False)
         mask = iu.morphology_mask(mask, kernel_size=7, to_bgr=True)
         reward_boxes = find_color_rectangles(
             mask, color_range=text_white_color, min_width=10, min_height=10, box=box, threshold=0.6
