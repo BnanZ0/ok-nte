@@ -2068,3 +2068,21 @@ msgstr ""
 
 msgid "今日暂无可重置的日常记录"
 msgstr ""
+
+msgid "自动匹配队伍方案"
+msgstr ""
+
+msgid "未匹配时"
+msgstr ""
+
+msgid "角色当前出招表"
+msgstr ""
+
+msgid "内置出招表"
+msgstr ""
+
+msgid "忽略站位, 固定方案优先。同阵容优先选有效出招表最多的方案, 数量相同取首个。"
+msgstr ""
+
+msgid "未匹配时使用内置出招表"
+msgstr ""

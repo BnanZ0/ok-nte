@@ -33,6 +33,15 @@ key_config_option = ConfigOption(
     },
 )
 
+team_matching_config_option = ConfigOption(
+    "_team_matching",
+    {"enabled": False, "builtin_fallback": False},
+    config_description={
+        "enabled": "自动匹配队伍方案",
+        "builtin_fallback": "未匹配时使用内置出招表",
+    },
+)
+
 monthly_card_config_option = ConfigOption(
     "Monthly Card Config",
     {"Check Monthly Card": True, "Monthly Card Time": 5},
@@ -117,6 +126,7 @@ config = {
     "config_folder": "configs",  # 最好不要修改
     "global_configs": [
         key_config_option,
+        team_matching_config_option,
         monthly_card_config_option,
         sound_trigger_config_option,
         cursor_sync_config_option,

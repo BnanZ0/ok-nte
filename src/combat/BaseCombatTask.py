@@ -14,7 +14,12 @@ from ok.task.exceptions import FinishedException, TaskDisabledException
 
 from src import text_white_color
 from src.char.BaseChar import BaseChar, Element
-from src.char.core.CharFactory import get_char_by_id, get_char_by_impl_id, get_char_by_pos
+from src.char.core.CharFactory import (
+    get_char_by_id,
+    get_char_by_impl_id,
+    get_char_by_pos,
+    identify_char,
+)
 from src.char.core.CharRegistry import char_registry
 from src.char.custom.CustomCharManager import CustomCharManager
 from src.combat.CombatCheck import CombatCheck
@@ -1075,6 +1080,30 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
             for message in sorted(messages - previous):
                 self._notify_external_error(message)
 
+    def _load_team(self, count: int) -> list["BaseChar"]:
+        manager = CustomCharManager()
+        fixed = manager.get_fixed_team()
+        options = self.get_global_config("_team_matching")
+        if fixed["enabled"] or not options["enabled"]:
+            slots = fixed["slots"] if fixed["enabled"] else []
+            return [self._do_load_char(i, slots) for i in range(count)]
+
+        frame = self.frame
+        matches = []
+        for i in range(count):
+            crop = self.get_char_box(i).scale(1.1, 1.1).crop_frame(frame)
+            matches.append(identify_char(self, manager, crop, safe_get(self.chars, i)))
+        name, overrides = manager.resolve_team(
+            [cid for cid, _ in matches], builtin_fallback=options["builtin_fallback"]
+        )
+        self.log_info(f"Auto team preset: {name or 'no match'}")
+        return [
+            get_char_by_id(self, i, cid, confidence=sim, impl_id=overrides[i])
+            if cid
+            else BaseChar(self, i, char_id="unknown")
+            for i, (cid, sim) in enumerate(matches)
+        ]
+
     def _load_chars(self) -> bool:
         ret = False
         timer = self.clock.timer(precise=True)
@@ -1089,15 +1118,10 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
         self.log_info(f"load_chars count {count} current_index {current_index}")
 
         self.clear_element_reactions()
-        fixed_team = CustomCharManager().get_fixed_team()
-        fixed_slots = fixed_team.get("slots", []) if fixed_team.get("enabled", False) else []
-        new_chars = []
-        indices_to_detect = []
-        for i in range(count):
-            char = self._do_load_char(i, fixed_slots)
-            new_chars.append(char)
-            if char.element is Element.DEFAULT:
-                indices_to_detect.append(i)
+        new_chars = self._load_team(count)
+        indices_to_detect = [
+            i for i, char in enumerate(new_chars) if char.element is Element.DEFAULT
+        ]
 
         if indices_to_detect:
             detected_elements = self.load_chars_element(indices_to_detect)

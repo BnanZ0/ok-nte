@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Literal
 
 from ok import og
-from ok.ui.qt.kit import Button, Card, Dialog, Label, theme
+from ok.ui.qt.kit import Button, Card, ComboBox, Dialog, Label, Switch, theme
 from ok.ui.qt.kit import icon as kit_icon
 from ok.ui.qt.widget.CustomTab import CustomTab
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
@@ -635,6 +635,56 @@ class TeamManagerTab(CustomTab):
             self.cards_layout.addWidget(card)
         self.vbox.addLayout(self.cards_layout)
 
+    def _add_matching_options(self) -> None:
+        row = QHBoxLayout()
+        label = self.tr("自动匹配队伍方案")
+        row.addWidget(Label(label, parent=self.view))
+        self._matching_bound = False
+        self.auto_match = Switch(parent=self.view)
+        self.auto_match.setAccessibleName(label)
+        self.auto_match.setToolTip(
+            self.tr("忽略站位, 固定方案优先。同阵容优先选有效出招表最多的方案, 数量相同取首个。")
+        )
+        self.auto_match.setEnabled(False)
+        row.addWidget(self.auto_match)
+        row.addStretch(1)
+        fallback = self.tr("未匹配时")
+        row.addWidget(Label(fallback, parent=self.view))
+        self.match_fallback = ComboBox(
+            [self.tr("角色当前出招表"), self.tr("内置出招表")], parent=self.view
+        )
+        self.match_fallback.setAccessibleName(fallback)
+        self.match_fallback.setEnabled(False)
+        row.addWidget(self.match_fallback)
+        self.vbox.addLayout(row)
+
+    def _bind_matching_options(self) -> None:
+        if self.executor is None or self._matching_bound:
+            return
+        config = self.executor.global_config.get_config("_team_matching")
+        self._matching_bound = True
+        self.auto_match.setChecked(config["enabled"])
+        self.auto_match.setEnabled(True)
+        self.match_fallback.setCurrentIndex(int(config["builtin_fallback"]))
+        self.match_fallback.setEnabled(config["enabled"])
+
+        def save(key, value):
+            def write():
+                config[key] = value
+
+            def saved(_):
+                self.auto_match.setEnabled(True)
+                self.match_fallback.setEnabled(self.auto_match.isChecked())
+
+            self.auto_match.setEnabled(False)
+            self.match_fallback.setEnabled(False)
+            self._start_background_call(write, saved, finish_before_exit=True)
+
+        self.auto_match.toggled.connect(lambda on: save("enabled", on))
+        self.match_fallback.currentIndexChanged.connect(
+            lambda index: save("builtin_fallback", index == 1)
+        )
+
     def _add_preset_section(self) -> None:
         header = QHBoxLayout()
         header.setSpacing(8)
@@ -649,6 +699,7 @@ class TeamManagerTab(CustomTab):
         header.addWidget(self.preset_info_btn)
         header.addStretch(1)
         self.vbox.addLayout(header)
+        self._add_matching_options()
 
         content = QHBoxLayout()
         content.setSpacing(16)
@@ -1003,6 +1054,7 @@ class TeamManagerTab(CustomTab):
         super().showEvent(event)
         if self._disposed:
             return
+        self._bind_matching_options()
         self.reload_preset_options()
         QTimer.singleShot(0, self._scroll_to_top)
 

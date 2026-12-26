@@ -81,25 +81,24 @@ def get_char_by_impl_id(task: "BaseCombatTask", index: int, impl_id: str, confid
 
 
 def get_char_by_pos(task: "BaseCombatTask", box: "Box", index: int, old_char: BaseChar | None):
-    # Retrieve CustomCharManager and test match
     from src.char.custom.CustomCharManager import CustomCharManager
 
     manager = CustomCharManager()
-    cropped = box.crop_frame(task.frame)
-    # Fast path check: if we already have an old_char, specifically test its matching only
-    if old_char and old_char.confidence > 0.8:
-        is_match, match_id, sim = manager.match_feature(task, cropped, target_char=old_char.char_id)
-        if is_match and match_id == old_char.char_id:
-            return _build_char_instance(task, index, match_id, sim, manager)
-
-    # Perform Full DB Scan using the memory-cached match_feature
-    is_match, match_id, sim = manager.match_feature(task, cropped)
-
-    if is_match and match_id:
-        return _build_char_instance(task, index, match_id, sim, manager)
-
+    char_id, sim = identify_char(task, manager, box.crop_frame(task.frame), old_char)
+    if char_id:
+        return _build_char_instance(task, index, char_id, sim, manager)
     task.log_info(f"No match found for char {index + 1} set as default char")
     return BaseChar(task, index, char_id="unknown")
+
+
+def identify_char(task, manager, cropped, old_char: BaseChar | None) -> tuple[str, float]:
+    """Identify a portrait before choosing any combat implementation."""
+    if old_char and old_char.confidence > 0.8:
+        ok, char_id, sim = manager.match_feature(task, cropped, target_char=old_char.char_id)
+        if ok and char_id == old_char.char_id:
+            return char_id, sim
+    ok, char_id, sim = manager.match_feature(task, cropped)
+    return (char_id, sim) if ok and char_id else ("", 0.0)
 
 
 def get_char_feature_by_pos(

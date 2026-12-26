@@ -1842,3 +1842,21 @@ msgstr "Uma tarefa está iniciando, na fila ou em execução. Tente limpar o reg
 
 msgid "今日暂无可重置的日常记录"
 msgstr "Não há registros de rotinas de hoje para limpar."
+
+msgid "自动匹配队伍方案"
+msgstr "Detectar equipe"
+
+msgid "未匹配时"
+msgstr "Sem correspondência"
+
+msgid "角色当前出招表"
+msgstr "Combos atuais"
+
+msgid "内置出招表"
+msgstr "Combos integrados"
+
+msgid "忽略站位, 固定方案优先。同阵容优先选有效出招表最多的方案, 数量相同取首个。"
+msgstr "A ordem é ignorada e a equipe fixa tem prioridade. Para a mesma equipe, usa a predefinição com mais combos válidos. Em caso de empate, usa a primeira."
+
+msgid "未匹配时使用内置出招表"
+msgstr "Usar combos integrados se não houver correspondência"

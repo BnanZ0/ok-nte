@@ -2099,3 +2099,21 @@ msgstr "Hay una tarea iniciándose, en cola o en ejecución. Intenta borrar el r
 
 msgid "今日暂无可重置的日常记录"
 msgstr "No hay registros de rutinas de hoy que borrar."
+
+msgid "自动匹配队伍方案"
+msgstr "Detectar equipo"
+
+msgid "未匹配时"
+msgstr "Sin coincidencia"
+
+msgid "角色当前出招表"
+msgstr "Combos actuales"
+
+msgid "内置出招表"
+msgstr "Combos integrados"
+
+msgid "忽略站位, 固定方案优先。同阵容优先选有效出招表最多的方案, 数量相同取首个。"
+msgstr "Se ignora el orden y se prioriza el equipo fijo. Para el mismo equipo se elige el ajuste con más combos válidos. En caso de empate se usa el primero."
+
+msgid "未匹配时使用内置出招表"
+msgstr "Usar combos integrados si no hay coincidencia"

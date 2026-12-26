@@ -2099,3 +2099,21 @@ msgstr "A task is starting, queued, or running. Try resetting today's routine re
 
 msgid "今日暂无可重置的日常记录"
 msgstr "There are no routine records to reset today."
+
+msgid "自动匹配队伍方案"
+msgstr "Auto-match team presets"
+
+msgid "未匹配时"
+msgstr "Fallback"
+
+msgid "角色当前出招表"
+msgstr "Current combos"
+
+msgid "内置出招表"
+msgstr "Built-in combos"
+
+msgid "忽略站位, 固定方案优先。同阵容优先选有效出招表最多的方案, 数量相同取首个。"
+msgstr "Slot order is ignored. Fixed presets take priority. For identical lineups, prefer the most valid combos, then the first preset."
+
+msgid "未匹配时使用内置出招表"
+msgstr "Use built-in combos when no preset matches"
