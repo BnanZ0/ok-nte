@@ -408,11 +408,22 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
             time_out=5,
         ):
             self.log_info("发现奖励领取页面，领取奖励")
-            if self.wait_until(
-                self.is_in_team,
-                pre_action=lambda: self.operate_click(0.609, 0.659, after_sleep=2),
-            ):
+            # wait_until runs pre_action on every frame. After a daily claim, a
+            # delayed return to the team is not permission to spend another 60.
+            daily = self.CONF_STAMINA_TARGET in self.config
+            clicked = False
+
+            def click_claim():
+                nonlocal clicked
+                if daily and clicked:
+                    return
+                self.operate_click(0.609, 0.659, after_sleep=2)
+                clicked = True
+
+            if self.wait_until(self.is_in_team, pre_action=click_claim):
                 return True
+            if daily and clicked:
+                raise RuntimeError("未确认日常追猎领奖结果, 停止本轮追猎")
         return self._handle_claim_failure()
 
     def _handle_claim_failure(self):
