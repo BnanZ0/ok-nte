@@ -411,6 +411,7 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
             if self.wait_until(
                 self.is_in_team,
                 pre_action=lambda: self.operate_click(0.609, 0.659, after_sleep=2),
+                time_out=12,
             ):
                 return True
         return self._handle_claim_failure()
