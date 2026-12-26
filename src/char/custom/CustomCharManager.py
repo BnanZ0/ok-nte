@@ -847,9 +847,8 @@ class CustomCharManager:
     def clear_fixed_team_preset(self) -> bool:
         return self._db.clear_fixed_team_preset()
 
-    def get_fixed_team(self):
-        """Return the currently selected fixed team preset."""
-        return self._db.get_fixed_team()
+    def get_team_selection(self) -> dict:
+        return self._db.get_team_selection()
 
     def export_custom_data(self, zip_path: str | Path) -> bool:
         """Export custom-character data using a stable archive layout."""

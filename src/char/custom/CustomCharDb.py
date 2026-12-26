@@ -667,14 +667,11 @@ class CustomCharDb:
             self._commit_locked(dict(self._data, team_presets=self._presets_with_fixed(None)))
             return True
 
-    def get_fixed_team(self) -> dict:
+    def get_team_selection(self) -> dict:
         """Read the combat mode and fixed slots under the same lock."""
         with self._lock:
             preset = next((p for p in self._data["team_presets"] if p["is_fixed"]), None)
             return {
-                "enabled": preset is not None,
                 "auto_match": preset is None and self._data.get("auto_match_team", False),
-                "slots": [dict(slot) for slot in preset["slots"]]
-                if preset
-                else [{"char_id": "", "impl_id": ""} for _ in range(4)],
+                "fixed_slots": [dict(slot) for slot in preset["slots"]] if preset else [],
             }

@@ -1100,7 +1100,7 @@ class TeamManagerTab(CustomTab):
         preset = self._current_preset()
         self._loading_preset = True
         self._set_editor_enabled(preset is not None)
-        self.auto_match_action.setChecked(self.manager.get_fixed_team()["auto_match"])
+        self.auto_match_action.setChecked(self.manager.get_team_selection()["auto_match"])
         if preset is not None:
             self.preset_name_label.set_name(preset["name"])
             for index, row in enumerate(self.preset_rows):

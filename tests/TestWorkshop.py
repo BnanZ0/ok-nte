@@ -19,7 +19,7 @@ from ok.ui.qt.kit import Theme, theme
 from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QDialog, QToolButton, QWidget
 
-from src.char.core.CharFactory import get_char_by_impl_id
+from src.char.core.CharFactory import get_char_by_id
 from src.char.core.CharRegistry import char_registry
 from src.char.custom.CustomCharDb import CustomCharDb
 from src.char.custom.CustomCharManager import CustomCharManager
@@ -186,7 +186,7 @@ class TestWorkshop(unittest.TestCase):
         presets_before = self.manager.get_team_presets()
         characters_before = self.manager.get_all_characters()
         task = Mock(running=True)
-        running_char = get_char_by_impl_id(task, 0, impl_id)
+        running_char = get_char_by_id(task, 0, char_id="", impl_id=impl_id)
         task.chars = [running_char]
         updated = ArchiveContents(
             replace(contents.package, version="1.1.0"),
@@ -199,7 +199,7 @@ class TestWorkshop(unittest.TestCase):
         self.assertEqual(char_registry.get(impl_id).char_cls.revision, 2)
         self.assertIs(task.chars[0], running_char)
         self.assertEqual(running_char.revision, 1)
-        self.assertEqual(get_char_by_impl_id(task, 0, impl_id).revision, 2)
+        self.assertEqual(get_char_by_id(task, 0, char_id="", impl_id=impl_id).revision, 2)
         record = self.service.get_installations()[0]
         self.assertEqual(record.directory, "original_1.0.0")
         self.assertEqual(record.version, "1.1.0")
