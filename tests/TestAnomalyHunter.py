@@ -5,13 +5,13 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
-from ok import Box, CannotFindException, TaskDisabledException
+from ok import Box, CannotFindException
 from ok.util.file import read_json_file, write_json_file
 
 from src.combat.BaseCombatTask import TeamSurvivalStatus
 from src.scene.PositionMap import PositionMap
-from src.tasks.BaseStaminaTask import BaseStaminaTask
 from src.tasks.onetime.AnomalyHunter import AnomalyHunter
+from src.tasks.BaseStaminaTask import BaseStaminaTask
 from src.utils.game_templates import WORLDBOSS_ITEM
 
 
@@ -48,73 +48,6 @@ class TestAnomalyHunterClaimFallback(unittest.TestCase):
     def _run_hunter(self, hunter):
         with patch.object(BaseStaminaTask, "run"):
             hunter.run()
-
-    def _run_claim_wait(self, hunter, *, daily, outcomes, cancelled=False):
-        if daily:
-            hunter._executor = Mock()
-            hunter._executor.exit_event.is_set.return_value = cancelled
-            hunter.config[hunter.CONF_STAMINA_TARGET] = hunter.TASK_COST
-            hunter.resolve_stamina_target.return_value = hunter.TASK_COST
-        polls = iter(outcomes)
-
-        def wait(condition, *, pre_action=None, **kwargs):
-            if condition == hunter.is_claim_btn_ready:
-                return True
-            self.assertEqual(condition, hunter.is_in_team)
-            self.assertEqual(pre_action is None, daily)
-            for team_visible in next(polls):
-                if pre_action is not None:
-                    pre_action()
-                if team_visible:
-                    return True
-            return False
-
-        hunter.wait_until.side_effect = wait
-        return hunter.do_run()
-
-    def test_daily_claim_waits_without_clicking_again(self):
-        hunter = self._make_hunter(keep_reward_dungeon=None)
-        self.assertTrue(self._run_claim_wait(hunter, daily=True, outcomes=[[False, False, True]]))
-        hunter.operate_click.assert_called_once()
-        hunter.start_hunter_attempt.assert_called_once()
-
-    def test_daily_unknown_claim_cannot_start_another_hunt(self):
-        hunter = self._make_hunter(keep_reward_dungeon=None)
-        with self.assertRaisesRegex(RuntimeError, "未确认"):
-            self._run_claim_wait(hunter, daily=True, outcomes=[[False], [True]])
-        hunter.operate_click.assert_called_once()
-        hunter.start_hunter_attempt.assert_called_once()
-
-    def test_daily_cancelled_before_claim_does_not_click(self):
-        hunter = self._make_hunter(keep_reward_dungeon=None)
-        with self.assertRaises(TaskDisabledException):
-            self._run_claim_wait(hunter, daily=True, outcomes=[], cancelled=True)
-        hunter.operate_click.assert_not_called()
-
-    def test_daily_cancellation_after_click_is_not_a_timeout(self):
-        hunter = self._make_hunter(keep_reward_dungeon=None)
-
-        def request_exit(*args, **kwargs):
-            hunter._executor.exit_event.is_set.return_value = True
-
-        hunter.operate_click.side_effect = request_exit
-        with self.assertRaises(TaskDisabledException):
-            self._run_claim_wait(hunter, daily=True, outcomes=[[]])
-        hunter.operate_click.assert_called_once()
-        hunter.start_hunter_attempt.assert_called_once()
-
-    def test_daily_failed_route_before_click_can_retry(self):
-        hunter = self._make_hunter(keep_reward_dungeon=None)
-        hunter.walk_to_boss_treasure.side_effect = [False, True]
-        self.assertTrue(self._run_claim_wait(hunter, daily=True, outcomes=[[True]]))
-        self.assertEqual(hunter.start_hunter_attempt.call_count, 2)
-        hunter.operate_click.assert_called_once()
-
-    def test_manual_claim_retry_policy_is_unchanged(self):
-        hunter = self._make_hunter(keep_reward_dungeon=False)
-        self.assertTrue(self._run_claim_wait(hunter, daily=False, outcomes=[[False], [True]]))
-        self.assertEqual(hunter.start_hunter_attempt.call_count, 2)
-        self.assertEqual(hunter.operate_click.call_count, 2)
 
     def test_claim_failure_retries_when_keep_is_disabled_or_absent(self):
         for keep_reward_dungeon in (False, None):

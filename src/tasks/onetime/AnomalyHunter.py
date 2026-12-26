@@ -1,6 +1,6 @@
 import cv2
 import numpy as np
-from ok import Box, CannotFindException, TaskDisabledException
+from ok import Box, CannotFindException
 from ok.util.config import Config
 
 from src.combat.BaseCombatTask import BaseCombatTask, TeamSurvivalStatus
@@ -408,29 +408,13 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
             time_out=5,
         ):
             self.log_info("发现奖励领取页面，领取奖励")
-            if self._claim_and_wait_for_team():
+            if self.wait_until(
+                self.is_in_team,
+                pre_action=lambda: self.operate_click(0.609, 0.659, after_sleep=2),
+                time_out=12,
+            ):
                 return True
         return self._handle_claim_failure()
-
-    def _claim_and_wait_for_team(self):
-        def click_claim():
-            self.operate_click(0.609, 0.659, after_sleep=2)
-
-        if self.CONF_STAMINA_TARGET not in self.config:
-            return self.wait_until(self.is_in_team, pre_action=click_claim)
-
-        # wait_until runs pre_action every frame. A daily claim may already
-        # have spent stamina while the team screen is still loading.
-        self.executor.check_enabled()
-        if self.exit_is_set():
-            raise TaskDisabledException()
-        click_claim()
-        if not self.wait_until(self.is_in_team):
-            self.executor.check_enabled()
-            if self.exit_is_set():
-                raise TaskDisabledException()
-            raise RuntimeError("未确认日常追猎领奖结果, 停止本轮追猎")
-        return True
 
     def _handle_claim_failure(self):
         if not self.config.get(self.CONF_KEEP_DUNGEON):
