@@ -89,6 +89,12 @@ config = {
             "file_name": "city_delivery",
             "supported_languages": ["zh_CN"],
         },
+        {
+            "url": "https://github.com/Lucien0/ok-nte-drive-fit",
+            "name": "空幕 · 驱动块优先配装",
+            "file_name": "nte_drive_fit",
+            "supported_languages": ["zh_CN"],
+        },
     ],
     "gui": {
         "type": "qt",
