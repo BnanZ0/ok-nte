@@ -804,55 +804,30 @@ class CustomCharManager:
         out["impl_name"] = self.get_impl_name(impl_id)
         return out
 
-    def resolve_team(
-        self, ids: list[str], *, builtin_fallback: bool
-    ) -> tuple[str, list[str | None]]:
-        """Return the preset name and slot overrides without changing character records.
+    def match_team_preset(self, char_ids: list[str]) -> dict[str, str]:
+        """Choose one exact lineup, keeping the earliest preset on equal coverage."""
+        members = set(char_ids)
+        if not char_ids or not all(char_ids) or len(members) != len(char_ids):
+            return {}
 
-        None keeps the configured combo. An empty string requests BaseChar.
-        Prefer more usable overrides, then the first preset in storage order.
-        """
-        entries = {entry.impl_id: entry for entry in self._implementation_entries()}
-        members = set(ids)
-        name = ""
-        best: dict[str, str] | None = None
-        if ids and all(ids) and len(members) == len(ids):
-            for preset in self.get_team_presets():
-                slots = [s for s in preset["slots"] if s["char_id"] or s["impl_id"]]
-                if len(slots) != len(ids) or {s["char_id"] for s in slots} != members:
-                    continue
-                overrides = {
-                    slot["char_id"]: impl
-                    for slot in slots
-                    if (impl := slot["impl_id"])
-                    and (impl in entries or self.is_custom_combo_exist(impl))
-                }
-                if best is None or len(overrides) > len(best):
-                    name, best = preset["name"], overrides
-                    if len(best) == len(ids):
-                        break
-        best = best or {}
-
-        if builtin_fallback:
-            builtins = {e.char_cls: e.impl_id for e in entries.values() if e.source == "builtin"}
-            names = {
-                alias.casefold(): e.impl_id
-                for e in entries.values()
-                if e.source == "builtin"
-                for alias in (e.cn_name, e.en_name)
-                if alias
+        best = {}
+        for preset in self.get_team_presets():
+            slots = [s for s in preset["slots"] if s["char_id"] or s["impl_id"]]
+            if len(slots) != len(members) or {s["char_id"] for s in slots} != members:
+                continue
+            overrides = {
+                slot["char_id"]: impl_id
+                for slot in slots
+                if (impl_id := slot["impl_id"]) and self._db.has_impl_id(impl_id)
             }
-            for cid in members - best.keys():
-                record = self._db.get_character_record(cid) if cid else None
-                if not record:
-                    continue
-                impl = names.get(record["name"].casefold())
-                # A renamed character can still inherit from a registered built-in.
-                entry = entries.get(record["impl_id"])
-                if not impl and entry:
-                    impl = next((builtins[c] for c in entry.char_cls.__mro__ if c in builtins), "")
-                best[cid] = impl or ""
-        return name, [best.get(cid) for cid in ids]
+            if len(overrides) > len(best):
+                best = overrides
+                if len(best) == len(members):
+                    break
+        return best
+
+    def set_auto_match_team(self, enabled: bool) -> None:
+        self._db.set_auto_match_team(enabled)
 
     def get_team_presets(self) -> list[dict]:
         return self._db.get_team_presets()

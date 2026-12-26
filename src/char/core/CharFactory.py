@@ -91,7 +91,12 @@ def get_char_by_pos(task: "BaseCombatTask", box: "Box", index: int, old_char: Ba
     return BaseChar(task, index, char_id="unknown")
 
 
-def identify_char(task, manager, cropped, old_char: BaseChar | None) -> tuple[str, float]:
+def identify_char(
+    task: "BaseCombatTask",
+    manager: "CustomCharManager",
+    cropped: "np.ndarray",
+    old_char: BaseChar | None,
+) -> tuple[str, float]:
     """Identify a portrait before choosing any combat implementation."""
     if old_char and old_char.confidence > 0.8:
         ok, char_id, sim = manager.match_feature(task, cropped, target_char=old_char.char_id)

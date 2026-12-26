@@ -251,6 +251,20 @@ class TestCharImplDb(unittest.TestCase):
         self.assertTrue(database.clear_fixed_team_preset())
         self.assertFalse(database.get_fixed_team()["enabled"])
 
+    def test_disabling_one_team_mode_preserves_the_other(self):
+        database = CustomCharDb(self.db_path, self.features_dir, self.context)
+        preset = database.create_team_preset("Boss")
+        database.apply_team_preset(preset["id"], fixed=True)
+        database.set_auto_match_team(False)
+        database.reload()
+        self.assertTrue(database.get_fixed_team()["enabled"])
+
+        database.set_auto_match_team(True)
+        self.assertFalse(database.clear_fixed_team_preset())
+        database.reload()
+        self.assertTrue(database.get_fixed_team()["auto_match"])
+        self.assertFalse(database.get_team_presets()[0]["is_fixed"])
+
     def test_presets_allow_an_implementation_without_a_character_record(self):
         database = CustomCharDb(self.db_path, self.features_dir, self.context)
         combo_id = database.add_combo("Direct", "skill")

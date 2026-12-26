@@ -18,6 +18,7 @@ from src.char.core.CharFactory import (
     get_char_by_id,
     get_char_by_impl_id,
     get_char_by_pos,
+    get_char_feature_by_pos,
     identify_char,
 )
 from src.char.core.CharRegistry import char_registry
@@ -1083,22 +1084,18 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
     def _load_team(self, count: int) -> list["BaseChar"]:
         manager = CustomCharManager()
         fixed = manager.get_fixed_team()
-        options = self.get_global_config("_team_matching")
-        if fixed["enabled"] or not options["enabled"]:
+        if not fixed["auto_match"]:
             slots = fixed["slots"] if fixed["enabled"] else []
             return [self._do_load_char(i, slots) for i in range(count)]
 
         frame = self.frame
         matches = []
         for i in range(count):
-            crop = self.get_char_box(i).scale(1.1, 1.1).crop_frame(frame)
+            crop, _, _ = get_char_feature_by_pos(self, i, frame=frame, scale_box=1.1)
             matches.append(identify_char(self, manager, crop, safe_get(self.chars, i)))
-        name, overrides = manager.resolve_team(
-            [cid for cid, _ in matches], builtin_fallback=options["builtin_fallback"]
-        )
-        self.log_info(f"Auto team preset: {name or 'no match'}")
+        overrides = manager.match_team_preset([cid for cid, _ in matches])
         return [
-            get_char_by_id(self, i, cid, confidence=sim, impl_id=overrides[i])
+            get_char_by_id(self, i, cid, confidence=sim, impl_id=overrides.get(cid))
             if cid
             else BaseChar(self, i, char_id="unknown")
             for i, (cid, sim) in enumerate(matches)

@@ -33,15 +33,6 @@ key_config_option = ConfigOption(
     },
 )
 
-team_matching_config_option = ConfigOption(
-    "_team_matching",
-    {"enabled": False, "builtin_fallback": False},
-    config_description={
-        "enabled": "自动匹配队伍方案",
-        "builtin_fallback": "未匹配时使用内置出招表",
-    },
-)
-
 monthly_card_config_option = ConfigOption(
     "Monthly Card Config",
     {"Check Monthly Card": True, "Monthly Card Time": 5},
@@ -126,7 +117,6 @@ config = {
     "config_folder": "configs",  # 最好不要修改
     "global_configs": [
         key_config_option,
-        team_matching_config_option,
         monthly_card_config_option,
         sound_trigger_config_option,
         cursor_sync_config_option,
@@ -300,6 +290,6 @@ config = {
     "update_pyappify": {
         "to_version": "1.2.10",
         "zip_url": "https://github.com/BnanZ0/ok-nte/releases/download/v1.5.24/ok-nte-win32.zip",
-        "sha256": "06e536371cffb3b12000c46e24250d38bcedf307b54d9f9d6c123611f84f9828"
+        "sha256": "06e536371cffb3b12000c46e24250d38bcedf307b54d9f9d6c123611f84f9828",
     },
 }
