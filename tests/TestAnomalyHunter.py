@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
-from ok import Box, CannotFindException
+from ok import Box, CannotFindException, TaskDisabledException
 from ok.util.file import read_json_file, write_json_file
 
 from src.combat.BaseCombatTask import TeamSurvivalStatus
@@ -49,18 +49,22 @@ class TestAnomalyHunterClaimFallback(unittest.TestCase):
         with patch.object(BaseStaminaTask, "run"):
             hunter.run()
 
-    def _run_claim_wait(self, hunter, *, daily, outcomes):
+    def _run_claim_wait(self, hunter, *, daily, outcomes, cancelled=False):
         if daily:
+            hunter._executor = Mock()
+            hunter._executor.exit_event.is_set.return_value = cancelled
             hunter.config[hunter.CONF_STAMINA_TARGET] = hunter.TASK_COST
             hunter.resolve_stamina_target.return_value = hunter.TASK_COST
         polls = iter(outcomes)
 
-        def wait(condition, *, pre_action, **kwargs):
+        def wait(condition, *, pre_action=None, **kwargs):
             if condition == hunter.is_claim_btn_ready:
                 return True
             self.assertEqual(condition, hunter.is_in_team)
+            self.assertEqual(pre_action is None, daily)
             for team_visible in next(polls):
-                pre_action()
+                if pre_action is not None:
+                    pre_action()
                 if team_visible:
                     return True
             return False
@@ -80,6 +84,12 @@ class TestAnomalyHunterClaimFallback(unittest.TestCase):
             self._run_claim_wait(hunter, daily=True, outcomes=[[False], [True]])
         hunter.operate_click.assert_called_once()
         hunter.start_hunter_attempt.assert_called_once()
+
+    def test_daily_cancelled_before_claim_does_not_click(self):
+        hunter = self._make_hunter(keep_reward_dungeon=None)
+        with self.assertRaises(TaskDisabledException):
+            self._run_claim_wait(hunter, daily=True, outcomes=[], cancelled=True)
+        hunter.operate_click.assert_not_called()
 
     def test_daily_failed_route_before_click_can_retry(self):
         hunter = self._make_hunter(keep_reward_dungeon=None)
