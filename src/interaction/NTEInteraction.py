@@ -129,7 +129,7 @@ class NTEInteraction(PostMessageInteraction):
                 abs_x, abs_y = self.capture.get_abs_cords(x, y)
                 self._cursor_sync.set_cursor_pos((abs_x, abs_y))
                 time.sleep(0.035)
-            click_pos = win32api.MAKELONG(x, y)
+            click_pos = self.update_mouse_pos(x, y, activate=False)
             if key == "left":
                 btn_down = win32con.WM_LBUTTONDOWN
                 btn_mk = win32con.MK_LBUTTON
