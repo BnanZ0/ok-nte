@@ -804,6 +804,31 @@ class CustomCharManager:
         out["impl_name"] = self.get_impl_name(impl_id)
         return out
 
+    def match_team_preset(self, char_ids: list[str]) -> dict[str, str]:
+        """Choose one exact lineup, keeping the earliest preset on equal coverage."""
+        members = set(char_ids)
+        if not char_ids or not all(char_ids) or len(members) != len(char_ids):
+            return {}
+
+        best = {}
+        for preset in self.get_team_presets():
+            slots = [s for s in preset["slots"] if s["char_id"] or s["impl_id"]]
+            if len(slots) != len(members) or {s["char_id"] for s in slots} != members:
+                continue
+            overrides = {
+                slot["char_id"]: impl_id
+                for slot in slots
+                if (impl_id := slot["impl_id"]) and self._db.has_impl_id(impl_id)
+            }
+            if len(overrides) > len(best):
+                best = overrides
+                if len(best) == len(members):
+                    break
+        return best
+
+    def set_auto_match_team(self, enabled: bool) -> None:
+        self._db.set_auto_match_team(enabled)
+
     def get_team_presets(self) -> list[dict]:
         return self._db.get_team_presets()
 
@@ -822,9 +847,8 @@ class CustomCharManager:
     def clear_fixed_team_preset(self) -> bool:
         return self._db.clear_fixed_team_preset()
 
-    def get_fixed_team(self):
-        """Return the currently selected fixed team preset."""
-        return self._db.get_fixed_team()
+    def get_team_selection(self) -> dict:
+        return self._db.get_team_selection()
 
     def export_custom_data(self, zip_path: str | Path) -> bool:
         """Export custom-character data using a stable archive layout."""

@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from src.char.core.CharFactory import get_char_by_impl_id
+from src.char.core.CharFactory import get_char_by_id
 from src.char.core.CharRegistry import char_registry
 from src.char.custom.CustomChar import CustomChar
 from src.char.custom.CustomCharDb import DB_SCHEMA_VERSION, CustomCharDb
@@ -620,13 +620,11 @@ class TestCustomCharCore(unittest.TestCase):
         self.assertIsNone(missing)
 
     def test_char_factory_loads_custom_char_metadata_by_id(self):
-        from src.char.core.CharFactory import _build_char_instance
-
         manager = CustomCharManager()
         combo_id = manager.add_combo("combo_runtime", "skill, wait(0.1)")
         char_id = manager.create_character("runtime hero", combo_id)
 
-        char = _build_char_instance(Mock(), 0, char_id, 1, manager)
+        char = get_char_by_id(Mock(), 0, char_id)
 
         self.assertIsInstance(char, CustomChar)
         self.assertEqual(char.char_name, "runtime hero")
@@ -649,18 +647,10 @@ class TestCustomCharCore(unittest.TestCase):
         self._write_db(legacy)
 
         manager = CustomCharManager()
-        fixed_team = manager.get_fixed_team()
+        fixed_slots = manager.get_team_selection()["fixed_slots"]
 
-        self.assertTrue(fixed_team["enabled"])
-        char_id = ""
-        for character_id, character_info in manager.get_all_characters().items():
-            if character_info["char_name"] == "零":
-                char_id = character_id
-                break
-        self.assertNotEqual(char_id, "")
-        self.assertEqual(fixed_team["slots"][0]["char_id"], char_id)
-        self.assertEqual(fixed_team["slots"][0]["impl_id"], PREDEFINED_CHARACTER_ID)
-        self.assertNotIn("combo_ref", fixed_team["slots"][0])
+        char_id = self._character_id_by_name(manager, "零")
+        self.assertEqual(fixed_slots[0], {"char_id": char_id, "impl_id": PREDEFINED_CHARACTER_ID})
 
     def test_migrator_converts_in_memory_without_file_io(self):
         context = MigrationContext(
@@ -770,7 +760,7 @@ class TestCustomCharCore(unittest.TestCase):
         manager = CustomCharManager()
         combo_id = manager.add_combo("combo_direct_factory", "skill")
 
-        char = get_char_by_impl_id(Mock(), index=0, impl_id=combo_id)
+        char = get_char_by_id(Mock(), index=0, char_id="", impl_id=combo_id)
 
         self.assertIsInstance(char, CustomChar)
         self.assertEqual(char.char_id, "")
@@ -795,12 +785,11 @@ class TestCustomCharCore(unittest.TestCase):
         self.assertIn((builtin_display, builtin_id), combo_items)
 
     def test_char_factory_loads_builtin_metadata_by_id(self):
-        from src.char.core.CharFactory import _build_char_instance
         from src.char.Zero import Zero
 
         manager = CustomCharManager()
         char_id = manager.create_character("builtin_char", PREDEFINED_CHARACTER_ID)
-        instance = _build_char_instance(Mock(), 0, char_id, 0.95, manager)
+        instance = get_char_by_id(Mock(), 0, char_id, confidence=0.95)
         self.assertIsInstance(instance, Zero)
         self.assertEqual(instance.char_name, "builtin_char")
         self.assertEqual(instance.impl_id, PREDEFINED_CHARACTER_ID)

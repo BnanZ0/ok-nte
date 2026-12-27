@@ -14,7 +14,7 @@ from ok.task.exceptions import FinishedException, TaskDisabledException
 
 from src import text_white_color
 from src.char.BaseChar import BaseChar, Element
-from src.char.core.CharFactory import get_char_by_id, get_char_by_impl_id, get_char_by_pos
+from src.char.core.CharFactory import get_char_by_id, get_char_feature_by_pos, identify_char
 from src.char.core.CharRegistry import char_registry
 from src.char.custom.CustomCharManager import CustomCharManager
 from src.combat.CombatCheck import CombatCheck
@@ -1029,37 +1029,6 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
             if isinstance(char, char_cls):
                 return char
 
-    def _do_load_char(self, index: int, fixed_slots) -> "BaseChar":
-        fixed_slot = safe_get(fixed_slots, index)
-        fixed_char_id = ""
-        fixed_impl_id = ""
-        if isinstance(fixed_slot, dict):
-            fixed_char_id = fixed_slot.get("char_id", "")
-            fixed_impl_id = fixed_slot.get("impl_id", "")
-            if fixed_char_id:
-                char_info = CustomCharManager().get_character_info_by_id(fixed_char_id)
-                if not char_info:
-                    self.logger.warning(f"Fixed char {index} not found: {fixed_char_id}")
-                    fixed_char_id = ""
-                    fixed_impl_id = ""
-                else:
-                    fixed_char_name = char_info["char_name"]
-                    # A preset can pin a character without pinning its combo. In that
-                    # case keep using the character's current global implementation.
-                    if not fixed_impl_id:
-                        fixed_impl_id = char_info["impl_id"]
-                    self.logger.info(f"Using fixed char {index}: {fixed_char_name} {fixed_impl_id}")
-                    return get_char_by_id(
-                        self, index, fixed_char_id, confidence=1, impl_id=fixed_impl_id
-                    )
-            if fixed_impl_id:
-                self.logger.info(f"Using fixed implementation {index}: {fixed_impl_id}")
-                return get_char_by_impl_id(self, index, fixed_impl_id, confidence=1)
-
-        box_scaled = self.get_char_box(index).scale(1.1, 1.1)
-
-        return get_char_by_pos(self, box_scaled, index, safe_get(self.chars, index))
-
     def load_chars(self) -> bool:
         """加载队伍中的角色信息。"""
         try:
@@ -1075,6 +1044,33 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
             for message in sorted(messages - previous):
                 self._notify_external_error(message)
 
+    def _load_team(self, count: int) -> list["BaseChar"]:
+        manager = CustomCharManager()
+        selection = manager.get_team_selection()
+        frame = None
+        members = []
+        for index in range(count):
+            slot = safe_get(selection["fixed_slots"], index)
+            if slot and (slot["char_id"] or slot["impl_id"]):
+                members.append((slot["char_id"], 1.0, slot["impl_id"]))
+                continue
+
+            if frame is None:
+                frame = self.frame
+            crop, _, _ = get_char_feature_by_pos(self, index, frame=frame, scale_box=1.1)
+            char_id, confidence = identify_char(self, manager, crop, safe_get(self.chars, index))
+            members.append((char_id, confidence, ""))
+
+        overrides = {}
+        if selection["auto_match"]:
+            overrides = manager.match_team_preset([char_id for char_id, _, _ in members])
+        return [
+            get_char_by_id(
+                self, index, char_id, confidence, impl_id=impl_id or overrides.get(char_id)
+            )
+            for index, (char_id, confidence, impl_id) in enumerate(members)
+        ]
+
     def _load_chars(self) -> bool:
         ret = False
         timer = self.clock.timer(precise=True)
@@ -1089,15 +1085,10 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
         self.log_info(f"load_chars count {count} current_index {current_index}")
 
         self.clear_element_reactions()
-        fixed_team = CustomCharManager().get_fixed_team()
-        fixed_slots = fixed_team.get("slots", []) if fixed_team.get("enabled", False) else []
-        new_chars = []
-        indices_to_detect = []
-        for i in range(count):
-            char = self._do_load_char(i, fixed_slots)
-            new_chars.append(char)
-            if char.element is Element.DEFAULT:
-                indices_to_detect.append(i)
+        new_chars = self._load_team(count)
+        indices_to_detect = [
+            i for i, char in enumerate(new_chars) if char.element is Element.DEFAULT
+        ]
 
         if indices_to_detect:
             detected_elements = self.load_chars_element(indices_to_detect)

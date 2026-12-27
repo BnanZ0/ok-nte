@@ -47,10 +47,6 @@ class CustomCharDb:
         return cls._as_text(value).strip() == ""
 
     @staticmethod
-    def _default_fixed_team() -> dict:
-        return {"enabled": False, "slots": [{"char_id": "", "impl_id": ""} for _ in range(4)]}
-
-    @staticmethod
     def _new_preset_id() -> str:
         return f"preset_{uuid.uuid4().hex}"
 
@@ -178,19 +174,24 @@ class CustomCharDb:
 
     def _save_locked(self):
         try:
-            self._data["schema_version"] = DB_SCHEMA_VERSION
-            db_dir = os.path.dirname(self.db_path)
-            if db_dir:
-                os.makedirs(db_dir, exist_ok=True)
-            temp_path = f"{self.db_path}.tmp"
-            with open(temp_path, "w", encoding="utf-8") as file:
-                json.dump(self._data, file, indent=4, ensure_ascii=False)
-            os.replace(temp_path, self.db_path)
+            self._commit_locked(self._data)
         except Exception as error:
             if self.logger:
                 self.logger.error("Failed to save custom char DB", error)
             else:
                 raise
+
+    def _commit_locked(self, data: dict) -> None:
+        """Publish staged changes only after the file has been replaced successfully."""
+        data["schema_version"] = DB_SCHEMA_VERSION
+        db_dir = os.path.dirname(self.db_path)
+        if db_dir:
+            os.makedirs(db_dir, exist_ok=True)
+        temp_path = f"{self.db_path}.tmp"
+        with open(temp_path, "w", encoding="utf-8") as file:
+            json.dump(data, file, indent=4, ensure_ascii=False)
+        os.replace(temp_path, self.db_path)
+        self._data = data
 
     def _normalize_current_data(self) -> bool:
         """Normalize the current v7 record shape without interpreting historical fields."""
@@ -625,6 +626,9 @@ class CustomCharDb:
                     return True
             return False
 
+    def _presets_with_fixed(self, preset_id: str | None) -> list[dict]:
+        return [dict(item, is_fixed=item["id"] == preset_id) for item in self._data["team_presets"]]
+
     def apply_team_preset(self, preset_id: str, fixed=False) -> list[str] | None:
         with self._lock:
             preset = next(
@@ -633,37 +637,41 @@ class CustomCharDb:
             if preset is None:
                 return None
 
+            characters = self._data["characters"].copy()
             applied_char_ids = []
             for slot in preset["slots"]:
                 char_id = slot["char_id"]
                 impl_id = slot["impl_id"]
-                if char_id and impl_id and char_id in self._data["characters"]:
-                    self._data["characters"][char_id]["impl_id"] = impl_id
+                if char_id in characters and impl_id:
+                    characters[char_id] = dict(characters[char_id], impl_id=impl_id)
                     applied_char_ids.append(char_id)
 
+            data = dict(self._data, characters=characters)
             if fixed:
-                for item in self._data["team_presets"]:
-                    item["is_fixed"] = item["id"] == preset_id
-            self._save_locked()
+                data["auto_match_team"] = False
+                data["team_presets"] = self._presets_with_fixed(preset_id)
+            self._commit_locked(data)
             return applied_char_ids
+
+    def set_auto_match_team(self, enabled: bool) -> None:
+        with self._lock:
+            data = dict(self._data, auto_match_team=enabled)
+            if enabled:
+                data["team_presets"] = self._presets_with_fixed(None)
+            self._commit_locked(data)
 
     def clear_fixed_team_preset(self) -> bool:
         with self._lock:
-            changed = False
-            for preset in self._data["team_presets"]:
-                if preset["is_fixed"]:
-                    preset["is_fixed"] = False
-                    changed = True
-            if changed:
-                self._save_locked()
-            return changed
+            if not any(item["is_fixed"] for item in self._data["team_presets"]):
+                return False
+            self._commit_locked(dict(self._data, team_presets=self._presets_with_fixed(None)))
+            return True
 
-    def get_fixed_team(self) -> dict:
-        """Return the fixed team preset, if one is selected."""
+    def get_team_selection(self) -> dict:
+        """Read the combat mode and fixed slots under the same lock."""
         with self._lock:
-            preset = next(
-                (preset for preset in self._data["team_presets"] if preset["is_fixed"]), None
-            )
-            if preset is None:
-                return self._default_fixed_team()
-            return {"enabled": True, "slots": [dict(slot) for slot in preset["slots"]]}
+            preset = next((p for p in self._data["team_presets"] if p["is_fixed"]), None)
+            return {
+                "auto_match": preset is None and self._data.get("auto_match_team", False),
+                "fixed_slots": [dict(slot) for slot in preset["slots"]] if preset else [],
+            }

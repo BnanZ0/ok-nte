@@ -7,7 +7,7 @@ from ok.ui.qt.kit import Button, Card, Dialog, Label, theme
 from ok.ui.qt.kit import icon as kit_icon
 from ok.ui.qt.widget.CustomTab import CustomTab
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QDesktopServices, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
     QGridLayout,
@@ -577,15 +577,17 @@ class TeamManagerTab(CustomTab):
         )
         self.tr_scan_tips = highlight_bracketed_text(self.tr_scan_tips, "#0078d7")
         self.tr_preset_tips = self.tr(
-            "<p>用于配置并保存常用的 4 人队伍阵容与出招表, 修改后立即生效。<br>"
-            "方案中的 1~4 号位仅用于 [{fixed_preset}] 功能; 已绑定特征的角色放在哪个号位都可以, 不影响识别。<br>"
-            "点击 [{apply_preset}] 可一键更新应用方案中各角色的出招表 (未选择出招表则保持原配置不变)。<br>"
-            "开启 [{fixed_preset}] 后自动战斗将直接采用此阵容, 无需等待特征识别 (未录入特征的角色亦可直接战斗)。<br>"
-            "点击 [{fill_scan}] 可将上方特征扫描识别出的队伍角色快速填入当前方案。</p>",
+            "<p>用于保存常用的队伍阵容与出招表, 修改后自动保存。</p>"
+            "<p>[{fill_scan}]: 将上方扫描识别出的角色按站位填入空位。<br>"
+            "[{fixed_preset}]: 按站位固定当前阵容并更新角色的出招表, 已配置的位置无需识别角色特征。<br>"
+            "[{auto_match}]: 根据出战阵容自动选择队员完全一致的方案, 忽略站位。仅本次战斗生效, 不修改角色原配置。<br>"
+            "[{apply_preset}]: 使用当前方案更新角色的出招表, 未设置的保持不变。</p>"
+            "<p>[{fixed_preset}] 与 [{auto_match}] 不能同时开启。</p>",
         ).format(
-            apply_preset=self.tr("应用方案"),
-            fixed_preset=self.tr("固定"),
             fill_scan=self.tr("填入扫描"),
+            fixed_preset=self.tr("固定"),
+            auto_match=self.tr("自动匹配"),
+            apply_preset=self.tr("应用方案"),
         )
         self.tr_preset_tips = highlight_bracketed_text(self.tr_preset_tips, "#0078d7")
         # ruff: enable[E501]
@@ -597,7 +599,7 @@ class TeamManagerTab(CustomTab):
 
         communicate.task.connect(self._on_framework_task_changed)
         self.reload_presets()
-        QTimer.singleShot(0, self._scroll_to_top)
+        QTimer.singleShot(0, self, self._scroll_to_top)
 
     def _build_ui(self) -> None:
         self._add_scan_section()
@@ -709,12 +711,19 @@ class TeamManagerTab(CustomTab):
         self.fixed_action = QAction(
             resource_icon("lock-closed"), self.tr("固定"), self.preset_command_bar
         )
-        self.fixed_action.setCheckable(True)
-        self.fixed_action.triggered.connect(self.on_toggle_fixed_preset)
+        self.auto_match_action = QAction(
+            kit_icon("search"), self.tr("自动匹配"), self.preset_command_bar
+        )
+        self.team_modes = QActionGroup(self.preset_command_bar)
+        self.team_modes.setExclusionPolicy(QActionGroup.ExclusionPolicy.ExclusiveOptional)
+        for action in (self.fixed_action, self.auto_match_action):
+            action.setCheckable(True)
+            self.team_modes.addAction(action)
+        self.team_modes.triggered.connect(self._save_team_selection)
         self.apply_action = QAction(
             resource_icon("circle-check"), self.tr("应用方案"), self.preset_command_bar
         )
-        self.apply_action.triggered.connect(self.on_apply_preset)
+        self.apply_action.triggered.connect(lambda: self._save_team_selection(self.apply_action))
 
         self.switch_to_community_action = QAction(
             resource_icon("people-community"), self.tr("社区方案"), self.preset_command_bar
@@ -727,6 +736,7 @@ class TeamManagerTab(CustomTab):
         self.preset_command_bar.addSeparator()
         self.preset_command_bar.addAction(self.fill_from_scan_action)
         self.preset_command_bar.addAction(self.fixed_action)
+        self.preset_command_bar.addAction(self.auto_match_action)
         self.preset_command_bar.addSeparator()
         self.preset_command_bar.addAction(self.apply_action)
         self.preset_command_bar.addSeparator()
@@ -810,7 +820,9 @@ class TeamManagerTab(CustomTab):
         self.workshop_command_bar.addSeparator()
         self.workshop_command_bar.addAction(self.switch_to_preset_action)
 
-    def _start_background_call(self, action, succeeded, *, finish_before_exit=False) -> None:
+    def _start_background_call(
+        self, action, succeeded, *, finish_before_exit=False, on_failure=None
+    ) -> None:
         if self._disposed:
             return
         worker = BackgroundCall(action, self, finish_before_exit=finish_before_exit)
@@ -827,6 +839,8 @@ class TeamManagerTab(CustomTab):
             if worker in self._background_workers:
                 self._background_workers.remove(worker)
             if not self._disposed:
+                if on_failure:
+                    on_failure()
                 show_bar(
                     self.window(),
                     self.tr("操作失败"),
@@ -980,7 +994,7 @@ class TeamManagerTab(CustomTab):
         self.rename_preset_btn.setEnabled(enabled)
         self.delete_preset_btn.setEnabled(enabled)
         self.add_character_action.setEnabled(True)
-        self.apply_action.setEnabled(enabled)
+        self.apply_action.setEnabled(enabled and self.team_modes.isEnabled())
         self.fixed_action.setEnabled(enabled)
         self.fill_from_scan_action.setEnabled(enabled)
         self.export_package_action.setEnabled(enabled)
@@ -1004,7 +1018,7 @@ class TeamManagerTab(CustomTab):
         if self._disposed:
             return
         self.reload_preset_options()
-        QTimer.singleShot(0, self._scroll_to_top)
+        QTimer.singleShot(0, self, self._scroll_to_top)
 
     @property
     def name(self) -> Literal["CustomTab"]:
@@ -1086,6 +1100,7 @@ class TeamManagerTab(CustomTab):
         preset = self._current_preset()
         self._loading_preset = True
         self._set_editor_enabled(preset is not None)
+        self.auto_match_action.setChecked(self.manager.get_team_selection()["auto_match"])
         if preset is not None:
             self.preset_name_label.set_name(preset["name"])
             for index, row in enumerate(self.preset_rows):
@@ -1200,28 +1215,35 @@ class TeamManagerTab(CustomTab):
 
         self._start_background_call(delete_preset, on_deleted, finish_before_exit=True)
 
-    def on_apply_preset(self) -> None:
-        if not self.current_preset_id:
-            return
-        applied = self.manager.apply_team_preset(self.current_preset_id)
-        if applied is None:
-            return
-        self.reload_preset_options()
-        show_bar(self.window(), self.tr("已应用"), self.tr_apply_success.format(len(applied)))
+    def _save_team_selection(self, action: QAction) -> None:
+        preset_id = self.current_preset_id
+        auto_match = action is self.auto_match_action
+        fixed = action is self.fixed_action
+        checked = action.isChecked()
 
-    def on_toggle_fixed_preset(self) -> None:
-        preset = self._current_preset()
-        if preset is None:
-            return
-        if preset["is_fixed"]:
-            self.manager.clear_fixed_team_preset()
-            self.reload_presets(preset["id"])
-            return
-        applied = self.manager.apply_team_preset(preset["id"], fixed=True)
-        if applied is None:
-            return
-        self.reload_presets(preset["id"], refresh_options=True)
-        show_bar(self.window(), self.tr("已应用"), self.tr_apply_success.format(len(applied)))
+        def save():
+            if auto_match:
+                self.manager.set_auto_match_team(checked)
+            elif fixed and not checked:
+                self.manager.clear_fixed_team_preset()
+            else:
+                return self.manager.apply_team_preset(preset_id, fixed=fixed)
+
+        self.team_modes.setEnabled(False)
+        self.apply_action.setEnabled(False)
+
+        def refresh():
+            self.team_modes.setEnabled(True)
+            self.reload_presets()
+
+        def saved(applied):
+            refresh()
+            if applied is not None:
+                show_bar(
+                    self.window(), self.tr("已应用"), self.tr_apply_success.format(len(applied))
+                )
+
+        self._start_background_call(save, saved, finish_before_exit=True, on_failure=refresh)
 
     def on_scan_clicked(self) -> None:
         task = self._get_task()

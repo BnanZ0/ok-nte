@@ -1258,8 +1258,8 @@ msgstr "Consejos"
 msgid "<p><b style=\"color: #d83b01;\">注意：</b>此面板 <b style=\"color: #d83b01;\">不会</b> 在进入战斗或更换阵容时实时自动刷新或同步显示。<br>这是个用于向数据库关联或添加 [角色特征] 的工具面板。<br>点击 [{scan_team}] 后点击 [关联或添加] 特征, 自动战斗时就会识别对应的角色。<br>如果不想管理 [角色特征], 可以直接使用 [{fixed_team}] 功能。</p>"
 msgstr "<p><b style=\"color: #d83b01;\">Nota:</b> Este panel <b style=\"color: #d83b01;\">NO</b> se actualiza ni sincroniza automáticamente en tiempo real al entrar en combate o cambiar la alineación.<br>Es un panel de herramientas para asociar o agregar [Características de Personaje] a la base de datos.<br>Haz clic en [{scan_team}] y luego en [Asociar o Agregar] característica para que el combate automático reconozca a los personajes correspondientes.<br>Si no deseas gestionar las [Características de Personaje], puedes usar directamente la función [{fixed_team}].</p>"
 
-msgid "<p>用于配置并保存常用的 4 人队伍阵容与出招表, 修改后立即生效。<br>方案中的 1~4 号位仅用于 [{fixed_preset}] 功能; 已绑定特征的角色放在哪个号位都可以, 不影响识别。<br>点击 [{apply_preset}] 可一键更新应用方案中各角色的出招表 (未选择出招表则保持原配置不变)。<br>开启 [{fixed_preset}] 后自动战斗将直接采用此阵容, 无需等待特征识别 (未录入特征的角色亦可直接战斗)。<br>点击 [{fill_scan}] 可将上方特征扫描识别出的队伍角色快速填入当前方案。</p>"
-msgstr "<p>Configura y guarda alineaciones y combos de equipo de 4 personajes, con efecto inmediato tras su modificación.<br>Las posiciones 1–4 de este ajuste solo se usan para la función [{fixed_preset}]. Si un personaje ya tiene una característica vinculada, puede ocupar cualquier posición sin afectar al reconocimiento.<br>Haz clic en [{apply_preset}] para aplicar los combos de cada personaje en este ajuste (los espacios sin combo seleccionado mantendrán la configuración original).<br>Activa [{fixed_preset}] para que el combate automático adopte directamente este equipo sin esperar al reconocimiento de características (los personajes sin características registradas pueden combatir directamente).<br>Haz clic en [{fill_scan}] para rellenar rápidamente en el ajuste actual los personajes reconocidos en el escaneo superior.</p>"
+msgid "<p>用于保存常用的队伍阵容与出招表, 修改后自动保存。</p><p>[{fill_scan}]: 将上方扫描识别出的角色按站位填入空位。<br>[{fixed_preset}]: 按站位固定当前阵容并更新角色的出招表, 已配置的位置无需识别角色特征。<br>[{auto_match}]: 根据出战阵容自动选择队员完全一致的方案, 忽略站位。仅本次战斗生效, 不修改角色原配置。<br>[{apply_preset}]: 使用当前方案更新角色的出招表, 未设置的保持不变。</p><p>[{fixed_preset}] 与 [{auto_match}] 不能同时开启。</p>"
+msgstr "<p>Guarda tus equipos y combos habituales. Los cambios se guardan automáticamente.</p><p>[{fill_scan}]: Rellena los huecos con los personajes detectados arriba, respetando sus posiciones.<br>[{fixed_preset}]: Fija la posición de cada personaje y actualiza sus combos. Se omite el reconocimiento en las posiciones configuradas.<br>[{auto_match}]: Elige un ajuste con los mismos integrantes, sin importar el orden. Solo se aplica a este combate y no cambia la configuración de los personajes.<br>[{apply_preset}]: Actualiza los combos con el ajuste actual. Los que no hayas seleccionado se mantienen sin cambios.</p><p>No puedes activar [{fixed_preset}] y [{auto_match}] a la vez.</p>"
 
 #, python-brace-format
 msgid "OpenVINO 检测器 {model} 推理超时, 已自动停用。重启程序后将重新尝试启用。"
@@ -2099,3 +2099,6 @@ msgstr "Hay una tarea iniciándose, en cola o en ejecución. Intenta borrar el r
 
 msgid "今日暂无可重置的日常记录"
 msgstr "No hay registros de rutinas de hoy que borrar."
+
+msgid "自动匹配"
+msgstr "Coincidencia automática"

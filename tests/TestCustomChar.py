@@ -3,7 +3,7 @@ import os
 import shutil
 import tempfile
 import unittest
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -14,6 +14,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from src.char.BaseChar import BaseChar
+from src.char.core.CharRegistry import char_registry
 from src.char.custom.CustomChar import CustomChar
 from src.char.custom.CustomCharDb import CustomCharDb
 from src.char.custom.CustomCharManager import CustomCharManager
@@ -46,16 +47,21 @@ class TestCustomChar(TaskTestCase):
         cls._qt_app = QApplication.instance() or QApplication([])
         super().setUpClass()
 
-    def test_scan_team(self):
+    def _scan_portraits(self):
         self.set_image("tests/images/02.png")
         self.task.scan_team()
-        self.task._scan_team()
-
+        with patch.object(NTEOneTimeTask, "run"):
+            self.task.run()
         self.assertEqual(self.task.result_error, "")
-        self.assertEqual(len(self.task.scan_results), 4)
-        self.assertIsInstance(self.task.scan_results[0], TeamScanResult)
-        self.assertGreater(self.task.scan_results[0].width, 0)
-        self.assertGreater(self.task.scan_results[0].height, 0)
+        return self.task.scan_results
+
+    def test_scan_team(self):
+        portraits = self._scan_portraits()
+
+        self.assertEqual(len(portraits), 4)
+        self.assertIsInstance(portraits[0], TeamScanResult)
+        self.assertGreater(portraits[0].width, 0)
+        self.assertGreater(portraits[0].height, 0)
 
     def test_character_tool_modes_keep_ui_input_on_the_task(self):
         self.task.scan_results = (object(),)
@@ -402,6 +408,189 @@ class TestCustomChar(TaskTestCase):
         self.assertTrue(char_id)
         self.assertTrue(tab.fixed_action.isCheckable())
 
+    def _preset(self, name, pairs):
+        preset = self.manager.create_team_preset(name)
+        slots = [{"char_id": cid, "impl_id": impl} for cid, impl in pairs]
+        self.assertTrue(self.manager.update_team_preset(preset["id"], slots=slots))
+        return preset["id"]
+
+    def test_match_prefers_most_usable_combos_then_first_saved(self):
+        combo = self.manager.add_combo("variant", "skill")
+        a = self.manager.create_character("Zero", "builtin:zero")
+        b = self.manager.create_character("Iroi", "builtin:iroi")
+        self._preset("partial", [(a, combo), (b, "")])
+        self._preset("full", [(a, "builtin:zero"), (b, combo)])
+        self._preset("tie", [(a, combo), (b, combo)])
+        self.assertEqual(self.manager.match_team_preset([b, a]), {a: "builtin:zero", b: combo})
+        for members in ([a], [a, ""], [a, b, a], []):
+            with self.subTest(members=members):
+                self.assertEqual(self.manager.match_team_preset(members), {})
+
+    def test_unbound_slots_and_missing_implementation(self):
+        a = self.manager.create_character("Zero", "builtin:zero")
+        b = self.manager.create_character("Iroi", "builtin:iroi")
+        combo = self.manager.add_combo("variant", "skill")
+        self._preset("unbound", [(a, combo), ("", "builtin:iroi")])
+        self.assertEqual(self.manager.match_team_preset([a]), {})
+        self.addCleanup(char_registry.rescan_external)
+        installed, error = self.manager.install_external_sources(
+            "team",
+            {"hero.py": "from src.char.BaseChar import BaseChar\nclass Hero(BaseChar): pass\n"},
+        )
+        self.assertTrue(installed, error)
+        external = "external:team/hero"
+        self._preset("external", [(a, external), (b, combo)])
+        self.assertEqual(self.manager.match_team_preset([b, a]), {a: external, b: combo})
+        self.assertTrue(self.manager.delete_external_impl(external))
+        self.assertEqual(self.manager.match_team_preset([b, a]), {b: combo})
+
+    @contextmanager
+    def _team_loading(self):
+        task = self.task
+        with (
+            patch.object(task, "chars", []),
+            patch.object(task, "combat_planner", CombatPlanner(task)),
+            patch("src.combat.BaseCombatTask.SoundCombatContext"),
+        ):
+            yield
+
+    def test_load_chars_switches_presets_without_changing_personal_combo(self):
+        personal = self.manager.add_combo("personal", "skill")
+        variant = self.manager.add_combo("variant", "jump")
+        ids = []
+        for portrait in self._scan_portraits():
+            char_id = self.manager.create_character(f"member{portrait.index}", personal)
+            self.manager.add_feature_to_character(
+                char_id, portrait.image, portrait.width, portrait.height
+            )
+            ids.append(char_id)
+        a, b, c, d = ids
+        self._preset("full", [(d, ""), (c, ""), (b, ""), (a, "builtin:zero")])
+        self._preset("pair", [(b, ""), (a, variant)])
+        task = self.task
+
+        def load():
+            self.assertTrue(task.load_chars())
+            return [(char.char_id, char.impl_id) for char in task.chars]
+
+        with self._team_loading():
+            original = [(cid, personal) for cid in ids]
+            self.assertEqual(load(), original)
+            self.manager.set_auto_match_team(True)
+            self.assertEqual(load(), [(a, "builtin:zero"), *original[1:]])
+            with patch.object(task, "in_team", return_value=(True, 0, 2)):
+                self.assertEqual(load(), [(a, variant), (b, personal)])
+                boxes = [task.get_char_box(0), task.get_char_box(2)]
+                with patch.object(task, "get_char_box", side_effect=boxes.__getitem__):
+                    self.assertEqual(load(), [(a, personal), (c, personal)])
+            self.manager.load_db()
+            self.assertEqual(self.manager.get_character_impl_id_by_id(a), personal)
+            self.manager.set_auto_match_team(False)
+            self.assertEqual(load(), original)
+
+    def test_fixed_team_only_recognizes_empty_slots(self):
+        self.set_image("tests/images/02.png")
+        task = self.task
+        combo = self.manager.add_combo("personal", "skill")
+        a = self.manager.create_character("Zero", combo)
+        b = self.manager.create_character("Iroi", "builtin:iroi")
+        preset = self._preset("mixed", [(a, ""), ("", "builtin:nitsa"), ("", "")])
+        self.manager.apply_team_preset(preset, fixed=True)
+
+        with (
+            self._team_loading(),
+            patch.object(task, "in_team", return_value=(True, 0, 3)),
+            patch.object(self.manager, "match_feature", return_value=(True, b, 0.93)) as match,
+        ):
+            self.assertTrue(task.load_chars())
+            match.assert_called_once()
+            self.assertEqual(
+                [(char.char_id, char.impl_id, char.confidence) for char in task.chars],
+                [(a, combo, 1.0), ("", "builtin:nitsa", 1.0), (b, "builtin:iroi", 0.93)],
+            )
+
+    def test_unidentified_portrait_scanned_once_per_load_after_leaving_fixed_preset(self):
+        self.set_image("tests/images/02.png")
+        task = self.task
+        preset = self._preset("direct", [("", "builtin:nitsa")])
+        self.manager.apply_team_preset(preset, fixed=True)
+        with (
+            self._team_loading(),
+            patch.object(task, "in_team", return_value=(True, 0, 1)),
+            patch.object(self.manager, "match_feature", wraps=self.manager.match_feature) as match,
+        ):
+            self.assertTrue(task.load_chars())
+            match.assert_not_called()
+            self.manager.set_auto_match_team(True)
+            self.assertTrue(task.load_chars())
+            self.assertTrue(task.load_chars())
+            self.assertEqual(match.call_count, 2)
+            self.assertEqual(task.chars[0].char_id, "unknown")
+            self.assertEqual(task.chars[0].impl_id, "")
+
+    def _trigger_team_action(self, action):
+        self.assertTrue(action.isEnabled())
+        action.trigger()
+        timer = self.task.clock.timer(timeout=3)
+        while not action.isEnabled() and not timer.expired():
+            self._qt_app.processEvents()
+        self.assertTrue(action.isEnabled())
+
+    def test_team_matching_controls(self):
+        tab = TeamManagerTab(manager=self.manager)
+        auto = tab.auto_match_action
+        fixed = tab.fixed_action
+        self.assertFalse(auto.isChecked())
+        self.assertFalse(fixed.isEnabled())
+        self._trigger_team_action(auto)
+        first = self.manager.create_team_preset("first")["id"]
+        second = self.manager.create_team_preset("second")["id"]
+        tab.reload_presets(first)
+        self.assertTrue(auto.isChecked())
+        self._trigger_team_action(fixed)
+        self.assertTrue(fixed.isChecked())
+        self.assertFalse(auto.isChecked())
+        self.manager.load_db()
+        tab.reload_presets(second)
+        self.assertFalse(auto.isChecked())
+        self.assertFalse(fixed.isChecked())
+        self.assertTrue(self.manager.get_team_selection()["fixed_slots"])
+        self._trigger_team_action(auto)
+        self.manager.load_db()
+        tab.reload_presets(first)
+        self.assertTrue(auto.isChecked())
+        self.assertFalse(fixed.isChecked())
+        self._trigger_team_action(auto)
+        self.manager.load_db()
+        tab.reload_presets()
+        self.assertFalse(auto.isChecked())
+        self.assertFalse(fixed.isChecked())
+
+    def test_failed_team_save_restores_mode_and_character(self):
+        combo = self.manager.add_combo("personal", "skill")
+        a = self.manager.create_character("Zero", combo)
+        self._preset("first", [(a, "builtin:zero")])
+        self.manager.set_auto_match_team(True)
+        tab = TeamManagerTab(manager=self.manager)
+
+        def check_failed_saves(active, other):
+            with patch("os.replace", side_effect=OSError("disk full")):
+                for action in (other, active):
+                    self._trigger_team_action(action)
+                    self.assertTrue(active.isChecked())
+                    self.assertFalse(other.isChecked())
+
+        check_failed_saves(tab.auto_match_action, tab.fixed_action)
+        self.assertEqual(self.manager.get_character_impl_id_by_id(a), combo)
+        self._trigger_team_action(tab.apply_action)
+        self.assertTrue(tab.auto_match_action.isChecked())
+        self.assertEqual(self.manager.get_character_impl_id_by_id(a), "builtin:zero")
+
+        self._trigger_team_action(tab.fixed_action)
+        check_failed_saves(tab.fixed_action, tab.auto_match_action)
+        self.manager.load_db()
+        self.assertTrue(self.manager.get_team_selection()["fixed_slots"])
+
     def test_team_manager_presets_apply_and_fixed_use(self):
         tab = TeamManagerTab(manager=self.manager)
         combo_a = self.manager.add_combo("combo_preset_a", "skill")
@@ -410,23 +599,19 @@ class TestCustomChar(TaskTestCase):
         tab.reload_preset_options()
 
         tab.on_create_preset()
-        preset_id = tab.current_preset_id
-        self.assertIsNotNone(preset_id)
         tab.preset_rows[0].set_data(char_id, combo_b)
         tab.on_preset_slot_changed(0)
 
-        preset = next(
-            preset for preset in self.manager.get_team_presets() if preset["id"] == preset_id
-        )
+        (preset,) = self.manager.get_team_presets()
+        self.assertEqual(tab.current_preset_id, preset["id"])
         self.assertEqual(preset["slots"][0], {"char_id": char_id, "impl_id": combo_b})
-        tab.on_apply_preset()
+        self._trigger_team_action(tab.apply_action)
         self.assertEqual(self.manager.get_character_info_by_id(char_id)["impl_id"], combo_b)
 
-        tab.on_toggle_fixed_preset()
-        self.assertTrue(self.manager.get_fixed_team()["enabled"])
-        self.assertEqual(self.manager.get_fixed_team()["slots"][0]["char_id"], char_id)
-        tab.on_toggle_fixed_preset()
-        self.assertFalse(self.manager.get_fixed_team()["enabled"])
+        self._trigger_team_action(tab.fixed_action)
+        self.assertEqual(self.manager.get_team_selection()["fixed_slots"][0]["char_id"], char_id)
+        self._trigger_team_action(tab.fixed_action)
+        self.assertFalse(self.manager.get_team_selection()["fixed_slots"])
 
     def test_team_manager_preset_search_keeps_the_selected_preset_visible(self):
         tab = TeamManagerTab(manager=self.manager)

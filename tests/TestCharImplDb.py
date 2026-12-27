@@ -5,14 +5,11 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
-from src.char.core.CharFactory import get_char_by_impl_id
 from src.char.core.CharRegistry import CharRegistry, char_registry
-from src.char.custom.CustomChar import CustomChar
 from src.char.custom.CustomCharDb import DB_SCHEMA_VERSION, CustomCharDb
 from src.char.custom.CustomCharDbMigrator import MigrationContext
-from src.char.custom.CustomCharManager import CustomCharManager
 from src.char.Zero import Zero
 
 
@@ -62,7 +59,7 @@ class TestCharImplDb(unittest.TestCase):
         self.assertNotIn("fixed_team", persisted)
         self.assertEqual(persisted["team_presets"][0]["name"], "固定队伍")
         self.assertTrue(persisted["team_presets"][0]["is_fixed"])
-        self.assertEqual(database.get_fixed_team()["slots"][0]["impl_id"], "builtin:zero")
+        self.assertEqual(database.get_team_selection()["fixed_slots"][0]["impl_id"], "builtin:zero")
 
     def test_builtin_registry_generates_id_from_the_character_module(self):
         entry = char_registry.get("builtin:zero")
@@ -246,10 +243,25 @@ class TestCharImplDb(unittest.TestCase):
         self.assertEqual(database.get_character_record(char_a)["impl_id"], combo_b)
         self.assertEqual(database.get_character_record(char_b)["impl_id"], combo_a)
         self.assertEqual(database.apply_team_preset(preset["id"], fixed=True), [char_a])
-        self.assertTrue(database.get_fixed_team()["enabled"])
-        self.assertEqual(database.get_fixed_team()["slots"][0]["char_id"], char_a)
+        self.assertEqual(database.get_team_selection()["fixed_slots"][0]["char_id"], char_a)
         self.assertTrue(database.clear_fixed_team_preset())
-        self.assertFalse(database.get_fixed_team()["enabled"])
+        self.assertEqual(database.get_team_selection(), {"auto_match": False, "fixed_slots": []})
+
+    def test_disabling_one_team_mode_preserves_the_other(self):
+        database = CustomCharDb(self.db_path, self.features_dir, self.context)
+        preset = database.create_team_preset("Boss")
+        database.apply_team_preset(preset["id"], fixed=True)
+        database.set_auto_match_team(False)
+        database.reload()
+        self.assertEqual(
+            database.get_team_selection(), {"auto_match": False, "fixed_slots": preset["slots"]}
+        )
+
+        database.set_auto_match_team(True)
+        self.assertFalse(database.clear_fixed_team_preset())
+        database.reload()
+        self.assertEqual(database.get_team_selection(), {"auto_match": True, "fixed_slots": []})
+        self.assertFalse(database.get_team_presets()[0]["is_fixed"])
 
     def test_presets_allow_an_implementation_without_a_character_record(self):
         database = CustomCharDb(self.db_path, self.features_dir, self.context)
@@ -263,35 +275,13 @@ class TestCharImplDb(unittest.TestCase):
             database.get_team_presets()[0]["slots"][0], {"char_id": "", "impl_id": combo_id}
         )
         self.assertEqual(database.apply_team_preset(preset["id"]), [])
-        self.assertIsNotNone(database.apply_team_preset(preset["id"], fixed=True))
-        self.assertEqual(database.get_fixed_team()["slots"][0]["impl_id"], combo_id)
+        self.assertEqual(database.apply_team_preset(preset["id"], fixed=True), [])
 
         CustomCharDb.reset_instance()
         reloaded = CustomCharDb(self.db_path, self.features_dir, self.context)
         self.assertEqual(
-            reloaded.get_fixed_team()["slots"][0], {"char_id": "", "impl_id": combo_id}
+            reloaded.get_team_selection()["fixed_slots"][0], {"char_id": "", "impl_id": combo_id}
         )
-
-    def test_direct_implementation_builds_a_custom_character_without_a_record(self):
-        external_chars_dir = os.path.join(self.temp_dir, "external_chars")
-        with (
-            patch("src.char.custom.CustomCharManager.CUSTOM_CHARS_DIR", self.temp_dir),
-            patch("src.char.custom.CustomCharManager.DB_PATH", self.db_path),
-            patch("src.char.custom.CustomCharManager.FEATURES_DIR", self.features_dir),
-            patch("src.char.custom.CustomCharManager.EXTERNAL_CHARS_DIR", external_chars_dir),
-        ):
-            CustomCharManager._instance = None
-            CustomCharDb.reset_instance()
-            self.addCleanup(setattr, CustomCharManager, "_instance", None)
-            self.addCleanup(CustomCharDb.reset_instance)
-            manager = CustomCharManager()
-            combo_id = manager.add_combo("Direct", "skill")
-
-            char = get_char_by_impl_id(Mock(), index=0, impl_id=combo_id)
-
-        self.assertIsInstance(char, CustomChar)
-        self.assertEqual(char.char_id, "")
-        self.assertEqual(char.impl_id, combo_id)
 
     def test_presets_reject_duplicates_and_clean_deleted_references(self):
         database = CustomCharDb(self.db_path, self.features_dir, self.context)
