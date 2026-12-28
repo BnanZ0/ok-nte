@@ -49,4 +49,6 @@ The scanner is a helper, not a substitute for reading the task. It finds common 
 - Do not add log-only strings unless the user explicitly asks; focus on UI strings from task metadata/config.
 - Keep `msgid` exactly equal to the source string used by the code.
 - Empty `msgstr` is acceptable only when that locale intentionally falls back to the source language.
+- Treat each PO entry and its leading comments, source references, and flags as one block. Delete the entire block when removing an entry. When replacing it, retain only applicable metadata. For example, remove `#, python-brace-format` if removing `{cost}` leaves no brace-format placeholders.
+- After deleting or replacing entries, check every affected locale for orphaned flags. Compare flags by `msgid` before and after the edit to verify that the next entry did not inherit a flag and unrelated entries kept theirs. Successful compilation alone does not detect misplaced flags.
 - After editing `.po`, always compile `.mo`.
