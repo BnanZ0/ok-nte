@@ -65,8 +65,6 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
     @classmethod
     def setup_config(cls, instance: "BaseNTETask", daily=False):
         """初始化异象追猎配置。"""
-        if daily:
-            cls.setup_daily_stamina_config(instance, reward_cost=cls.TASK_COST)
 
         options = list(WORLDBOSS_ITEM.list_names())
         instance.default_config[cls.CONF_HUNTER_TARGET] = options[0] if options else ""
@@ -124,27 +122,13 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
         if stamina_target == 0:
             return None
 
-        self.open_hunter_page()
-
+        self.ensure_main(check_exit=True)
+        self.open_f1_domain()
         self.sleep(0.5)
 
-        stamina = self.get_stamina()
-
-        if stamina < self.TASK_COST:
-            self.log_warning("体力不足，退出异象追猎任务", notify=True)
-            return False
-
-        stamina_units = stamina // self.TASK_COST
-        if stamina_target is not None:
-            target_units = (stamina_target + self.TASK_COST - 1) // self.TASK_COST
-            stamina_units = min(stamina_units, target_units)
-            self.info_set("体力消耗目标", stamina_target)
-        reward_count = self.config.get(self.CONF_CLAIM_REWARD_COUNT, 0)
-        if reward_count > 0:
-            stamina_units = min(stamina_units, reward_count)
-
-        if stamina_units <= 0:
-            self.log_warning("没有可执行的异象追猎目标，退出任务", notify=True)
+        stamina_units = self.prepare_reward_count(stamina_target, self.TASK_COST)
+        if stamina_units == 0:
+            self.log_warning("体力不足, 退出异象追猎任务", notify=True)
             return False
 
         self.info_set("计划次数", stamina_units)
@@ -194,15 +178,11 @@ class AnomalyHunter(BaseStaminaTask, BaseCombatTask):
 
     def start_hunter_attempt(self, target: str, reopen_page=False):
         if reopen_page:
-            self.open_hunter_page()
+            self.ensure_main(check_exit=True)
+            self.open_f1_domain()
+        self.operate_click(*self.pos.panels.f1.domain.hunter, after_sleep=1.5)
         self.travel_to_hunter_target(target)
         self.enter_hunter(target)
-
-    def open_hunter_page(self):
-        self.ensure_main(check_exit=True)
-        self.log_info("打开F1面板并切换至异象追猎页签")
-        self.open_f1_domain()
-        self.operate_click(*self.pos.panels.f1.domain.hunter, after_sleep=1.5)
 
     def normalize_target(self, target: str | None) -> str:
         names = WORLDBOSS_ITEM.list_names()

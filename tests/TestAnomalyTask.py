@@ -78,6 +78,36 @@ class TestAnomalyTask(unittest.TestCase):
                 self.assertEqual(task.info_get("双倍次数"), 2)
                 self.assertEqual(task.info_get("单倍次数"), 1)
 
+    def test_restore_once_before_navigation_retries_and_use_observed_balance(self):
+        task = self._entry_task(stamina=30, target=90)
+        task.info_set("used stamina", 0)
+        task.daily_stamina_config = {task.CONF_AUTO_RESTORE: True}
+        task.restore_stamina = Mock(return_value=90)
+        task.click_traval_button.side_effect = [CannotFindException(), None]
+
+        self.assertTrue(task.enter_anomaly(0))
+        task.restore_stamina.assert_called_once_with(30, 120)
+        self.assertEqual((task.info_get("双倍次数"), task.info_get("单倍次数")), (1, 0))
+
+    def test_failed_f1_reopen_retries_navigation_without_another_restore(self):
+        task = self._entry_task(stamina=80, target=180)
+        task.daily_stamina_config = {task.CONF_AUTO_RESTORE: True}
+        task.info_set("used stamina", 0)
+        task._use_stamina_bottles = Mock(side_effect=WaitFailedException())
+        task.open_f1_domain.side_effect = [None, CannotFindException(), None]
+
+        self.assertTrue(task.enter_anomaly(0))
+        task._use_stamina_bottles.assert_called_once_with(2)
+        self.assertEqual(task.open_f1_domain.call_count, 3)
+        self.assertEqual(task.operate_click.call_args_list[0].args, task.pos.panels.f1.domain.exp)
+        self.assertEqual(task.info_get("双倍次数"), 1)
+
+        task.info_clear()
+        task.info_set("used stamina", 0)
+        task.open_f1_domain.side_effect = None
+        self.assertTrue(task.enter_anomaly(0))
+        self.assertEqual(task._use_stamina_bottles.call_count, 2)
+
     def test_full_entry_stops_after_four_attempts(self):
         task = self._entry_task()
         task.enter_anomaly_from_interac.side_effect = CannotFindException()

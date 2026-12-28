@@ -359,6 +359,12 @@
       "file_name": "64.png",
       "width": 2560,
       "height": 1440
+    },
+    {
+      "id": 68,
+      "file_name": "59.png",
+      "width": 2560,
+      "height": 1440
     }
   ],
   "annotations": [
@@ -1832,6 +1838,19 @@
       "iscrowd": 0
     },
     {
+      "id": 114,
+      "image_id": 68,
+      "category_id": 113,
+      "bbox": [
+        1255,
+        514,
+        81,
+        153
+      ],
+      "area": 12393,
+      "iscrowd": 0
+    },
+    {
       "id": 116,
       "image_id": 67,
       "category_id": 116,
@@ -2417,6 +2436,11 @@
     {
       "id": 112,
       "name": "box_f1_activity_100",
+      "supercategory": ""
+    },
+    {
+      "id": 113,
+      "name": "stamina_recovery_item_2",
       "supercategory": ""
     },
     {

@@ -10,8 +10,8 @@ from ok.util.file import read_json_file, write_json_file
 
 from src.combat.BaseCombatTask import TeamSurvivalStatus
 from src.scene.PositionMap import PositionMap
-from src.tasks.onetime.AnomalyHunter import AnomalyHunter
 from src.tasks.BaseStaminaTask import BaseStaminaTask
+from src.tasks.onetime.AnomalyHunter import AnomalyHunter
 from src.utils.game_templates import WORLDBOSS_ITEM
 
 
@@ -26,7 +26,7 @@ class TestAnomalyHunterClaimFallback(unittest.TestCase):
         hunter.log_info = Mock()
         hunter.ensure_main = Mock()
         hunter.resolve_stamina_target = Mock(return_value=None)
-        hunter.open_hunter_page = Mock()
+        hunter.open_f1_domain = Mock()
         hunter.sleep = Mock()
         hunter.get_stamina = Mock(return_value=hunter.TASK_COST)
         hunter.start_hunter_attempt = Mock()
@@ -48,6 +48,40 @@ class TestAnomalyHunterClaimFallback(unittest.TestCase):
     def _run_hunter(self, hunter):
         with patch.object(BaseStaminaTask, "run"):
             hunter.run()
+
+    def test_daily_hunter_restores_before_insufficient_stamina_exit(self):
+        hunter = self._make_hunter(keep_reward_dungeon=False)
+        hunter.daily_stamina_config = {hunter.CONF_AUTO_RESTORE: True}
+        hunter.info = {"used stamina": 0}
+        hunter.resolve_stamina_target.return_value = 61
+        hunter.get_stamina.return_value = 0
+        hunter.restore_stamina = Mock(return_value=60)
+
+        self.assertTrue(hunter.do_run())
+        hunter.restore_stamina.assert_called_once_with(0, 120)
+        hunter.start_hunter_attempt.assert_called_once()
+
+    def test_failed_restore_reopens_domain_before_selecting_hunter_tab(self):
+        hunter = self._make_hunter(keep_reward_dungeon=False)
+        hunter.daily_stamina_config = {hunter.CONF_AUTO_RESTORE: True}
+        hunter.info = {"used stamina": 0}
+        hunter.resolve_stamina_target.return_value = 180
+        hunter.get_stamina.return_value = 120
+        hunter._use_stamina_bottles = Mock(side_effect=CannotFindException())
+        hunter.pos = PositionMap(hunter)
+        del hunter.start_hunter_attempt
+        hunter.travel_to_hunter_target = Mock()
+        hunter.enter_hunter = Mock()
+        pages = []
+        hunter.open_f1_domain.side_effect = lambda: pages.append("domain")
+        hunter.operate_click.side_effect = lambda *args, **kwargs: pages.append(args)
+
+        self.assertTrue(hunter.do_run())
+
+        tab = tuple(hunter.pos.panels.f1.domain.hunter)
+        self.assertEqual(pages, ["domain", "domain", tab, "domain", tab])
+        hunter._use_stamina_bottles.assert_called_once_with(1)
+        self.assertEqual(hunter.enter_hunter.call_count, 2)
 
     def test_claim_failure_retries_when_keep_is_disabled_or_absent(self):
         for keep_reward_dungeon in (False, None):

@@ -40,6 +40,7 @@ def _temporary_config_folder():
 
 def _new_routine():
     task = object.__new__(DailyRoutineTask)
+    task.config = {}
     task._enabled = task.running = False
     task.single_task_request = None
     task.task_status = {}
@@ -290,12 +291,12 @@ class TestDailyRoutineConfig(unittest.TestCase):
 
         schema = routine_task.daily_task_schema("daily_anomaly", candidate)
 
-        self.assertEqual(next(iter(schema.default_config)), AnomalyTask.CONF_STAMINA_TARGET)
+        self.assertNotIn(AnomalyTask.CONF_STAMINA_TARGET, schema.default_config)
         self.assertIn(AnomalyTask.CONF_CYCLEB_TASK_MODE, schema.default_config)
         self.assertNotIn(BaseNTETask.CONF_CLAIM_REWARD_COUNT, schema.default_config)
         self.assertNotIn(BaseNTETask.CONF_CLAIM_REWARD_COUNT, schema.config_description)
 
-    def test_daily_anomaly_config_normalizes_existing_field_order(self):
+    def test_legacy_anomaly_target_is_discarded_without_migration(self):
         routine_task = self._routine_task([])
         routine_task.routine_task_configs = {
             "daily_anomaly": {
@@ -312,8 +313,8 @@ class TestDailyRoutineConfig(unittest.TestCase):
         routine_task.daily_task_config("daily_anomaly", candidate)
 
         saved = routine_task.routine_task_configs["daily_anomaly"]
-        self.assertEqual(next(iter(saved)), AnomalyTask.CONF_STAMINA_TARGET)
-        self.assertEqual(saved[AnomalyTask.CONF_STAMINA_TARGET], 120)
+        self.assertNotIn(AnomalyTask.CONF_STAMINA_TARGET, saved)
+        self.assertNotIn(AnomalyTask.CONF_STAMINA_TARGET, routine_task.config)
 
     def test_daily_anomaly_cycle_is_saved_to_the_routine_config(self):
         task = _new_routine()
@@ -359,8 +360,8 @@ class TestDailyRoutineConfig(unittest.TestCase):
             BaseNTETask.CONF_CLAIM_REWARD_COUNT,
             task.routine_task_configs["daily_anomaly"],
         )
-        self.assertEqual(
-            task.routine_task_configs["daily_anomaly"][AnomalyTask.CONF_STAMINA_TARGET], 180
+        self.assertNotIn(
+            AnomalyTask.CONF_STAMINA_TARGET, task.routine_task_configs["daily_anomaly"]
         )
         child.do_run.assert_called_once_with()
         child.info_clear.assert_called_once_with()
@@ -705,8 +706,8 @@ class TestDailyRoutineExecution(unittest.TestCase):
         folder = self.enterContext(tempfile.TemporaryDirectory())
         task._record = Config("DailyRoutineSuccess", {"date": "", "results": {}}, folder=folder)
         task.scene = Mock()
-        task.config = {}
-        task.routine_task_configs = {task_id: {BaseStaminaTask.CONF_STAMINA_TARGET: target}}
+        task.config = {BaseStaminaTask.CONF_STAMINA_TARGET: target}
+        task.routine_task_configs = {}
         task._active_routine_task = None
         task.sleep_check_interval = 1
         task.is_chinese = Mock(return_value=False)
@@ -761,7 +762,23 @@ class TestDailyRoutineExecution(unittest.TestCase):
         task.task_for_id = Mock(side_effect=children.get)
         return task, children
 
-    def test_daily_variants_resolve_own_remaining_target_without_persisting_it(self):
+    def test_daily_restore_settings_apply_to_both_variants_without_child_overrides(self):
+        for task_id in ("daily_anomaly", "daily_anomaly_hunter"):
+            with self.subTest(task_id=task_id):
+                task, children = self._routine(task_id)
+                child = children[task_id]
+                task.config[child.CONF_AUTO_RESTORE] = True
+                task.routine_task_configs[task_id] = {child.CONF_AUTO_RESTORE: False}
+                child.info_set("used stamina", 0)
+                child.get_stamina = Mock(return_value=0)
+                child.restore_stamina = Mock(return_value=180)
+                with task._active_task_context(task_id, child):
+                    self.assertEqual(child.prepare_reward_count(180, 60), 3)
+                    self.assertNotIn(child.CONF_AUTO_RESTORE, child.config)
+                child.restore_stamina.assert_called_once_with(0, 180)
+                self.assertIsNone(child.daily_stamina_config)
+
+    def test_daily_variants_share_routine_target_only_during_execution(self):
         for task_id in ("daily_anomaly", "daily_anomaly_hunter"):
             with self.subTest(task_id=task_id):
                 task, children = self._routine(task_id)
@@ -774,8 +791,10 @@ class TestDailyRoutineExecution(unittest.TestCase):
                 self.assertEqual(child.stamina_targets, [60])
                 children["daily_claim"].do_run.assert_called_once_with()
                 self.assertEqual(task.task_status, {task_id: "success", "daily_claim": "success"})
-                self.assertEqual(
-                    task.routine_task_configs[task_id][BaseStaminaTask.CONF_STAMINA_TARGET], 120
+                self.assertEqual(task.config[BaseStaminaTask.CONF_STAMINA_TARGET], 120)
+                self.assertIsNone(child.daily_stamina_config)
+                self.assertNotIn(
+                    BaseStaminaTask.CONF_STAMINA_TARGET, task.routine_task_configs[task_id]
                 )
                 self.assertIs(child.config, original_config)
                 self.assertIsNone(task.current_task_key)
@@ -906,9 +925,7 @@ class TestDailyRoutineExecution(unittest.TestCase):
         self.assertTrue(task.do_run())
 
         self.assertEqual(children["daily_anomaly"].stamina_targets, [60, 20])
-        self.assertEqual(
-            task.routine_task_configs["daily_anomaly"][AnomalyTask.CONF_STAMINA_TARGET], 120
-        )
+        self.assertEqual(task.config[AnomalyTask.CONF_STAMINA_TARGET], 120)
 
     def test_failed_stamina_execution_restores_config_and_does_not_advance_cycle(self):
         task, children = self._routine()

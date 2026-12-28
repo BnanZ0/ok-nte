@@ -51,7 +51,7 @@ class TestDailyActivity(unittest.TestCase):
         activity = task.read_daily_activity()
 
         self.assertEqual(activity, DailyActivity(0, None))
-        self.assertEqual(task.info, {"used stamina": 0, "daily activity": None})
+        self.assertEqual(task.info, {"used stamina": None, "daily activity": None})
 
     def test_panel_failure_stops_before_ocr(self):
         task = self._reader()
@@ -61,3 +61,10 @@ class TestDailyActivity(unittest.TestCase):
             task.read_daily_activity()
 
         task.ocr.assert_not_called()
+
+    def test_restore_requires_observed_consumption(self):
+        task = self._reader()
+        task.daily_stamina_config = {task.CONF_AUTO_RESTORE: True}
+        task.ocr.side_effect = [[SimpleNamespace(name="40")], [], []]
+        self.assertEqual(task.read_daily_activity(), DailyActivity(0, 40))
+        self.assertIsNone(task.info["used stamina"])

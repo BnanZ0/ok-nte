@@ -12,6 +12,7 @@ from ok import TaskDisabledException, og
 from ok.util.config import Config
 
 from src.tasks.BaseNTETask import BaseNTETask
+from src.tasks.BaseStaminaTask import BaseStaminaTask
 from src.tasks.daily.CinemaDateTask import CinemaDateTask
 from src.tasks.daily.CoffeeTask import CoffeeTask
 from src.tasks.daily.DailyClaimTask import DailyClaimTask
@@ -288,12 +289,21 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
         self.default_config.update(
             {
                 self.CONF_ITEMS: self.default_items(),
+                BaseStaminaTask.CONF_STAMINA_TARGET: BaseStaminaTask.DAILY_STAMINA_REQUIREMENT,
+                BaseStaminaTask.CONF_AUTO_RESTORE: False,
                 self.CONF_BOT_ON_FAILURE: True,
             }
         )
         self.config_description.update(
             {
-                self.CONF_BOT_ON_FAILURE: "开启仅失败或中断时通知, 关闭每次都通知。\n需在通知设置中启用接收渠道。"  # noqa: E501
+                BaseStaminaTask.CONF_STAMINA_TARGET: (
+                    "扣除今日已消耗的体力后, 按剩余目标向上取整计算领奖次数。\n"
+                    "今日已消耗180体力或活跃度达到100时, 跳过异象界域和异象追猎。"
+                ),
+                BaseStaminaTask.CONF_AUTO_RESTORE: (
+                    "仅在今日已消耗体力与当前体力合计不足180时使用体力药, 最多按补足180计算用量。"
+                ),
+                self.CONF_BOT_ON_FAILURE: "开启仅失败或中断时通知, 关闭每次都通知。\n需在通知设置中启用接收渠道。",  # noqa: E501
             }
         )
         self.config_type.update(
@@ -760,9 +770,14 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
         self._active_routine_task = task
         self.sleep_check_interval = task.sleep_check_interval
         task.config = task_config
+        uses_daily_stamina = task_id in ("daily_anomaly", _ANOMALY_HUNTER_ID)
+        if uses_daily_stamina:
+            task.daily_stamina_config = self.config
         try:
             yield task
         finally:
+            if uses_daily_stamina:
+                task.daily_stamina_config = None
             task.config = original_config
             self._active_routine_task = previous_task
             self.sleep_check_interval = previous_interval

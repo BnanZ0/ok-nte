@@ -447,6 +447,9 @@ msgstr "Digite ou selecione o nome do personagem associado"
 msgid "键位"
 msgstr "Teclas"
 
+msgid "自动恢复体力"
+msgstr "Recuperar energia automaticamente"
+
 msgid "目标消耗体力"
 msgstr "Consumo de vigor alvo"
 
@@ -1382,10 +1385,6 @@ msgstr "Cada execução diária farma apenas o alvo atual, sem dividir energia e
 msgid "按列表顺序轮换, 末项后回到首项; 每次日常只刷一个目标, 下次运行才刷下一个。\n数字是副本序号, 不是次数; 例如「异能升级材料: 1」表示该类型的第1项。\n首次仍刷上方当前目标; 若其不在序列中, 成功后将下次目标设为序列首项; 空序列不切换。"
 msgstr "Alternar na ordem da lista e voltar ao início após o último item. Cada execução diária farma um único alvo; o próximo é farmado na próxima execução.\nOs números são índices de masmorra, não quantidades de execuções. Por exemplo, Materiais de melhoria de habilidade: 1 indica a primeira masmorra desse tipo.\nA primeira execução usa o alvo atual acima. Se ele não estiver na lista, o sucesso define o primeiro item como alvo da próxima execução. Uma lista vazia não altera o alvo."
 
-#, python-brace-format
-msgid "按今日累计消耗计算, 扣除已消耗体力; 每份奖励{cost}体力, 剩余目标向上取整。\n今日已消耗180体力或活跃度达100时跳过; 体力不足时仅刷可领取的次数。"
-msgstr "Meta de gasto total de energia de hoje, descontando a energia já gasta. Cada recompensa custa {cost}; a meta restante é arredondada para cima.\nPula se já foram gastos 180 de energia hoje ou a atividade chegou a 100. Se faltar energia, resgata apenas as recompensas possíveis."
-
 msgid "筛选"
 msgstr "Filtros"
 
@@ -1845,3 +1844,9 @@ msgstr "Não há registros de rotinas de hoje para limpar."
 
 msgid "自动匹配"
 msgstr "Seleção automática"
+
+msgid "扣除今日已消耗的体力后, 按剩余目标向上取整计算领奖次数。\n今日已消耗180体力或活跃度达到100时, 跳过异象界域和异象追猎。"
+msgstr "Desconta da meta a energia gasta hoje e arredonda para cima o número de resgates necessários.\nPula a Zona de Anomalias e a Caça às Anomalias se você já gastou 180 de energia hoje ou atingiu 100 pontos de atividade."
+
+msgid "仅在今日已消耗体力与当前体力合计不足180时使用体力药, 最多按补足180计算用量。"
+msgstr "Só usa poções se a soma da energia atual com a energia gasta hoje for menor que 180. Calcula a quantidade com base no que falta para chegar a 180, mesmo que a meta seja maior."

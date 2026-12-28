@@ -102,18 +102,13 @@ class AnomalyTask(BaseStaminaTask, BaseCombatTask):
         """
         初始化任务配置或日常任务的配置结构。
         """
-        config_updates = {}
-        if daily:
-            cls.setup_daily_stamina_config(instance, reward_cost=cls.TASK_COST)
-        config_updates.update(
-            {
-                cls.CONF_TASK_TYPE: cls.TASK_EXP_COIN,
-                cls.CONF_EXP_TARGET: cls.EXP_CHAR,
-                cls.CONF_ABILITY_ID: 1,
-                cls.CONF_ARC_ID: 1,
-                cls.CONF_CONSOLE_ID: 1,
-            }
-        )
+        config_updates = {
+            cls.CONF_TASK_TYPE: cls.TASK_EXP_COIN,
+            cls.CONF_EXP_TARGET: cls.EXP_CHAR,
+            cls.CONF_ABILITY_ID: 1,
+            cls.CONF_ARC_ID: 1,
+            cls.CONF_CONSOLE_ID: 1,
+        }
         if daily:
             config_updates.update(
                 {
@@ -282,6 +277,16 @@ class AnomalyTask(BaseStaminaTask, BaseCombatTask):
 
         self.sleep(0.5)
 
+        if self.info_get("双倍次数") is None:
+            stamina_units = self.prepare_reward_count(stamina_target, self.TASK_COST)
+            if stamina_units == 0:
+                self.log_warning("体力不足, 退出任务", notify=True)
+                return False
+            double_count, single_count = divmod(stamina_units, 2)
+            self.info_set("双倍次数", double_count)
+            self.info_set("单倍次数", single_count)
+            self.log_info(f"双倍次数: {double_count}, 单倍次数: {single_count}")
+
         # 不同操作 1: 选择任务类型
         task_type = self.config.get(self.CONF_TASK_TYPE)
         self.log_info(f"切换至任务页签: {task_type}")
@@ -295,30 +300,6 @@ class AnomalyTask(BaseStaminaTask, BaseCombatTask):
             self.operate_click(*self.pos.panels.f1.domain.console)
 
         self.sleep(0.5)
-
-        stamina = self.info_get("当前体力")
-        if stamina is None:
-            stamina = self.get_stamina()
-        if stamina < 0:
-            raise CannotFindException("无法识别当前体力")
-
-        if stamina < self.TASK_COST:
-            self.log_warning("体力不足, 退出任务", notify=True)
-            return False
-
-        if self.info_get("双倍次数") is None:
-            stamina_units = stamina // self.TASK_COST
-            if stamina_target is not None:
-                target_units = (stamina_target + self.TASK_COST - 1) // self.TASK_COST
-                stamina_units = min(stamina_units, target_units)
-                self.info_set("体力消耗目标", stamina_target)
-            reward_count = self.config.get(self.CONF_CLAIM_REWARD_COUNT, 0)
-            if reward_count > 0:
-                stamina_units = min(stamina_units, reward_count)
-            double_count, single_count = divmod(stamina_units, 2)
-            self.info_set("双倍次数", double_count)
-            self.info_set("单倍次数", single_count)
-            self.log_info(f"双倍次数: {double_count}, 单倍次数: {single_count}")
 
         # 共同操作 2
         self.log_info("正在传送至目标地点")

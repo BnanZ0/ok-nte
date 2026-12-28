@@ -428,6 +428,9 @@ msgstr "Start Game"
 msgid "Launcher Path"
 msgstr "Launcher Path"
 
+msgid "自动恢复体力"
+msgstr "Auto-restore stamina"
+
 msgid "目标消耗体力"
 msgstr "Target Stamina Consumption"
 
@@ -1639,10 +1642,6 @@ msgstr "Each daily run farms only the current target; stamina is not split betwe
 msgid "按列表顺序轮换, 末项后回到首项; 每次日常只刷一个目标, 下次运行才刷下一个。\n数字是副本序号, 不是次数; 例如「异能升级材料: 1」表示该类型的第1项。\n首次仍刷上方当前目标; 若其不在序列中, 成功后将下次目标设为序列首项; 空序列不切换。"
 msgstr "Rotate in list order, wrapping to the first item. Each daily run farms one target; the next target is farmed on the next run.\nNumbers are dungeon IDs, not run counts. For example, Ability Upgrade Materials: 1 means the first dungeon of that type.\nThe first run uses the current target above. If it is absent from the list, success sets the next-run target to the first list item. An empty list leaves the target unchanged."
 
-#, python-brace-format
-msgid "按今日累计消耗计算, 扣除已消耗体力; 每份奖励{cost}体力, 剩余目标向上取整。\n今日已消耗180体力或活跃度达100时跳过; 体力不足时仅刷可领取的次数。"
-msgstr "Today's total stamina spending target, minus stamina already spent. Each reward costs {cost} stamina; the remaining target is rounded up.\nSkipped if 180 stamina has already been spent today or activity reaches 100. If stamina is low, only affordable rewards are claimed."
-
 msgid "筛选"
 msgstr "Filters"
 
@@ -2102,3 +2101,9 @@ msgstr "There are no routine records to reset today."
 
 msgid "自动匹配"
 msgstr "Auto-match"
+
+msgid "扣除今日已消耗的体力后, 按剩余目标向上取整计算领奖次数。\n今日已消耗180体力或活跃度达到100时, 跳过异象界域和异象追猎。"
+msgstr "Subtracts stamina already spent today from the target and rounds up the number of reward claims needed.\nSkips Anomaly Zone and Anomaly Hunts once you spend 180 stamina today or reach 100 activity points."
+
+msgid "仅在今日已消耗体力与当前体力合计不足180时使用体力药, 最多按补足180计算用量。"
+msgstr "Uses stamina potions only if your current stamina plus what you’ve spent today totals less than 180. The number of potions is based on the shortfall up to 180, even if your target is higher."

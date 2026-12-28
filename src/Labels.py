@@ -101,6 +101,7 @@ class Labels(str, Enum):
     reward_popup = 'reward_popup'
     skip_dialog = 'skip_dialog'
     stamina_icon = 'stamina_icon'
+    stamina_recovery_item_2 = 'stamina_recovery_item_2'
     target = 'target'
     teleport = 'teleport'
     treasure = 'treasure'

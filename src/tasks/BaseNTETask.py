@@ -933,13 +933,12 @@ class BaseNTETask(
         if not boxes:
             self.screenshot("stamina_error")
             return -1
-        current = 0
         for box in boxes:
-            box.name = fix_stamina_ocr_slash(box.name)
-            if match := stamina_re.search(box.name):
+            if match := stamina_re.fullmatch(fix_stamina_ocr_slash(box.name.strip())):
                 current = int(match.group(1))
-        self.info_set("当前体力", current)
-        return current
+                self.info_set("当前体力", current)
+                return current
+        return -1
 
     def retry_on_action(
         self,

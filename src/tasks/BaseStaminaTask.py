@@ -3,13 +3,12 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ok import Box, CannotFindException
+from ok import Box, CannotFindException, TaskDisabledException
 
 from src.Labels import Labels
 from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.utils import game_filters as gf
-from src.utils.i18n_format import register_i18n_format
 
 if TYPE_CHECKING:
     from src.utils.game_templates import GameTemplateSet
@@ -22,13 +21,12 @@ class DailyActivity:
 
 
 class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
+    daily_stamina_config: dict | None = None
     CONF_STAMINA_TARGET = "目标消耗体力"
+    CONF_AUTO_RESTORE = "自动恢复体力"
     DAILY_STAMINA_REQUIREMENT = 180
     DAILY_ACTIVITY_REQUIREMENT = 100
-    DESC_STAMINA_TARGET_FMT = (
-        "按今日累计消耗计算, 扣除已消耗体力; 每份奖励{cost}体力, 剩余目标向上取整。\n"
-        "今日已消耗180体力或活跃度达100时跳过; 体力不足时仅刷可领取的次数。"
-    )
+    STAMINA_PER_BOTTLE = 60
 
     def open_f1_activity(self):
         from src.utils import image_utils as iu
@@ -99,11 +97,10 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
                 )
                 self.sleep(0.25)
 
-        if used_stamina is None:
-            self.log_info("未识别到今日已消耗体力, 按0计算")
-            used_stamina = 0
-
         self.info_set("used stamina", used_stamina)
+        if used_stamina is None:
+            self.log_info("未识别到今日已消耗体力, 按0计算并跳过恢复")
+            used_stamina = 0
         return DailyActivity(used_stamina, daily_activity)
 
     def find_stamina_icon(self):
@@ -147,13 +144,6 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
         )
 
     @classmethod
-    def setup_daily_stamina_config(cls, instance: "BaseNTETask", *, reward_cost: int):
-        instance.default_config[cls.CONF_STAMINA_TARGET] = cls.DAILY_STAMINA_REQUIREMENT
-        instance.config_description[cls.CONF_STAMINA_TARGET] = cls.DESC_STAMINA_TARGET_FMT.format(
-            cost=reward_cost
-        )
-
-    @classmethod
     def daily_activity_complete(cls, activity: DailyActivity) -> bool:
         if (
             activity.used_stamina is not None
@@ -178,24 +168,108 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
 
     def resolve_stamina_target(self) -> int | None:
         """Return the remaining daily target, or None for reward-count mode."""
-        if self.CONF_STAMINA_TARGET not in self.config:
+        if self.daily_stamina_config is None:
             return None
-        target = self.config.get(self.CONF_STAMINA_TARGET)
+        target = self.daily_stamina_config[self.CONF_STAMINA_TARGET]
         must_use = 0
         if target > 0:
             for attempt in range(1, 4):
                 activity = self.read_daily_activity()
                 try:
                     must_use = self.calculate_remaining_stamina(activity, target)
+                    break
                 except ValueError:
                     if attempt == 3:
                         raise
-                else:
-                    break
         self.info_set("must use stamina", must_use)
         if must_use == 0:
             self.log_info("体力消耗目标或每日活跃度已达标, 跳过每日体力任务")
         return must_use
+
+    def _bottle_selected(self, bottle: Box) -> bool:
+        # Compare the card backgrounds just above the icons in the same frame.
+        frame = self.frame
+        h = bottle.height
+        strip = Box(bottle.x, bottle.y - 0.08 * h, bottle.width, 0.06 * h)
+        spacing = round(1.54 * h)
+        neighbors = (
+            strip.copy(x_offset=offset).crop_frame(frame)[:, :, :3].mean()
+            for offset in (-spacing, spacing)
+        )
+        return strip.crop_frame(frame)[:, :, :3].mean() > max(neighbors) * 1.25
+
+    def _use_stamina_bottles(self, batch: int) -> None:
+        bottle = self.wait_until(
+            lambda: self.find_one(Labels.stamina_recovery_item_2, threshold=0.85),
+            post_action=lambda: self.operate_click(0.9094, 0.0514, after_sleep=2),
+            raise_if_not_found=True,
+        )
+        self.wait_until(
+            lambda: self._bottle_selected(bottle),
+            post_action=lambda: self.operate_click(bottle, after_sleep=1),
+            raise_if_not_found=True,
+        )
+        for _ in range(batch - 1):
+            self.operate_click(0.777, 0.7236, hcenter=True, after_sleep=0.2)
+
+        self.wait_click_confirm(range=(0.562, 0.800, 0.765, 0.905))
+
+    def restore_stamina(self, current: int, required: int) -> int:
+        """Stop topping up on failure and keep the last known balance for the reward plan."""
+
+        def on_domain_page():
+            return self.find_one(
+                Labels.stamina_icon,
+                threshold=0.85,
+                horizontal_variance=0.1,
+                vertical_variance=0.025,
+            )
+
+        try:
+            while 0 <= current < required:
+                missing = required - current
+                needed = (missing + self.STAMINA_PER_BOTTLE - 1) // self.STAMINA_PER_BOTTLE
+                self._use_stamina_bottles(needed)
+                self.wait_until(
+                    on_domain_page,
+                    post_action=lambda: self.operate_click(0.5, 0.89, after_sleep=2),
+                    raise_if_not_found=True,
+                )
+                balance = self.get_stamina()
+                if balance - current < self.STAMINA_PER_BOTTLE:
+                    raise CannotFindException("未确认体力恢复")
+                current = balance
+        except TaskDisabledException:
+            raise
+        except Exception as error:
+            self.log_warning(f"恢复体力失败, 按已有体力继续: {error}")
+            self.ensure_main(check_exit=True)
+            self.open_f1_domain()
+        return current
+
+    def prepare_reward_count(self, target: int | None, cost: int) -> int:
+        stamina = self.get_stamina()
+        if stamina < 0:
+            raise CannotFindException("无法识别当前体力")
+        limit = self.config.get(self.CONF_CLAIM_REWARD_COUNT, 0)
+        if target is None:
+            affordable = stamina // cost
+            return min(affordable, limit) if limit > 0 else affordable
+
+        self.info_set("体力消耗目标", target)
+        units = (target + cost - 1) // cost
+        if limit > 0:
+            units = min(units, limit)
+        config = self.daily_stamina_config
+        spent = self.info_get("used stamina")
+        if config and config.get(self.CONF_AUTO_RESTORE, False) and spent is not None:
+            daily_remaining = self.DAILY_STAMINA_REQUIREMENT - spent
+            required = min(units * cost, daily_remaining)
+            if stamina < required and not self.info_get("已尝试恢复体力"):
+                # Reopening F1 can fail before the reward plan is saved.
+                self.info_set("已尝试恢复体力", True)
+                stamina = self.restore_stamina(stamina, required)
+        return min(stamina // cost, units)
 
     def find_domain_target(
         self,
@@ -229,6 +303,3 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
                 break
             end_reached = self.scroll_target_list(box, -self.SCROLL_STEP)
         raise CannotFindException(f"{label}列表中未找到目标: {target}")
-
-
-register_i18n_format(BaseStaminaTask.DESC_STAMINA_TARGET_FMT)
