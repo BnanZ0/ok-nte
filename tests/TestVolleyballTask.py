@@ -49,6 +49,7 @@ class TestVolleyballTask(unittest.TestCase):
 
     def test_camera_requires_match_and_confirmed_icon(self):
         task = self.task
+        task.log_info = Mock()
         task.find_exit.return_value = False
         self.assertFalse(task.prepare_overhead_view())
         task.send_key.assert_not_called()

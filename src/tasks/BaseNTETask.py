@@ -1153,12 +1153,20 @@ class BaseNTETask(
     def find_exit(self, box=None):
         if box is None:
             box = self.box_of_screen(0.004, 0.012, 0.061, 0.097)
-        return self.find_best_match_in_box(
+        matched = self.find_best_match_in_box(
             box,
             [Labels.exit_1, Labels.exit_2],
             threshold=0.7,
             mask_function=exit_mask,
         )
+        if matched is None:
+            return None
+        if (
+            self.calculate_color_percentage(exit_bright_color, matched.copy(name="exit_white"))
+            < 0.1
+        ):
+            return None
+        return matched
 
     def exit_anomaly(self):
         timer = self.clock.timer(timeout=30)
@@ -1217,6 +1225,12 @@ exit_white_color = {
     "r": (226, 246),
     "g": (226, 246),
     "b": (227, 247),
+}
+
+exit_bright_color = {
+    "r": (180, 255),
+    "g": (180, 255),
+    "b": (180, 255),
 }
 
 char_health_color = {
