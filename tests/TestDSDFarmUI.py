@@ -39,7 +39,7 @@ class TestDSDFarmUI(TaskTestCase):
         self.assertEqual(task.in_team(), (True, 2, 4))
         portrait = task.get_char_box(0)
         element = task.get_base_char_element_box()
-        for shift in (30, 41, 44):
+        for shift in (30, 41, 44, 52):
             with self.subTest(shift=shift):
                 self.set_image("tests/images/01.png")
                 frame = task.frame

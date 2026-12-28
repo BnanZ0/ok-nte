@@ -1,21 +1,22 @@
 from ok import TaskDisabledException
 
 from src.Labels import Labels
-from src.tasks.daily.store.nine_nights import NineNightsStoreFlow
+from src.tasks.daily.store.nine_nights import open_nine_nights_event
 from src.tasks.onetime.DSDFarmTask import DSDFarmTask
 
 
 class DailyNightsTask(DSDFarmTask):
     """Daily routine task for timed 999 Nights farming at Silken Alley indoor bonfire."""
 
-    _CHAR_TEXT_VARIANCE = 0.022
     MINUTES = "挂机时长(分钟)"
+    _MAX_REVIVE_ATTEMPTS = 15
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = "九百九十九夜 · 日常挂机"
         self.group_name = "日常/周常"
         self.visible = False
+        self.supported_languages = ["zh_CN"]
         self.description = "自动从活动前往残丝长巷室内篝火, 计时刷怪后退出(需已解锁三周目残丝长巷)"
         self.instructions = self.description
         self.default_config.clear()
@@ -30,27 +31,30 @@ class DailyNightsTask(DSDFarmTask):
         )
         self.config_description[self.MINUTES] = "抵达篝火开始计时, 包含每轮刷新、跑图和回传。"
         self._farm_timer = None
+        self._in_event = False
         self.fights = 0
 
+    def find_text_at(self, area, word):
+        for box in self.ocr(*area):
+            if word in box.name.replace(" ", ""):
+                return box
+        return None
+
     def text_at(self, area, word):
-        return any(word in box.name.replace(" ", "") for box in self.ocr(*area))
+        return self.find_text_at(area, word) is not None
 
     def require(self, check, timeout, message):
-        if not self.wait_until(check, time_out=timeout, raise_if_not_found=False):
+        result = self.wait_until(check, time_out=timeout, raise_if_not_found=False)
+        if not result:
             raise RuntimeError(message)
+        return result
 
     def at_table(self):
         return self.find_interac() and self.text_at((0.59, 0.49, 0.79, 0.60), "九百九十九夜")
 
     def approach(self):
-        flow = NineNightsStoreFlow(self)
-        self.openF4panel()
-        for label, name in (
-            (Labels.f4_permanent_events_button, "常驻活动"),
-            (Labels.event_999nights, "九百九十九夜"),
-        ):
-            if not flow._click_entry(label, name):
-                raise RuntimeError(f"未找到{name}")
+        if not open_nine_nights_event(self):
+            raise RuntimeError("未找到九百九十九夜活动入口")
         self.require(
             lambda: self.find_one(Labels.event_999nights_store)
             and self.text_at((0.73, 0.89, 0.97, 0.98), "前往参与"),
@@ -89,8 +93,11 @@ class DailyNightsTask(DSDFarmTask):
         self.wait_loaded()
 
     def enter(self):
-        if not self.at_table() and not self.approach() and not self.approach():
-            raise RuntimeError("未到达九百九十九夜桌游桌")
+        if not self.at_table():
+            if not self.approach():
+                self.ensure_main()
+                if not self.approach():
+                    raise RuntimeError("未到达九百九十九夜桌游桌")
         self.send_key("f", down_time=0.2, after_sleep=1)
         self.require(
             lambda: self.text_at((0.78, 0.78, 0.95, 0.89), "进入沃伦大陆"),
@@ -98,6 +105,7 @@ class DailyNightsTask(DSDFarmTask):
             "活动入口未打开",
         )
         self.operate_click(0.86, 0.835)
+        self._in_event = True
         self.wait_loaded()
 
     def label(self, word):
@@ -145,7 +153,7 @@ class DailyNightsTask(DSDFarmTask):
             self.operate_click(fire, after_sleep=0.7)
             self.travel()
         else:
-            # Player arrow may cover the indoor bonfire icon when already standing on it.
+            # 角色图标可能正好盖住室内篝火, 先直接点坐标尝试原地传送
             self.operate_click(x, y, after_sleep=0.7)
             if self.wait_until(self.find_traval_button, time_out=2, raise_if_not_found=False):
                 self.travel()
@@ -162,12 +170,12 @@ class DailyNightsTask(DSDFarmTask):
         for _ in range(2):
             self.ensure_main()
             self.send_key("esc", after_sleep=1.3)
-            self.require(
-                lambda: self.text_at((0.01, 0.12, 0.17, 0.22), "离开沃伦大陆"),
+            exit_box = self.require(
+                lambda: self.find_text_at((0.01, 0.12, 0.17, 0.22), "离开沃伦大陆"),
                 6,
                 "未找到活动退出菜单",
             )
-            self.operate_click(0.085, 0.116, after_sleep=0.8)
+            self.operate_click(exit_box, after_sleep=0.8)
             lines = "".join(box.name for box in self.ocr(0.32, 0.44, 0.68, 0.56))
             final = "离开沃伦大陆" in lines
             if not final and "返回沃伦大陆" not in lines:
@@ -176,12 +184,20 @@ class DailyNightsTask(DSDFarmTask):
             self.wait_loaded()
             if final:
                 self.require(self.in_team_and_world, 15, "未回到海特洛市")
+                self._in_event = False
                 return
         raise RuntimeError("退出活动失败")
 
     def ensure_teleport(self, fun):
         if self._farm_timer is not None and self._farm_timer.expired():
             return True
+        if self.team_dead:
+            self.team_dead = False
+
+            def teleport_after_revive():
+                return self.teleport_on_spot(zoom=None)
+
+            fun = teleport_after_revive
         for _ in range(2):
             if fun():
                 self.wait_loaded()
@@ -201,12 +217,25 @@ class DailyNightsTask(DSDFarmTask):
             wait_combat_time=min(5, remaining),
             max_combat_time=min(1200, remaining),
         )
+        self.team_dead = False
+        revive_attempts = 0
+        while not self.is_in_team():
+            self.team_dead = True
+            revive_attempts += 1
+            if revive_attempts > self._MAX_REVIVE_ATTEMPTS:
+                raise RuntimeError("队伍全灭后复活超时")
+            self.operate_click(0.501, 0.777, after_sleep=0.5)
+            self.send_key("esc", after_sleep=2)
+            self.next_frame()
+        if self.team_dead:
+            return
         self.fights += 1
         self.info_set("战斗次数", self.fights)
 
     def farm(self, seconds):
         self._farm_timer = self.clock.timer(timeout=seconds)
         self.fights = 0
+        self.team_dead = False
         misses = 0
         self.do_teleport_on_spot = False
         while not self._farm_timer.expired():
@@ -240,16 +269,25 @@ class DailyNightsTask(DSDFarmTask):
         if seconds <= 0:
             raise ValueError("挂机时长必须大于零")
         self._hud_offset_x = 0
-        self.enter()
+        self._in_event = False
+        self.team_dead = False
         try:
+            self.enter()
             self.castle()
             self.checkpoint()
             self.farm(seconds)
         except TaskDisabledException:
             raise
-        except Exception:
+        except Exception as err:
+            self.set_daily_failure_reason(str(err))
             self.screenshot("daily_999_failed")
-            self.leave()
+            if self._in_event:
+                try:
+                    self.leave()
+                except TaskDisabledException:
+                    raise
+                except Exception as leave_err:
+                    self.log_error(f"异常退出九百九十九夜失败: {leave_err}")
             raise
         self.leave()
         return True
