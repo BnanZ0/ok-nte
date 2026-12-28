@@ -16,6 +16,7 @@ from src.tasks.BaseStaminaTask import BaseStaminaTask
 from src.tasks.daily.CinemaDateTask import CinemaDateTask
 from src.tasks.daily.CoffeeTask import CoffeeTask
 from src.tasks.daily.DailyClaimTask import DailyClaimTask
+from src.tasks.daily.DailyNightsTask import DailyNightsTask
 from src.tasks.daily.FountainTask import FountainTask
 from src.tasks.daily.FurnitureTask import FurnitureTask
 from src.tasks.daily.GiftTask import GiftTask
@@ -75,6 +76,7 @@ DAILY_ROUTINE_ENTRIES = (
     DailyRoutineEntry("fountain", FountainTask),
     DailyRoutineEntry("furniture", FurnitureTask),
     DailyRoutineEntry("gift", GiftTask),
+    DailyRoutineEntry("daily_999", DailyNightsTask),
     DailyRoutineEntry("store_purchase", StoreTask),
 )
 

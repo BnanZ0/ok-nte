@@ -29,8 +29,13 @@ class NineNightsStoreFlow(StoreFlow):
         return bool(self.retry_on_action(action, self.ensure_main))
 
     def _click_entry(self, label, name) -> bool:
+        kwargs = (
+            {"vertical_variance": 0.34, "threshold": 0.8}
+            if label == Labels.event_999nights
+            else {}
+        )
         entry = self.wait_until(
-            lambda: self.find_one(label),
+            lambda: self.find_one(label, **kwargs),
             time_out=self.PANEL_TIMEOUT,
             raise_if_not_found=False,
         )
