@@ -1,4 +1,4 @@
-from ok import TaskDisabledException
+from ok import TaskDisabledException, WaitFailedException
 
 from src.Labels import Labels
 from src.tasks.daily.store.nine_nights import open_nine_nights_event
@@ -176,10 +176,13 @@ class DailyNightsTask(DSDFarmTask):
                 "未找到活动退出菜单",
             )
             self.operate_click(exit_box, after_sleep=0.8)
-            lines = "".join(box.name for box in self.ocr(0.32, 0.44, 0.68, 0.56))
+
+            def find_confirmation():
+                lines = "".join(box.name for box in self.ocr(0.32, 0.44, 0.68, 0.56))
+                return lines if "离开沃伦大陆" in lines or "返回沃伦大陆" in lines else None
+
+            lines = self.require(find_confirmation, 5, "未识别退出确认框")
             final = "离开沃伦大陆" in lines
-            if not final and "返回沃伦大陆" not in lines:
-                raise RuntimeError("未识别退出确认框")
             self.operate_click(0.604, 0.66)
             self.wait_loaded()
             if final:
@@ -191,15 +194,15 @@ class DailyNightsTask(DSDFarmTask):
     def ensure_teleport(self, fun):
         if self._farm_timer is not None and self._farm_timer.expired():
             return True
-        if self.team_dead:
-            self.team_dead = False
-
-            def teleport_after_revive():
-                return self.teleport_on_spot(zoom=None)
-
-            fun = teleport_after_revive
-        for _ in range(2):
-            if fun():
+        revived = self.team_dead
+        self.team_dead = False
+        for attempt in range(2):
+            # The revived player may already be on a bonfire. Try that once,
+            # then restore the requested destination on retry.
+            started = (
+                self.teleport_on_spot(zoom=None) if revived and attempt == 0 else fun()
+            )
+            if started and not self.find_traval_button():
                 self.wait_loaded()
                 return True
             self.ensure_main()
@@ -208,15 +211,20 @@ class DailyNightsTask(DSDFarmTask):
 
     def deside_combat_action(self):
         remaining = self._farm_timer.remaining() if self._farm_timer is not None else 0.0
-        if remaining <= 0:
+        if remaining < 1:
             return
         session = self.combat_session
         session.switch_enabled = not self.config[self.CONF_DONT_SWITCH]
         session.use_ultimate = self.config[self.CONF_USE_ULT]
-        self.combat_once(
-            wait_combat_time=min(5, remaining),
-            max_combat_time=min(1200, remaining),
-        )
+        try:
+            self.combat_once(
+                wait_combat_time=min(5, remaining),
+                max_combat_time=min(1200, remaining),
+            )
+        except WaitFailedException:
+            if remaining <= 5 and self._farm_timer.expired():
+                return
+            raise
         self.team_dead = False
         revive_attempts = 0
         while not self.is_in_team():
@@ -227,8 +235,6 @@ class DailyNightsTask(DSDFarmTask):
             self.operate_click(0.501, 0.777, after_sleep=0.5)
             self.send_key("esc", after_sleep=2)
             self.next_frame()
-        if self.team_dead:
-            return
         self.fights += 1
         self.info_set("战斗次数", self.fights)
 
@@ -239,6 +245,8 @@ class DailyNightsTask(DSDFarmTask):
         misses = 0
         self.do_teleport_on_spot = False
         while not self._farm_timer.expired():
+            if self.fights and self._farm_timer.remaining() < 8:
+                break
             self.info_set("剩余秒数", round(self._farm_timer.remaining()))
             self.require(self.rest, 10, "找不到篝火交互")
             self.send_key("f", down_time=0.2, after_sleep=1)
@@ -258,6 +266,8 @@ class DailyNightsTask(DSDFarmTask):
             finally:
                 for key in ("w", "a", "lshift"):
                     self.send_key_up(key)
+            if self._farm_timer.expired():
+                break
             misses = misses + 1 if self.fights == before else 0
             if misses >= 2:
                 raise RuntimeError("连续两轮未进入战斗")
@@ -265,23 +275,26 @@ class DailyNightsTask(DSDFarmTask):
             raise RuntimeError("未检测到战斗")
 
     def do_run(self):
-        seconds = int(self.config[self.MINUTES]) * 60
-        if seconds <= 0:
-            raise ValueError("挂机时长必须大于零")
         self._hud_offset_x = 0
         self._in_event = False
         self.team_dead = False
+        leaving = False
         try:
+            seconds = int(self.config[self.MINUTES]) * 60
+            if seconds <= 0:
+                raise ValueError("挂机时长必须大于零")
             self.enter()
             self.castle()
             self.checkpoint()
             self.farm(seconds)
+            leaving = True
+            self.leave()
         except TaskDisabledException:
             raise
         except Exception as err:
             self.set_daily_failure_reason(str(err))
             self.screenshot("daily_999_failed")
-            if self._in_event:
+            if self._in_event and not leaving:
                 try:
                     self.leave()
                 except TaskDisabledException:
@@ -289,5 +302,4 @@ class DailyNightsTask(DSDFarmTask):
                 except Exception as leave_err:
                     self.log_error(f"异常退出九百九十九夜失败: {leave_err}")
             raise
-        self.leave()
         return True

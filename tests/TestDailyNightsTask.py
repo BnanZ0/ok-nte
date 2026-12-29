@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from ok import TaskDisabledException
+from ok import TaskDisabledException, WaitFailedException
 
 from src.Labels import Labels
 from src.tasks.daily.DailyNightsTask import DailyNightsTask
@@ -223,12 +223,47 @@ class TestDailyNightsLifecycle(unittest.TestCase):
         self.assertEqual(task.operate_click.call_args_list[0].args, (exit_box,))
         self.assertFalse(task._in_event)
 
+    def test_leave_waits_for_delayed_confirmation_ocr(self):
+        task = _new_daily_nights_task()
+        task.leave = DailyNightsTask.leave.__get__(task, DailyNightsTask)
+        exit_box = SimpleNamespace(name="离开沃伦大陆")
+        confirmation = SimpleNamespace(name="是否离开沃伦大陆")
+        task.ocr = Mock(side_effect=[[exit_box], [], [confirmation]])
+        task.in_team_and_world = Mock(return_value=True)
+        task._in_event = True
+
+        def require(check, timeout, msg):
+            result = check()
+            return result or check()
+
+        task.require = Mock(side_effect=require)
+        task.leave()
+
+        self.assertEqual(task.ocr.call_count, 3)
+        self.assertFalse(task._in_event)
+
     def test_do_run_rejects_non_positive_minutes(self):
         task = _new_daily_nights_task()
         task.config[DailyNightsTask.MINUTES] = 0
 
         with self.assertRaises(ValueError):
             task.do_run()
+
+        task.set_daily_failure_reason.assert_called_once_with("挂机时长必须大于零")
+        task.enter.assert_not_called()
+
+    def test_do_run_records_normal_leave_error_without_retry(self):
+        task = _new_daily_nights_task()
+        task.checkpoint = Mock()
+        task.farm = Mock()
+        task.leave = Mock(side_effect=RuntimeError("exit_failed"))
+
+        with self.assertRaisesRegex(RuntimeError, "exit_failed"):
+            task.do_run()
+
+        task.set_daily_failure_reason.assert_called_once_with("exit_failed")
+        task.screenshot.assert_called_once_with("daily_999_failed")
+        task.leave.assert_called_once_with()
 
     def test_do_run_preserves_original_error_when_leave_also_fails(self):
         task = _new_daily_nights_task()
@@ -274,7 +309,8 @@ class TestDailyNightsLifecycle(unittest.TestCase):
         task.deside_combat_action()
 
         self.assertTrue(task.team_dead)
-        self.assertEqual(task.fights, 0)
+        self.assertEqual(task.fights, 1)
+        task.info_set.assert_called_once_with("战斗次数", 1)
         task.operate_click.assert_called_once_with(0.501, 0.777, after_sleep=0.5)
 
         fallback_fun = Mock(return_value=True)
@@ -282,6 +318,88 @@ class TestDailyNightsLifecycle(unittest.TestCase):
         self.assertFalse(task.team_dead)
         task.teleport_on_spot.assert_called_once_with(zoom=None)
         fallback_fun.assert_not_called()
+
+    def test_revive_teleport_false_success_retries_original_destination(self):
+        task = _new_daily_nights_task()
+        task.team_dead = True
+        task.find_traval_button = Mock(side_effect=["travel_btn", None])
+        fallback = Mock(return_value=True)
+
+        self.assertTrue(task.ensure_teleport(fallback))
+
+        task.teleport_on_spot.assert_called_once_with(zoom=None)
+        task.ensure_main.assert_called_once_with()
+        fallback.assert_called_once_with()
+        task.wait_loaded.assert_called_once_with()
+
+    def test_both_teleports_false_success_fall_back_to_checkpoint(self):
+        task = _new_daily_nights_task()
+        task.find_traval_button = Mock(return_value="travel_btn")
+        task.checkpoint = Mock()
+        fallback = Mock(return_value=True)
+
+        self.assertTrue(task.ensure_teleport(fallback))
+
+        self.assertEqual(fallback.call_count, 2)
+        task.wait_loaded.assert_not_called()
+        task.checkpoint.assert_called_once_with()
+
+    def test_two_wiped_and_revived_fights_are_counted(self):
+        task = _new_daily_nights_task()
+        timer = _FakeTimer([30.0, 15.0, 0.0])
+        task.clock = SimpleNamespace(timer=Mock(return_value=timer))
+        task.combat_session = SimpleNamespace(switch_enabled=True, use_ultimate=True)
+        task.combat_once = Mock()
+        task.is_in_team = Mock(side_effect=[False, False, True, False, False, True])
+
+        def location():
+            task.deside_combat_action()
+            timer.advance()
+
+        task.location_2 = Mock(side_effect=location)
+        task.farm(30)
+
+        self.assertEqual(task.fights, 2)
+        self.assertEqual(task.location_2.call_count, 2)
+
+    def test_tail_combat_wait_timeout_is_graceful_when_timer_expires(self):
+        task = _new_daily_nights_task()
+        timer = _FakeTimer([2.0, 0.0])
+        task._farm_timer = timer
+        task.combat_session = SimpleNamespace(switch_enabled=True, use_ultimate=True)
+
+        def expire(**kwargs):
+            timer.advance()
+            raise WaitFailedException()
+
+        task.combat_once = Mock(side_effect=expire)
+        task.deside_combat_action()
+        self.assertEqual(task.fights, 0)
+
+    def test_non_tail_combat_wait_timeout_is_not_suppressed(self):
+        task = _new_daily_nights_task()
+        task._farm_timer = _FakeTimer([20.0])
+        task.combat_session = SimpleNamespace(switch_enabled=True, use_ultimate=True)
+        task.combat_once = Mock(side_effect=WaitFailedException())
+
+        with self.assertRaises(WaitFailedException):
+            task.deside_combat_action()
+
+    def test_farm_skips_refresh_in_last_eight_seconds_after_fight(self):
+        task = _new_daily_nights_task()
+        timer = _FakeTimer([30.0, 7.0])
+        task.clock = SimpleNamespace(timer=Mock(return_value=timer))
+        task.is_in_team = Mock(return_value=False)
+
+        def location():
+            task.fights += 1
+            timer.advance()
+
+        task.location_2 = Mock(side_effect=location)
+        task.farm(30)
+
+        task.refresh_monster.assert_called_once_with()
+        task.location_2.assert_called_once_with()
 
     def test_farm_uses_clock_timer_and_completes_after_fight(self):
         task = _new_daily_nights_task()
