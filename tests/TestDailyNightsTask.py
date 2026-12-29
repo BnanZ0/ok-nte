@@ -317,6 +317,21 @@ class TestDailyNightsLifecycle(unittest.TestCase):
         task.teleport_on_spot.assert_called_once_with(zoom=None)
         fallback_fun.assert_not_called()
 
+    def test_expired_timer_skips_teleport_and_reports_not_started(self):
+        task = _new_daily_nights_task()
+        task._farm_timer = _FakeTimer([0.0])
+        task.team_dead = True
+        task.checkpoint = Mock()
+        fallback = Mock(return_value=True)
+
+        self.assertFalse(task.ensure_teleport(fallback))
+
+        fallback.assert_not_called()
+        task.teleport_on_spot.assert_not_called()
+        task.checkpoint.assert_not_called()
+        task.wait_loaded.assert_not_called()
+        task.ensure_main.assert_not_called()
+
     def test_revive_teleport_false_success_retries_original_destination(self):
         task = _new_daily_nights_task()
         task.team_dead = True

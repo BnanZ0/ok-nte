@@ -10,6 +10,7 @@ class DailyNightsTask(DSDFarmTask):
 
     MINUTES = "挂机时长(分钟)"
     _MAX_REVIVE_ATTEMPTS = 15
+    _EXIT_WORLD_TEXT = "离开沃伦大陆"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -93,11 +94,10 @@ class DailyNightsTask(DSDFarmTask):
         self.wait_loaded()
 
     def enter(self):
-        if not self.at_table():
+        if not self.at_table() and not self.approach():
+            self.ensure_main()
             if not self.approach():
-                self.ensure_main()
-                if not self.approach():
-                    raise RuntimeError("未到达九百九十九夜桌游桌")
+                raise RuntimeError("未到达九百九十九夜桌游桌")
         self.send_key("f", down_time=0.2, after_sleep=1)
         self.require(
             lambda: self.text_at((0.78, 0.78, 0.95, 0.89), "进入沃伦大陆"),
@@ -171,7 +171,7 @@ class DailyNightsTask(DSDFarmTask):
             self.ensure_main()
             self.send_key("esc", after_sleep=1.3)
             self.require(
-                lambda: self.find_text_at((0.01, 0.12, 0.17, 0.22), "离开沃伦大陆"),
+                lambda: self.find_text_at((0.01, 0.12, 0.17, 0.22), self._EXIT_WORLD_TEXT),
                 6,
                 "未找到活动退出菜单",
             )
@@ -180,10 +180,10 @@ class DailyNightsTask(DSDFarmTask):
 
             def find_confirmation():
                 lines = "".join(box.name for box in self.ocr(0.32, 0.44, 0.68, 0.56))
-                return lines if "离开沃伦大陆" in lines or "返回沃伦大陆" in lines else None
+                return lines if self._EXIT_WORLD_TEXT in lines or "返回沃伦大陆" in lines else None
 
             lines = self.require(find_confirmation, 5, "未识别退出确认框")
-            final = "离开沃伦大陆" in lines
+            final = self._EXIT_WORLD_TEXT in lines
             self.operate_click(0.604, 0.66)
             self.wait_loaded()
             if final:
@@ -194,7 +194,7 @@ class DailyNightsTask(DSDFarmTask):
 
     def ensure_teleport(self, fun):
         if self._farm_timer is not None and self._farm_timer.expired():
-            return True
+            return False
         revived = self.team_dead
         self.team_dead = False
         for attempt in range(2):
@@ -239,6 +239,20 @@ class DailyNightsTask(DSDFarmTask):
         self.fights += 1
         self.info_set("战斗次数", self.fights)
 
+    def _prepare_farm_round(self):
+        self.info_set("剩余秒数", round(self._farm_timer.remaining()))
+        self.require(self.rest, 10, "找不到篝火交互")
+        self.send_key("f", down_time=0.2, after_sleep=1)
+        self.require(lambda: not self.is_in_team(), 6, "未打开篝火")
+        self.sleep(1)
+        self.refresh_monster()
+        self.ensure_main()
+        if self.do_teleport_on_spot:
+            self.ensure_teleport(lambda: self.teleport_on_spot(zoom=None))
+        if self.fights and self._farm_timer.remaining() < 8:
+            return False
+        return not self._farm_timer.expired()
+
     def farm(self, seconds):
         self._farm_timer = self.clock.timer(timeout=seconds)
         self.fights = 0
@@ -248,18 +262,7 @@ class DailyNightsTask(DSDFarmTask):
         while not self._farm_timer.expired():
             if self.fights and self._farm_timer.remaining() < 8:
                 break
-            self.info_set("剩余秒数", round(self._farm_timer.remaining()))
-            self.require(self.rest, 10, "找不到篝火交互")
-            self.send_key("f", down_time=0.2, after_sleep=1)
-            self.require(lambda: not self.is_in_team(), 6, "未打开篝火")
-            self.sleep(1)
-            self.refresh_monster()
-            self.ensure_main()
-            if self.do_teleport_on_spot:
-                self.ensure_teleport(lambda: self.teleport_on_spot(zoom=None))
-            if self.fights and self._farm_timer.remaining() < 8:
-                break
-            if self._farm_timer.expired():
+            if not self._prepare_farm_round():
                 break
             before = self.fights
             try:
