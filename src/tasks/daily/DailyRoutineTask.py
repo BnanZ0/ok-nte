@@ -3,18 +3,23 @@ import unicodedata
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 from enum import StrEnum
 from itertools import islice
 from threading import Lock
 
 from ok import TaskDisabledException, og
-from ok.util.config import Config
 
 from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.BaseStaminaTask import BaseStaminaTask
 from src.tasks.daily.CinemaDateTask import CinemaDateTask
 from src.tasks.daily.CoffeeTask import CoffeeTask
+from src.tasks.daily.configs import (
+    DailyTaskConfig,
+    DailyTaskConfigStore,
+    DailyTaskSchema,
+    RoutineConfig,
+    load_daily_record,
+)
 from src.tasks.daily.DailyClaimTask import DailyClaimTask
 from src.tasks.daily.FountainTask import FountainTask
 from src.tasks.daily.FurnitureTask import FurnitureTask
@@ -26,12 +31,41 @@ from src.tasks.onetime.AnomalyPilgrimage import AnomalyPilgrimage
 from src.tasks.onetime.AnomalyTask import AnomalyTask
 
 __all__ = [
+    "ALL_WEEKDAYS",
+    "DEFAULT_WEEKLY_DAYS",
     "DailyRoutineEntry",
     "DailyRoutineTask",
+    "SCHEDULE_MODE_DAILY",
+    "SCHEDULE_MODE_WEEKLY",
     "format_failed_item",
+    "normalize_schedule",
     "register_daily_task",
     "selection_is_complete",
 ]
+
+
+SCHEDULE_MODE_DAILY = "daily"
+SCHEDULE_MODE_WEEKLY = "weekly"
+DEFAULT_WEEKLY_DAYS = (1,)
+ALL_WEEKDAYS = (1, 2, 3, 4, 5, 6, 7)
+
+
+def _normalize_weekdays(days):
+    return sorted({day for day in days if type(day) is int and day in ALL_WEEKDAYS})
+
+
+def normalize_schedule(raw) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    mode = raw.get("mode")
+    if mode not in (SCHEDULE_MODE_DAILY, SCHEDULE_MODE_WEEKLY):
+        return None
+    days = raw.get("weekdays")
+    if not isinstance(days, list):
+        if mode == SCHEDULE_MODE_DAILY:
+            return None
+        days = DEFAULT_WEEKLY_DAYS
+    return {"mode": mode, "weekdays": _normalize_weekdays(days)}
 
 
 @dataclass(frozen=True)
@@ -41,6 +75,30 @@ class DailyRoutineEntry:
     enabled_by_default: bool = False
     exclusive_group: str | None = None
     daily_config: bool = False
+    default_weekdays: tuple[int, ...] | None = None
+
+    def __post_init__(self):
+        if self.default_weekdays is None:
+            return
+        for day in self.default_weekdays:
+            if type(day) is not int or day not in ALL_WEEKDAYS:
+                raise ValueError(f"Invalid default weekday: {day!r}")
+        object.__setattr__(self, "default_weekdays", tuple(sorted(set(self.default_weekdays))))
+
+    @property
+    def default_schedule(self) -> dict:
+        if self.default_weekdays is None:
+            return {"mode": SCHEDULE_MODE_DAILY, "weekdays": list(DEFAULT_WEEKLY_DAYS)}
+        return {"mode": SCHEDULE_MODE_WEEKLY, "weekdays": list(self.default_weekdays)}
+
+    def schedule_for(self, item: dict) -> dict:
+        return item.get("schedule") or self.default_schedule
+
+    def schedule_is_default(self, schedule: dict) -> bool:
+        # In daily mode the remembered weekly selection does not affect execution.
+        if self.default_weekdays is None:
+            return schedule["mode"] == SCHEDULE_MODE_DAILY
+        return schedule == self.default_schedule
 
 
 def register_daily_task(
@@ -49,6 +107,7 @@ def register_daily_task(
     enabled_by_default: bool = False,
     exclusive_group: str | None = None,
     daily_config: bool = False,
+    default_weekdays: tuple[int, ...] | list[int] | None = None,
 ):
     """Declare a loaded one-time task as a daily routine option."""
     if not task_id.strip():
@@ -56,7 +115,7 @@ def register_daily_task(
 
     def decorate(cls):
         cls.daily_routine_entry = DailyRoutineEntry(
-            task_id, cls, enabled_by_default, exclusive_group, daily_config
+            task_id, cls, enabled_by_default, exclusive_group, daily_config, default_weekdays
         )
         return cls
 
@@ -66,7 +125,12 @@ def register_daily_task(
 _ANOMALY_HUNTER_ID = "daily_anomaly_hunter"
 
 DAILY_ROUTINE_ENTRIES = (
-    DailyRoutineEntry("anomaly_pilgrimage", AnomalyPilgrimage, daily_config=True),
+    DailyRoutineEntry(
+        "anomaly_pilgrimage",
+        AnomalyPilgrimage,
+        daily_config=True,
+        default_weekdays=(5, 6, 7),
+    ),
     DailyRoutineEntry("daily_anomaly", AnomalyTask, True, "daily_anomaly", daily_config=True),
     DailyRoutineEntry(_ANOMALY_HUNTER_ID, AnomalyHunter, False, "daily_anomaly", daily_config=True),
     DailyRoutineEntry("coffee", CoffeeTask),
@@ -77,6 +141,7 @@ DAILY_ROUTINE_ENTRIES = (
     DailyRoutineEntry("gift", GiftTask),
     DailyRoutineEntry("store_purchase", StoreTask),
 )
+_BUILTIN_ENTRIES = {entry.task_id: entry for entry in DAILY_ROUTINE_ENTRIES}
 
 
 DAILY_RESULT_TEMPLATE_ZH = """【ok-nte · 日常任务报告】
@@ -116,6 +181,7 @@ REPORT_STATES_ZH = {
     "interrupted": "❌ 异常中断",
     "already_done": "今日已成功",
     "already_skipped": "今日已跳过",
+    "not_scheduled_today": "非今日执行计划",
     "empty": "无",
 }
 
@@ -125,6 +191,7 @@ REPORT_STATES_EN = {
     "interrupted": "❌ Interrupted",
     "already_done": "already completed today",
     "already_skipped": "already skipped today",
+    "not_scheduled_today": "not scheduled today",
     "empty": "None",
 }
 
@@ -199,31 +266,6 @@ def selection_is_complete(items, entries) -> bool:
     )
 
 
-def selected_routine_tasks(routine_task):
-    tasks = []
-    for item in routine_task.normalize_items():
-        if not item["enabled"]:
-            continue
-        if task := routine_task.task_for_id(item["id"]):
-            tasks.append(task)
-    return tasks
-
-
-def routine_has_active_tasks(tasks):
-    return any(task.enabled or task.running for task in tasks)
-
-
-def start_routine_tasks(start_controller, routine_task):
-    return start_controller.do_start(routine_task)
-
-
-@dataclass
-class _DailyTaskSchema:
-    default_config: dict
-    config_description: dict
-    config_type: dict
-
-
 class _RoutineStatus(StrEnum):
     PENDING = "pending"
     RUNNING = "running"
@@ -239,35 +281,18 @@ class _SingleTaskRequest:
     cancelled: bool = False
 
 
-class _DailyConfigStore(Config):
-    def verify_config(self, current, default_config):
-        # Plugin IDs may be absent at startup. Each task validates its own values on access.
-        defaults = {task_id: {} for task_id in current}
-        defaults.update(default_config)
-        return super().verify_config(current, defaults)
-
-    def reconcile(self, entries):
-        defaults = {task_id: {} for task_id in entries}
-        if super().verify_config(self, defaults):
-            self.save_file()
+def _task_is_busy(task):
+    return task is not None and (task.enabled or task.running)
 
 
-class _DailyTaskConfig(Config):
-    """A task config view persisted in the daily routine task-config store."""
-
-    def __init__(self, routine_task, task_id, task, default_config):
-        self.routine_task = routine_task
-        self.task_id = task_id
-        self.task = task
-        self.default = deepcopy(default_config)
-        self.validator = getattr(task, "validate", None)
-        dict.__init__(self)
-        stored_values = deepcopy(routine_task.routine_task_configs.get(task_id, {}))
-        if self.verify_config(stored_values, self.default):
-            self.save_file()
-
-    def save_file(self):
-        self.routine_task.routine_task_configs[self.task_id] = deepcopy(dict(self))
+def _skip_reason(schedule, day, previous):
+    if schedule["mode"] == SCHEDULE_MODE_WEEKLY and day.isoweekday() not in schedule["weekdays"]:
+        return "not_scheduled_today"
+    if previous == _RoutineStatus.SUCCESS:
+        return "already_done"
+    if previous == _RoutineStatus.SKIPPED:
+        return "already_skipped"
+    return None
 
 
 class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
@@ -327,10 +352,10 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
 
     @staticmethod
     def default_task_configs():
-        return {entry.task_id: {} for entry in DAILY_ROUTINE_ENTRIES}
+        return {key: {} for key in _BUILTIN_ENTRIES}
 
     def entries_by_id(self):
-        entries = {entry.task_id: entry for entry in DAILY_ROUTINE_ENTRIES}
+        entries = _BUILTIN_ENTRIES.copy()
         for task in self.executor.onetime_tasks:
             entry = vars(type(task)).get("daily_routine_entry")
             if not isinstance(entry, DailyRoutineEntry):
@@ -354,8 +379,10 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
     def has_pending_items(self):
         return _RoutineStatus.PENDING in self.task_status.values()
 
-    def queue_batch_status(self):
-        task_ids = [item["id"] for item in self.normalize_items() if item["enabled"]]
+    def queue_batch_status(self, items=None):
+        if items is None:
+            items = self.normalize_items()
+        task_ids = [item["id"] for item in items if item["enabled"]]
         self.task_status = dict.fromkeys(task_ids, _RoutineStatus.PENDING)
         return task_ids
 
@@ -373,14 +400,23 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
                 if status not in (_RoutineStatus.PENDING, _RoutineStatus.RUNNING)
             }
 
+    def load_config(self):
+        self.config = RoutineConfig(
+            type(self).__name__, self.default_config, validator=self.validate
+        )
+
+    def on_destroy(self):
+        RoutineConfig.flush()
+        super().on_destroy()
+
     def on_create(self):
         self._plugin_configs_checked = False
         self._record_lock = Lock()
-        self.routine_task_configs = _DailyConfigStore(
+        self.routine_task_configs = DailyTaskConfigStore(
             self.TASK_CONFIGS_FILE_NAME,
             self.default_task_configs(),
         )
-        self._record = Config("DailyRoutineSuccess", {"date": "", "results": {}})
+        self._record = load_daily_record()
         hunter_config = self.routine_task_configs[_ANOMALY_HUNTER_ID]
         target_key = AnomalyHunter.CONF_HUNTER_TARGET
         target = hunter_config.get(target_key)
@@ -388,13 +424,13 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
         if migrated != target:
             self.routine_task_configs[_ANOMALY_HUNTER_ID] = {**hunter_config, target_key: migrated}
 
-    def _game_day(self):
-        now = datetime.now().astimezone()
-        hour = self.monthly_card_config["Monthly Card Time"] % 24
-        return (now - timedelta(hours=hour)).date().isoformat()
+    def _current_progress(self):
+        with self._record_lock:
+            day = self.game_day()
+            return day, self._results_for_day(day)
 
     def _results_for_day(self, day):
-        if self._record.get("date") == day:
+        if self._record.get("date") == day.isoformat():
             return self._record["results"]
         return {}
 
@@ -418,7 +454,7 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
                 self.tr("任务正在启动、排队或运行中, 暂时无法重置今日日常记录"), notify=True
             )
             return False
-        if not self._results_for_day(self._game_day()):
+        if not self._results_for_day(self.game_day()):
             self.log_warning(self.tr("今日暂无可重置的日常记录"), notify=True)
             return False
         return True
@@ -437,42 +473,44 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
     def normalize_items(self, *, prune_missing=False):
         entries = self.entries_by_id()
         raw_items = self.config.get(self.CONF_ITEMS, [])
-        raw_item_list = raw_items if isinstance(raw_items, list) else []
-        normalized = []
-        seen = set()
+        by_id = {}
         enabled_groups = set()
-        for item in raw_item_list:
+
+        def make_item(entry, enabled):
+            group = entry.exclusive_group
+            enabled = bool(enabled) and group not in enabled_groups
+            if enabled and group:
+                enabled_groups.add(group)
+            return {"id": entry.task_id, "enabled": enabled}
+
+        # Saved choices take precedence over defaults, including exclusive groups.
+        for item in raw_items if isinstance(raw_items, list) else ():
             if not isinstance(item, dict):
                 continue
             task_id = item.get("id")
-            if not isinstance(task_id, str) or not task_id or task_id in seen:
+            if not isinstance(task_id, str) or not task_id or task_id in by_id:
                 continue
-            seen.add(task_id)
             if task_id not in entries:
                 if not prune_missing:
-                    normalized.append(item)
+                    by_id[task_id] = item
                 continue
-            group = entries[task_id].exclusive_group
-            enabled = bool(item.get("enabled", False)) and group not in enabled_groups
-            if enabled and group:
-                enabled_groups.add(group)
-            normalized.append({"id": task_id, "enabled": enabled})
+            saved = make_item(entries[task_id], item.get("enabled"))
+            schedule = normalize_schedule(item.get("schedule"))
+            if schedule is not None:
+                saved["schedule"] = schedule
+            by_id[task_id] = saved
 
-        # Insert missing tasks after their default predecessor without moving saved tasks.
-        insert_at = 0
+        # Only missing tasks need a position lookup. Keep saved tasks in their original order.
+        order = list(by_id)
+        previous = None
         for task_id, entry in entries.items():
-            if task_id in seen:
-                insert_at = next(
-                    index + 1 for index, item in enumerate(normalized) if item["id"] == task_id
-                )
-                continue
-            group = entry.exclusive_group
-            enabled = entry.enabled_by_default and group not in enabled_groups
-            if enabled and group:
-                enabled_groups.add(group)
-            normalized.insert(insert_at, {"id": task_id, "enabled": enabled})
-            insert_at += 1
+            if task_id not in by_id:
+                position = order.index(previous) + 1 if previous is not None else 0
+                order.insert(position, task_id)
+                by_id[task_id] = make_item(entry, entry.enabled_by_default)
+            previous = task_id
 
+        normalized = [by_id[key] for key in order]
         if raw_items != normalized:
             self.config[self.CONF_ITEMS] = deepcopy(normalized)  # pyright: ignore[reportOptionalSubscript]
         return [item for item in normalized if item["id"] in entries]
@@ -488,122 +526,100 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
         return self.normalize_items()
 
     def set_item_enabled(self, task_id, enabled):
+        items = self.normalize_items()
         entries = self.entries_by_id()
         if task_id not in entries:
-            return self.normalize_items()
-
-        items = self.normalize_items()
+            return items
+        group = entries[task_id].exclusive_group
         for item in items:
             if item["id"] == task_id:
                 item["enabled"] = enabled
-            elif enabled and entries[task_id].exclusive_group:
-                other = entries[item["id"]]
-                if other.exclusive_group == entries[task_id].exclusive_group:
-                    item["enabled"] = False
+            elif enabled and group and entries[item["id"]].exclusive_group == group:
+                item["enabled"] = False
         return self.set_items(items)
+
+    def _available_items(self, items):
+        return {item["id"]: item for item in items if self.task_for_id(item["id"]) is not None}
 
     def set_all_available_items_selected(self, selected):
         items = self.normalize_items()
-        available_ids = {item["id"] for item in items if self.task_for_id(item["id"]) is not None}
-        if not selected:
-            return self.set_items(
-                [
-                    {
-                        "id": item["id"],
-                        "enabled": False if item["id"] in available_ids else item["enabled"],
-                    }
-                    for item in items
-                ]
-            )
-
+        available = self._available_items(items)
         entries = self.entries_by_id()
-        selected_groups = {
-            entries[item["id"]].exclusive_group: item["id"]
-            for item in items
-            if item["id"] in available_ids
-            and item["enabled"]
-            and entries[item["id"]].exclusive_group
-        }
-        assigned_groups = set()
+        # Prefer the current visible choice. An unavailable peer must not win by list order.
+        choices = {}
+        for key, item in available.items():
+            group = entries[key].exclusive_group
+            if selected and group and (item["enabled"] or group not in choices):
+                choices[group] = key
+
         for item in items:
-            if item["id"] not in available_ids:
-                continue
-            group = entries[item["id"]].exclusive_group
-            if not group:
-                item["enabled"] = True
-            elif group not in assigned_groups:
-                item["enabled"] = selected_groups.get(group, item["id"]) == item["id"]
-                if item["enabled"]:
-                    assigned_groups.add(group)
-            else:
-                item["enabled"] = False
+            key = item["id"]
+            group = entries[key].exclusive_group
+            if group in choices:
+                item["enabled"] = choices[group] == key
+            elif key in available:
+                item["enabled"] = selected
         return self.set_items(items)
 
     def set_available_item_order(self, ordered_task_ids):
         items = self.normalize_items()
-        available_ids = {item["id"] for item in items if self.task_for_id(item["id"]) is not None}
-        if set(ordered_task_ids) != available_ids or len(ordered_task_ids) != len(available_ids):
+        available = self._available_items(items)
+        if len(ordered_task_ids) != len(available) or set(ordered_task_ids) != available.keys():
             return items
 
-        items_by_id = {item["id"]: item for item in items}
-        hidden_by_position = [[] for _ in range(len(ordered_task_ids) + 1)]
-        visible_position = 0
-        for item in items:
-            if item["id"] in available_ids:
-                visible_position += 1
-            else:
-                hidden_by_position[visible_position].append(item)
-
-        reordered = []
-        for index, task_id in enumerate(ordered_task_ids):
-            reordered.extend(hidden_by_position[index])
-            reordered.append(items_by_id[task_id])
-        reordered.extend(hidden_by_position[-1])
-        return self.set_items(reordered)
-
-    def reset_items(self):
-        return self.set_items(self.default_items())
-
-    def task_for_id(self, task_id):
-        entry = self.entries_by_id().get(task_id)
-        return self.get_task_by_class(entry.task_class) if entry is not None else None
-
-    def daily_task_schema(self, task_id, task):
-        entry = self.entries_by_id()[task_id]
-        setup_config = getattr(entry.task_class, "setup_config", None)
-        if callable(setup_config):
-            schema = _DailyTaskSchema({}, {}, {})
-            setup_config(schema, daily=entry.daily_config)
-            return schema
-        return _DailyTaskSchema(
-            deepcopy(task.default_config),
-            deepcopy(task.config_description),
-            deepcopy(task.config_type),
+        # Replace only visible slots so unavailable tasks keep their positions.
+        ordered = iter(ordered_task_ids)
+        return self.set_items(
+            [available[next(ordered)] if item["id"] in available else item for item in items]
         )
 
-    def daily_task_config(self, task_id, task, schema=None):
+    def set_item_schedule(
+        self,
+        task_id: str,
+        *,
+        mode: str | None = None,
+        weekdays: list[int] | tuple[int, ...] | None = None,
+    ):
+        items = self.normalize_items()
+        item = next((item for item in items if item["id"] == task_id), None)
+        if item is None:
+            return items
+        if mode is not None and mode not in (SCHEDULE_MODE_DAILY, SCHEDULE_MODE_WEEKLY):
+            raise ValueError(f"Unsupported schedule mode: {mode!r}")
+        entry = self.entries_by_id()[task_id]
+        current = entry.schedule_for(item)
+        updated = {
+            "mode": current["mode"] if mode is None else mode,
+            "weekdays": current["weekdays"] if weekdays is None else _normalize_weekdays(weekdays),
+        }
+        if updated == current:
+            return items
+        if updated == entry.default_schedule:
+            item.pop("schedule", None)
+        else:
+            item["schedule"] = updated
+        return self.set_items(items)
+
+    def reset_item_schedule(self, task_id: str):
+        items = self.normalize_items()
+        item = next((entry for entry in items if entry["id"] == task_id), None)
+        if item is None or "schedule" not in item:
+            return items
+        del item["schedule"]
+        return self.set_items(items)
+
+    def task_for_id(self, task_id):
+        # Built-in task classes are fixed. Only plugin lookups need the live registry.
+        entry = _BUILTIN_ENTRIES.get(task_id) or self.entries_by_id().get(task_id)
+        return self.get_task_by_class(entry.task_class) if entry is not None else None
+
+    def daily_task_schema(self, task_id, task) -> DailyTaskSchema:
+        return DailyTaskSchema.from_task(self.entries_by_id()[task_id], task)
+
+    def daily_task_config(self, task_id, task, schema=None) -> DailyTaskConfig:
         if schema is None:
             schema = self.daily_task_schema(task_id, task)
-        return _DailyTaskConfig(self, task_id, task, schema.default_config)
-
-    @contextmanager
-    def daily_task_card_context(self, task_id, task):
-        schema = self.daily_task_schema(task_id, task)
-        original_config = task.config
-        original_default = task.default_config
-        original_description = task.config_description
-        original_type = task.config_type
-        task.config = self.daily_task_config(task_id, task, schema)
-        task.default_config = schema.default_config
-        task.config_description = schema.config_description
-        task.config_type = schema.config_type
-        try:
-            yield task
-        finally:
-            task.config = original_config
-            task.default_config = original_default
-            task.config_description = original_description
-            task.config_type = original_type
+        return DailyTaskConfig(self.routine_task_configs, task_id, task, schema.default_config)
 
     def run(self):
         request, self.single_task_request = self.single_task_request, None
@@ -616,7 +632,7 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
             if request is not None:
                 task_id = request.task_id
                 task = self.task_for_id(task_id)
-                if task is None or task.enabled or task.running:
+                if task is None or _task_is_busy(task):
                     self.task_status[task_id] = _RoutineStatus.SKIPPED
                 else:
                     self._run_routine_task(task_id, task, single_request=request)
@@ -630,34 +646,45 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
         skip_reasons = {}
         try:
             self.scene.set_logged_in(False)
-            task_ids = self.queue_batch_status()
+            entries = self.entries_by_id()
+            items = self.normalize_items()
+            task_ids = self.queue_batch_status(items)
             if not task_ids:
-                self.log_info("日常任务没有已选任务，跳过执行")
+                self.log_info("日常任务没有已选任务, 跳过执行")
                 return True
-            tasks = {task_id: self.task_for_id(task_id) for task_id in task_ids}
-            if routine_has_active_tasks(task for task in tasks.values() if task is not None):
-                self.log_warning("日常任务中的任务已在运行或排队，跳过重复入队")
+            batch = {
+                item["id"]: (self.task_for_id(item["id"]), entries[item["id"]].schedule_for(item))
+                for item in items
+                if item["enabled"]
+            }
+            # Reject a known conflict before starting any child. Eligibility can
+            # still change as a long batch crosses the daily refresh.
+            day, results = self._current_progress()
+            if any(
+                _task_is_busy(task) and not _skip_reason(schedule, day, results.get(key))
+                for key, (task, schedule) in batch.items()
+            ):
+                self.log_warning("日常任务中的任务已在运行或排队, 跳过重复入队")
                 return False
+
             self.log_info("开始执行日常任务")
-            for task_id, task in tasks.items():
-                # Attribute a task spanning the refresh to the day it started.
-                with self._record_lock:
-                    day = self._game_day()
-                    results = self._results_for_day(day)
-                previous = results.get(task_id)
-                if previous in (_RoutineStatus.SUCCESS, _RoutineStatus.SKIPPED):
-                    skip_reasons[task_id] = (
-                        "already_done" if previous == _RoutineStatus.SUCCESS else "already_skipped"
-                    )
+            for task_id, (task, schedule) in batch.items():
+                day, results = self._current_progress()
+                reason = _skip_reason(schedule, day, results.get(task_id))
+                if reason:
+                    skip_reasons[task_id] = reason
                     self.task_status[task_id] = _RoutineStatus.SKIPPED
                     continue
+                if _task_is_busy(task):
+                    self.log_warning("日常任务中的任务已在运行或排队, 跳过重复入队")
+                    return False
                 self._execute_routine_item(task_id, task)
                 status = self.task_status[task_id]
                 if task is None or status == _RoutineStatus.FAILED:
                     continue
-                self._record.update(date=day, results={**results, task_id: status})
+                self._record.update(date=day.isoformat(), results={**results, task_id: status})
                 self._record.save_file()
-            if len(skip_reasons) != len(tasks):
+            if len(skip_reasons) != len(task_ids):
                 self.ensure_main(check_exit=True)
             self._print_result(skip_reasons=skip_reasons)
             self.log_info("结束执行日常任务")
@@ -761,9 +788,8 @@ class DailyRoutineTask(NTEOneTimeTask, BaseNTETask):
             self.log_info(report)
 
     @contextmanager
-    def _active_task_context(self, task_id, task, task_config=None):
-        if task_config is None:
-            task_config = self.daily_task_config(task_id, task)
+    def _active_task_context(self, task_id, task):
+        task_config = self.daily_task_config(task_id, task)
         previous_task = self._active_routine_task
         previous_interval = self.sleep_check_interval
         original_config = task.config

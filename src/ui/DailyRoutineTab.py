@@ -1,6 +1,6 @@
 from ok import og
 from ok.ui.qt.Communicate import communicate
-from ok.ui.qt.kit import Button, Card, Label, Pill, SettingRow, Table, icon
+from ok.ui.qt.kit import Button, Card, ComboBox, Label, Pill, SettingGroup, SettingRow, Table, icon
 from ok.ui.qt.kit.theme import rgba, set_style_property, theme
 from ok.ui.qt.tasks.config_form import ConfigForm
 from ok.ui.qt.tasks.tasks_page import start_pending, start_task, stop_task
@@ -10,6 +10,7 @@ from PySide6.QtCore import (
     QCoreApplication,
     QEasingCurve,
     QEvent,
+    QLocale,
     QParallelAnimationGroup,
     QPropertyAnimation,
     QSignalBlocker,
@@ -27,6 +28,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLayout,
+    QPushButton,
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
@@ -35,7 +37,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.tasks.daily.DailyRoutineTask import DailyRoutineTask, selection_is_complete
+from src.tasks.daily.DailyRoutineTask import (
+    ALL_WEEKDAYS,
+    SCHEDULE_MODE_DAILY,
+    SCHEDULE_MODE_WEEKLY,
+    DailyRoutineTask,
+    selection_is_complete,
+)
+from src.ui.foundation.widgets.cards import ElidedCaptionLabel
 from src.ui.foundation.widgets.page_tabs import PageTabStrip
 from src.ui.foundation.widgets.separator import Separator
 from src.ui.foundation.widgets.task_actions import add_task_actions
@@ -43,6 +52,158 @@ from src.ui.foundation.widgets.task_actions import add_task_actions
 
 def _task_is_active(task):
     return task is not None and (task.enabled or task.running or start_pending(task))
+
+
+def _active_locale() -> QLocale:
+    return QLocale(og.app.locale.name() if og.app is not None else "en_US")
+
+
+def _format_weekdays(weekdays, tr) -> str:
+    if not weekdays:
+        return tr("未选择日期")
+    loc = _active_locale()
+    if loc.language() == QLocale.Language.Chinese:
+        prefix = loc.dayName(1, QLocale.FormatType.ShortFormat).removesuffix(
+            loc.dayName(1, QLocale.FormatType.NarrowFormat)
+        )
+        names = [loc.dayName(day, QLocale.FormatType.NarrowFormat) for day in weekdays]
+        return f"{prefix}{'、'.join(names)}"
+    sep = "、" if loc.language() == QLocale.Language.Japanese else ", "
+    names = [loc.dayName(day, QLocale.FormatType.ShortFormat).rstrip(".") for day in weekdays]
+    return sep.join(names)
+
+
+def _detail_table(headers):
+    table = Table(0, 2)
+    table.setHorizontalHeaderLabels(headers)
+    header = table.horizontalHeader()
+    header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+    header.setStretchLastSection(True)
+    header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    table.verticalHeader().hide()
+    table.verticalHeader().setDefaultSectionSize(40)
+    table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    return table
+
+
+def _set_cell(table, row, column, text):
+    item = table.item(row, column)
+    if item is None:
+        item = QTableWidgetItem()
+        table.setItem(row, column, item)
+    item.setText(text)
+    item.setToolTip(text)
+    return item
+
+
+def _config_form(task, config, schema):
+    return ConfigForm(
+        task, config, schema.default_config, schema.config_description, schema.config_type
+    )
+
+
+class _WeekdayPicker(QWidget):
+    """Seven checkable weekday buttons aligned to ISO weekdays (1..7)."""
+
+    changed = Signal()
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        self.buttons = {}
+        loc = _active_locale()
+        for day in ALL_WEEKDAYS:
+            full_name = loc.dayName(day, QLocale.FormatType.LongFormat)
+            button = QPushButton(loc.dayName(day, QLocale.FormatType.NarrowFormat), self)
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            button.setToolTip(full_name)
+            button.setAccessibleName(full_name)
+            button.clicked.connect(self.changed)
+            self.buttons[day] = button
+            layout.addWidget(button)
+        theme.changed.connect(self._refresh_style)
+        self._refresh_style()
+        for button in self.buttons.values():
+            button.ensurePolished()
+            button.setFixedSize(
+                max(32, button.fontMetrics().horizontalAdvance(button.text()) + 12), 30
+            )
+
+    def selected_weekdays(self):
+        return [day for day, button in self.buttons.items() if button.isChecked()]
+
+    def set_weekdays(self, weekdays):
+        for day, button in self.buttons.items():
+            button.setChecked(day in weekdays)
+
+    def _refresh_style(self):
+        tokens = theme.tokens()
+        accent = theme.accent()
+        hover = accent.lighter(108) if theme.is_dark() else accent.darker(108)
+        self.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens["control"]}; color: {tokens["text"]};
+                border: 1px solid {tokens["border_strong"]}; border-radius: 6px;
+                padding: 0; font-size: 12px; font-weight: 500;
+            }}
+            QPushButton:hover {{ background: {tokens["control_hover"]}; }}
+            QPushButton:checked {{
+                background: {accent.name()}; color: {theme.color("on_accent").name()};
+                border-color: {accent.name()};
+            }}
+            QPushButton:checked:hover {{
+                background: {hover.name()}; border-color: {hover.name()};
+            }}
+            QPushButton:focus {{ border: 2px solid {accent.name()}; }}
+            QPushButton:disabled {{
+                color: {tokens["text_disabled"]}; border-color: {tokens["border"]};
+            }}
+        """)
+
+
+class _TaskSchedulePanel(SettingGroup):
+    schedule_changed = Signal(str, list)
+
+    def __init__(self, tr):
+        super().__init__()
+        self._tr = tr
+        self.setObjectName("scrollContents")
+        self.card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.layout().addStretch(1)
+
+        self.mode_combo = ComboBox([tr("每天"), tr("指定星期")])
+        self.mode_combo.setAccessibleName(tr("执行周期"))
+        self.mode_row = self.add_row(
+            SettingRow(tr("执行周期"), tr("每天自动执行"), self.mode_combo)
+        )
+        self.weekday_picker = _WeekdayPicker(self.card)
+        self.days_row = self.add_row(
+            SettingRow(tr("执行日期"), tr("未选择日期"), self.weekday_picker, indent=True)
+        )
+        self.mode_combo.currentIndexChanged.connect(self._emit_schedule)
+        self.weekday_picker.changed.connect(self._emit_schedule)
+
+    def _emit_schedule(self):
+        mode = SCHEDULE_MODE_WEEKLY if self.mode_combo.currentIndex() else SCHEDULE_MODE_DAILY
+        self.schedule_changed.emit(mode, self.weekday_picker.selected_weekdays())
+
+    def set_schedule(self, schedule):
+        weekly = schedule["mode"] == SCHEDULE_MODE_WEEKLY
+        with QSignalBlocker(self.mode_combo):
+            self.mode_combo.setCurrentIndex(1 if weekly else 0)
+        self.weekday_picker.set_weekdays(schedule["weekdays"])
+        self.mode_row.description_label.setText(
+            self._tr("仅在选中的星期执行") if weekly else self._tr("每天自动执行")
+        )
+        self.days_row.description_label.setText(_format_weekdays(schedule["weekdays"], self._tr))
+        self.days_row.setVisible(weekly)
+        self.card.layout().activate()
+        self.layout().activate()
 
 
 class _DragHandle(QWidget):
@@ -140,17 +301,23 @@ class _RoutineRow(QFrame):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMinimumHeight(50)
-        self.name_label = Label(name, "strong", self)
-        self.name_label.setWordWrap(True)
-        self.name_label.setMinimumWidth(1)
-        name_policy = self.name_label.sizePolicy()
-        name_policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
-        self.name_label.setSizePolicy(name_policy)
-        self.name_label.setToolTip(name)
+        self.setToolTip(name)
+        self.name_label = Label(name, "strong", self, word_wrap=True)
+        policy = self.name_label.sizePolicy()
+        policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
+        self.name_label.setSizePolicy(policy)
+        self.schedule_label = ElidedCaptionLabel(parent=self)
+        self.schedule_label.setObjectName("dailyRoutineSchedule")
+        self.schedule_label.hide()
+        text_layout = QVBoxLayout()
+        text_layout.setSpacing(1)
+        for label in (self.name_label, self.schedule_label):
+            label.setMinimumWidth(1)
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            text_layout.addWidget(label)
         self.status_label = Pill("", "neutral", self)
         self.status_label.hide()
-        for label in (self.name_label, self.status_label):
-            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.status_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 6, 12, 6)
         layout.setSpacing(8)
@@ -165,10 +332,10 @@ class _RoutineRow(QFrame):
             self.drag_handle = _DragHandle(self, page)
             self.enabled_check = QCheckBox(self)
             self.enabled_check.setAccessibleName(page.tr("Include in this daily routine"))
-            self.enabled_check.toggled.connect(lambda on: self.enabled_changed.emit(task_id, on))
+            self.enabled_check.clicked.connect(lambda on: self.enabled_changed.emit(task_id, on))
             layout.addWidget(self.drag_handle)
             layout.addWidget(self.enabled_check)
-        layout.addWidget(self.name_label, 1)
+        layout.addLayout(text_layout, 1)
         layout.addWidget(self.status_label, 0, Qt.AlignmentFlag.AlignVCenter)
         theme.changed.connect(self._refresh_style)
         self._refresh_style()
@@ -177,18 +344,35 @@ class _RoutineRow(QFrame):
         if self.task_id is None:
             self.calendar.setPixmap(icon("calendar").pixmap(20, 20))
         accent = theme.accent()
+        tokens = theme.tokens()
         self.setStyleSheet(
             "QFrame#dailyRoutineRow { border: 1px solid transparent; border-radius: 10px; }"
-            f"QFrame#dailyRoutineRow:hover {{ background: {theme.tokens()['control_hover']}; }}"
+            f"QFrame#dailyRoutineRow:hover {{ background: {tokens['control_hover']}; }}"
             'QFrame#dailyRoutineRow[selected="true"] {'
             f"background: {rgba(accent, 0.12)}; border-color: {rgba(accent, 0.24)}; }}"
             f"QFrame#dailyRoutineRow:focus {{ border-color: {accent.name()}; }}"
+            "QLabel#dailyRoutineSchedule {"
+            f" font-size: 11px; font-weight: 400; color: {tokens['text_tertiary']}; }}"
+            f"QLabel#dailyRoutineSchedule:disabled {{ color: {tokens['text_disabled']}; }}"
         )
 
-    def set_enabled(self, enabled):
-        with QSignalBlocker(self.enabled_check):
-            self.enabled_check.setChecked(enabled)
+    def set_item(self, item, entry, tr):
+        enabled = item["enabled"]
+        self.enabled_check.setChecked(enabled)
         self.name_label.setEnabled(enabled)
+        self.schedule_label.setEnabled(enabled)
+
+        self.schedule = entry.schedule_for(item)
+        self.schedule_is_default = entry.schedule_is_default(self.schedule)
+        text = (
+            _format_weekdays(self.schedule["weekdays"], tr)
+            if self.schedule["mode"] == SCHEDULE_MODE_WEEKLY
+            else ""
+        )
+        self.schedule_label.setText(text)
+        self.schedule_label.setVisible(bool(text))
+        name = self.name_label.text()
+        self.setToolTip(f"{name}\n{text}" if text else name)
 
     def set_selected(self, selected):
         set_style_property(self, "selected", selected)
@@ -222,7 +406,6 @@ class DailyRoutineTab(CustomTab):
         self.selected_task_id = None
         self.task_form = None
         self.routine_form = None
-        self._daily_config = None
         self._drag_row = None
         self._drag_proxy = None
         self._drag_offset = None
@@ -259,17 +442,15 @@ class DailyRoutineTab(CustomTab):
         self.list_layout.addStretch(1)
         self.list_scroll.setWidget(self.list_contents)
         list_layout.addWidget(self.list_scroll, 1)
-        self.empty_label = Label(self.tr("No tasks available."), "secondary")
-        self.empty_label.setWordWrap(True)
+        self.empty_label = Label(self.tr("No tasks available."), "secondary", word_wrap=True)
         list_layout.addWidget(self.empty_label)
         content.addWidget(list_pane, 1)
 
-        detail = Card(self.view)
-        detail_layout = QVBoxLayout(detail)
+        self.detail = Card(self.view)
+        detail_layout = QVBoxLayout(self.detail)
         detail_layout.setContentsMargins(24, 22, 24, 20)
         detail_layout.setSpacing(14)
-        self.detail_title = Label("", "title")
-        self.detail_title.setWordWrap(True)
+        self.detail_title = Label("", "title", word_wrap=True)
         header_text = QVBoxLayout()
         header_text.setSpacing(6)
         header_text.addWidget(self.detail_title)
@@ -289,6 +470,7 @@ class DailyRoutineTab(CustomTab):
         self.tabs.add_tab(
             "settings", QCoreApplication.translate("TasksPage", "Settings"), icon="gear"
         )
+        self.tabs.add_tab("schedule", self.tr("执行计划"), icon="calendar")
         self.tabs.add_tab("info", QCoreApplication.translate("TaskTab", "Info"), icon="file")
         self.tabs.current_changed.connect(self._show_detail)
         self.reset_button = Button(
@@ -308,23 +490,35 @@ class DailyRoutineTab(CustomTab):
         self.pages = QStackedWidget()
         self.task_scroll = self._scroll_area()
         self.routine_scroll = self._scroll_area()
-        self.pages.addWidget(self.task_scroll)
-        self.pages.addWidget(self.routine_scroll)
-        self.info_table = Table(0, 2)
-        self.info_table.setHorizontalHeaderLabels(
+        self.task_schedule_scroll = self._scroll_area()
+        self.task_schedule_panel = _TaskSchedulePanel(self.tr)
+        self.task_schedule_panel.schedule_changed.connect(self._set_schedule)
+        self.task_schedule_scroll.setWidget(self.task_schedule_panel)
+        self.schedule_overview = QWidget()
+        overview_layout = QVBoxLayout(self.schedule_overview)
+        overview_layout.setContentsMargins(0, 0, 0, 0)
+        overview_layout.setSpacing(8)
+        self.schedule_table = _detail_table([self.tr("任务"), self.tr("执行计划")])
+        self.schedule_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.schedule_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.schedule_table.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+        self.schedule_table.cellClicked.connect(self._on_schedule_overview_activated)
+        self.schedule_table.cellActivated.connect(self._on_schedule_overview_activated)
+        overview_layout.addWidget(self.schedule_table, 1)
+        overview_layout.addWidget(
+            Label(self.tr("点击任务行可跳转编辑其执行计划"), "secondary", word_wrap=True)
+        )
+        self.info_table = _detail_table(
             [QCoreApplication.translate("TaskTab", text) for text in ("Info", "Value")]
         )
-        table_header = self.info_table.horizontalHeader()
-        table_header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        table_header.setStretchLastSection(True)
-        table_header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.info_table.verticalHeader().hide()
-        self.info_table.verticalHeader().setDefaultSectionSize(40)
-        self.info_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.info_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.pages.addWidget(self.task_scroll)
+        self.pages.addWidget(self.routine_scroll)
+        self.pages.addWidget(self.task_schedule_scroll)
+        self.pages.addWidget(self.schedule_overview)
         self.pages.addWidget(self.info_table)
         detail_layout.addWidget(self.pages, 1)
-        content.addWidget(detail, 2)
+        content.addWidget(self.detail, 2)
         self.vBoxLayout.addLayout(content, 1)
 
         self.action_bar = QWidget(self.view)
@@ -332,7 +526,7 @@ class DailyRoutineTab(CustomTab):
         action_layout = QHBoxLayout(self.action_bar)
         action_layout.setContentsMargins(0, 12, 0, 12)
         self.select_all_check = QCheckBox(self.tr("全选"))
-        self.select_all_check.toggled.connect(self._set_all_selected)
+        self.select_all_check.clicked.connect(self._set_all_selected)
         action_layout.addWidget(self.select_all_check)
         action_layout.addStretch(1)
         self.status_label = Label("", "secondary")
@@ -353,6 +547,7 @@ class DailyRoutineTab(CustomTab):
         self.timer.timeout.connect(self._tick)
         communicate.task.connect(self._on_task_event)
         communicate.task_list_updated.connect(self.refresh_tasks)
+        theme.changed.connect(self._fill_schedule_overview)
         self._ready = True
         self.refresh_tasks()
         self.timer.start()
@@ -382,6 +577,10 @@ class DailyRoutineTab(CustomTab):
         else:
             self.task = None
 
+    def _set_tab_silently(self, key):
+        with QSignalBlocker(self.tabs):
+            self.tabs.set_current(key)
+
     def refresh_tasks(self):
         if self._disposed:
             return
@@ -392,103 +591,70 @@ class DailyRoutineTab(CustomTab):
             self._was_active = False
             self._single_run = None
             self._info_closed = False
-            with QSignalBlocker(self.tabs):
-                self.tabs.set_current("settings")
+            self._set_tab_silently("settings")
         for row in self.rows.values():
             self.list_layout.removeWidget(row)
             row.hide()
             row.deleteLater()
         self.rows.clear()
-        routine = self.task
-        self.routine_row.setVisible(routine is not None)
-        if routine is not None:
-            for item in routine.normalize_items():
-                child = routine.task_for_id(item["id"])
-                if child is None:
-                    continue
-                row = _RoutineRow(item["id"], self.tr(child.name), self, self.list_contents)
-                row.set_enabled(item["enabled"])
-                row.picked.connect(self.select_task)
-                row.enabled_changed.connect(self._set_enabled)
-                self.rows[item["id"]] = row
-                self.list_layout.insertWidget(self.list_layout.count() - 1, row)
+        self.routine_row.setVisible(task is not None)
+        items = task.normalize_items() if task is not None else []
+        for item in items:
+            task_id = item["id"]
+            child = task.task_for_id(task_id)
+            if child is None:
+                continue
+            row = _RoutineRow(task_id, self.tr(child.name), self, self.list_contents)
+            row.picked.connect(self.select_task)
+            row.enabled_changed.connect(self._set_enabled)
+            self.rows[task_id] = row
+            self.list_layout.insertWidget(self.list_layout.count() - 1, row)
         self.empty_label.setVisible(not self.rows)
         self.routine_separator.setVisible(bool(self.rows))
         self.select_all_check.setEnabled(bool(self.rows))
         if self.selected_task_id is not None and self.selected_task_id not in self.rows:
             self.selected_task_id = None
-            with QSignalBlocker(self.tabs):
-                self.tabs.set_current("settings")
+            self._set_tab_silently("settings")
         self._bind_routine_form()
         self._update_selection()
-        self._refresh_state()
+        self._sync_routine_items(items)
 
-    def _replace_form(self, scroll, form):
+    @staticmethod
+    def _replace_form(scroll, form):
         previous = scroll.takeWidget()
         if previous is not None:
             previous.deleteLater()
         if form is not None:
-            if isinstance(form, ConfigForm):
-                for editor in form.config_widgets:
-                    editor.installEventFilter(self)
             scroll.setWidget(form)
-
-    def eventFilter(self, watched, event):
-        if isinstance(watched, SettingRow) and (
-            event.type() in (QEvent.Type.Show, QEvent.Type.FontChange, QEvent.Type.StyleChange)
-            or (
-                event.type() == QEvent.Type.Resize
-                and event.size().width() != event.oldSize().width()
-            )
-        ):
-            # At fractional DPI a scrolling form can compress wrapped rows below
-            # their layout's height-for-width. Measure after Qt settles the width.
-            QTimer.singleShot(0, watched, lambda: self._fit_config_row(watched))
-        return super().eventFilter(watched, event)
-
-    def _fit_config_row(self, row):
-        if self._disposed or row.isHidden():
-            return
-        required = row.layout().heightForWidth(row.width())
-        if required > 0 and required != row.minimumHeight():
-            row.setMinimumHeight(required)
 
     def _bind_routine_form(self):
         routine = self.task
-        self.routine_form = None
-        if routine is None:
-            self._replace_form(
-                self.routine_scroll, Label(self.tr("No tasks available."), "secondary")
-            )
-        else:
-            self.routine_form = ConfigForm(
-                routine,
-                routine.config,
-                routine.default_config,
-                routine.config_description,
-                routine.config_type,
-            )
-            self._replace_form(self.routine_scroll, self.routine_form)
-
-    def select_task(self, task_id):
-        self.selected_task_id = task_id if task_id in self.rows else None
-        self._update_selection()
-        task = self.task
-        selected_id = self.selected_task_id
-        show_info = (
-            task is not None
-            and task.enabled
-            and task.running
-            and (
-                not self._info_closed
-                if selected_id is None
-                else selected_id == task.current_task_key
-            )
+        self.routine_form = (
+            _config_form(routine, routine.config, routine) if routine is not None else None
         )
-        if show_info:
-            with QSignalBlocker(self.tabs):
-                self.tabs.set_current("info")
-        self._show_detail()
+        self._replace_form(
+            self.routine_scroll,
+            self.routine_form or Label(self.tr("No tasks available."), "secondary"),
+        )
+
+    def select_task(self, task_id, *, follow_running=True):
+        self.detail.setUpdatesEnabled(False)
+        try:
+            row = self.rows.get(task_id)
+            self.selected_task_id = row.task_id if row is not None else None
+            self._update_selection()
+            if row is not None:
+                self.task_schedule_panel.set_schedule(row.schedule)
+            task = self.task
+            if follow_running and task is not None and task.enabled and task.running:
+                show_info = (
+                    not self._info_closed if row is None else row.task_id == task.current_task_key
+                )
+                if show_info:
+                    self._set_tab_silently("info")
+            self._show_detail()
+        finally:
+            self.detail.setUpdatesEnabled(True)
 
     def _update_selection(self):
         self.routine_row.set_selected(self.task is not None and self.selected_task_id is None)
@@ -499,39 +665,22 @@ class DailyRoutineTab(CustomTab):
     def _bind_task_form(self):
         routine = self.task
         task_id = self.selected_task_id
+        child = routine.task_for_id(task_id) if task_id is not None else None
         self.task_form = None
-        self._daily_config = None
-        if routine is None or task_id is None:
-            self._replace_form(self.task_scroll, None)
-            return
-        child = routine.task_for_id(task_id)
-        if child is None:
-            self._replace_form(self.task_scroll, None)
-            return
-        schema = routine.daily_task_schema(task_id, child)
-        config = routine.daily_task_config(task_id, child, schema)
-        self._daily_config = config
-        self.task_form = ConfigForm(
-            child,
-            config,
-            schema.default_config,
-            schema.config_description,
-            schema.config_type,
-        )
+        if child is not None:
+            schema = routine.daily_task_schema(task_id, child)
+            config = routine.daily_task_config(task_id, child, schema)
+            self.task_form = _config_form(child, config, schema)
         self._replace_form(self.task_scroll, self.task_form)
 
     def _show_detail(self):
         task_id = self.selected_task_id
         routine = self.task
-        routine_selected = task_id is None or routine is None
-        if task_id is None or routine is None:
-            self.detail_title.setText(self.tr_name)
-            selected = routine
-        else:
-            self.detail_title.setText(self.rows[task_id].name_label.text())
-            selected = routine.task_for_id(task_id)
+        row = self.rows.get(task_id)
+        selected = routine if row is None else routine.task_for_id(task_id)
+        self.detail_title.setText(self.tr_name if row is None else row.name_label.text())
         info = dict(selected.info) if selected is not None else {}
-        if routine_selected:
+        if row is None:
             has_info = (
                 selected is not None and (selected.enabled or bool(info)) and not self._info_closed
             )
@@ -544,50 +693,85 @@ class DailyRoutineTab(CustomTab):
         description = getattr(selected, "description", "")
         self.detail_description.setText(self.tr(description) if description else "")
         self.detail_description.setVisible(bool(description))
-        self.run_button.setVisible(not routine_selected and selected is not None)
-        self.run_button.setEnabled(not routine_selected and self._can_start_item(selected))
-        self._show_detail_page(routine_selected, info, has_info)
+        self.run_button.setVisible(row is not None and selected is not None)
+        self.run_button.setEnabled(row is not None and self._can_start_item(selected))
+        self._show_detail_page(row, info, has_info)
 
-    def _show_detail_page(self, routine_selected, info, has_info):
+    def _show_detail_page(self, row, info, has_info):
+        self.tabs.item("schedule").setVisible(bool(self.rows))
         self.tabs.item("info").setVisible(has_info)
-        if not has_info and self.tabs.current_key() == "info":
-            with QSignalBlocker(self.tabs):
-                self.tabs.set_current("settings")
-        showing_info = self.tabs.current_key() == "info"
-        if showing_info:
-            self.pages.setCurrentWidget(self.info_table)
+        current = self.tabs.current_key()
+        if self.tabs.item(current).isHidden():
+            current = "settings"
+            self._set_tab_silently(current)
+        if current == "info":
             self._fill_info(info)
+            page = self.info_table
+            show_reset = False
+        elif current == "schedule":
+            page = self.schedule_overview if row is None else self.task_schedule_scroll
+            show_reset = row is not None and not row.schedule_is_default
         else:
-            self.pages.setCurrentWidget(
-                self.routine_scroll if routine_selected else self.task_scroll
-            )
-        form = self.routine_form if routine_selected else self.task_form
-        self.reset_button.setVisible(not showing_info and form is not None and not form.is_empty)
-        self.close_info_button.setVisible(routine_selected and showing_info)
+            page = self.routine_scroll if row is None else self.task_scroll
+            form = self.routine_form if row is None else self.task_form
+            show_reset = form is not None and not form.is_empty
+        self.pages.setCurrentWidget(page)
+        self.reset_button.setVisible(show_reset)
+        self.close_info_button.setVisible(row is None and current == "info")
 
     def reset_config(self):
-        if self.task is None or self.tabs.current_key() != "settings":
+        if self.task is None:
             return
-        if self.selected_task_id is None:
-            # The group reset keeps its original semantics, including item order/selection.
+        page = self.pages.currentWidget()
+        if page is self.routine_scroll:
+            # Resetting the routine also restores task order and selection.
             self.task.config.reset_to_default()
             self.refresh_tasks()
-        elif self._daily_config is not None:
-            self._daily_config.reset_to_default()
-            self._bind_task_form()
-            self._show_detail()
-
-    def _visible_items(self):
-        return [
-            {"id": task_id, "enabled": row.enabled_check.isChecked()}
-            for task_id, row in self.rows.items()
-        ]
+        elif page is self.task_scroll and self.task_form is not None:
+            self.task_form.reset_clicked()
+        elif page is self.task_schedule_scroll:
+            self._sync_routine_items(self.task.reset_item_schedule(self.selected_task_id))
 
     def _sync_routine_items(self, items):
-        enabled_by_id = {item["id"]: item["enabled"] for item in items}
-        for task_id, row in self.rows.items():
-            row.set_enabled(enabled_by_id.get(task_id, False))
+        entries = self.task.entries_by_id() if self.task is not None else {}
+        visible = {key: entries[key] for key in self.rows if key in entries}
+        visible_items = [item for item in items if item["id"] in visible]
+        for item in visible_items:
+            task_id = item["id"]
+            row = self.rows[task_id]
+            row.set_item(item, visible[task_id], self.tr)
+            if task_id == self.selected_task_id:
+                self.task_schedule_panel.set_schedule(row.schedule)
+
+        complete = selection_is_complete(visible_items, visible)
+        self.select_all_check.setChecked(complete)
+        self.select_all_check.setText(self.tr("取消全选") if complete else self.tr("全选"))
+        self._fill_schedule_overview()
         self._refresh_state()
+
+    def _set_schedule(self, mode, weekdays):
+        if self.selected_task_id is not None:
+            items = self.task.set_item_schedule(self.selected_task_id, mode=mode, weekdays=weekdays)
+            self._sync_routine_items(items)
+
+    def _on_schedule_overview_activated(self, row, _column):
+        task_id = self.schedule_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        self.select_task(task_id, follow_running=False)
+
+    def _fill_schedule_overview(self):
+        self.schedule_table.setRowCount(len(self.rows))
+        muted = theme.color("text_tertiary")
+        for row_index, (task_id, row) in enumerate(self.rows.items()):
+            enabled = row.enabled_check.isChecked()
+            display_name = row.name_label.text()
+            if not enabled:
+                display_name += f" ({self.tr('未启用')})"
+            summary = row.schedule_label.text() or self.tr("每天")
+            for column, text in enumerate((display_name, summary)):
+                cell = _set_cell(self.schedule_table, row_index, column, text)
+                if column == 0:
+                    cell.setData(Qt.ItemDataRole.UserRole, task_id)
+                cell.setData(Qt.ItemDataRole.ForegroundRole, None if enabled else muted)
 
     def _set_enabled(self, task_id, enabled):
         if self.task is not None:
@@ -699,6 +883,7 @@ class DailyRoutineTab(CustomTab):
             saved_order = [item["id"] for item in items if item["id"] in self.rows]
             if saved_order == ordered_ids:
                 self.rows = {task_id: self.rows[task_id] for task_id in saved_order}
+                self._fill_schedule_overview()
             else:
                 self.refresh_tasks()
         else:
@@ -792,8 +977,7 @@ class DailyRoutineTab(CustomTab):
             if self._single_run is None:
                 self.selected_task_id = None
                 self._update_selection()
-                with QSignalBlocker(self.tabs):
-                    self.tabs.set_current("info")
+                self._set_tab_silently("info")
         elif not enabled and self._was_active:
             self._bind_task_form()
             if self.routine_form is not None:
@@ -806,17 +990,10 @@ class DailyRoutineTab(CustomTab):
     def _refresh_controls(self, task, active):
         running = active and task.enabled and task.running
         paused = active and task.enabled and task.paused
-        items = self._visible_items()
-        entries = task.entries_by_id() if task is not None else {}
-        visible = {item["id"]: entries[item["id"]] for item in items if item["id"] in entries}
-        complete = len(visible) == len(items) and selection_is_complete(items, visible)
-        with QSignalBlocker(self.select_all_check):
-            self.select_all_check.setChecked(complete)
-        self.select_all_check.setText(self.tr("取消全选") if complete else self.tr("全选"))
         self.start_button.setVisible(not active or paused)
         self.start_button.setText(self.tr("Resume") if paused else self.tr("Start"))
         self.start_button.setEnabled(
-            task is not None and (paused or any(item["enabled"] for item in items))
+            paused or any(row.enabled_check.isChecked() for row in self.rows.values())
         )
         self.stop_button.setVisible(active)
         self.pause_button.setVisible(running and not paused)
@@ -848,13 +1025,8 @@ class DailyRoutineTab(CustomTab):
     def _fill_info(self, info):
         self.info_table.setRowCount(len(info))
         for row, (key, value) in enumerate(info.items()):
-            for column, text in enumerate((self.tr(key), self.tr(value_to_string(value)))):
-                item = self.info_table.item(row, column)
-                if item is None:
-                    item = QTableWidgetItem()
-                    self.info_table.setItem(row, column, item)
-                item.setText(text)
-                item.setToolTip(text)
+            _set_cell(self.info_table, row, 0, self.tr(key))
+            _set_cell(self.info_table, row, 1, self.tr(value_to_string(value)))
 
     def _close_info(self):
         self._info_closed = True
@@ -871,7 +1043,10 @@ class DailyRoutineTab(CustomTab):
     def showEvent(self, event):
         super().showEvent(event)
         if getattr(self, "_ready", False) and not self._disposed:
-            self.refresh_tasks()
+            if event.spontaneous():
+                self._refresh_state()
+            else:
+                self.refresh_tasks()
 
     def hideEvent(self, event):
         self._cancel_drag()
@@ -885,3 +1060,4 @@ class DailyRoutineTab(CustomTab):
         self.timer.stop()
         communicate.task.disconnect(self._on_task_event)
         communicate.task_list_updated.disconnect(self.refresh_tasks)
+        theme.changed.disconnect(self._fill_schedule_overview)

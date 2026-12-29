@@ -56,37 +56,10 @@ from src.ui.foundation.dialogs import FormDialog, exec_owned_dialog
 from src.ui.foundation.i18n import is_chinese, translate
 from src.ui.foundation.info_bar import show_bar
 from src.ui.foundation.widgets.button_styles import LinkButton
-from src.ui.foundation.widgets.cards import SectionCard
+from src.ui.foundation.widgets.cards import ElidedCaptionLabel, SectionCard
 from src.ui.foundation.widgets.search import SearchableComboBox
 from src.ui.foundation.widgets.table import ThemedTable
 from src.ui.icons import resource_icon
-
-
-class ElidedCaptionLabel(Label):
-    """Single-line caption that keeps the original text available in a tooltip."""
-
-    def __init__(self, text: str = "", parent=None):
-        self._full_text = ""
-        super().__init__("", "caption", parent)
-        self.set_elided_text(text)
-
-    def set_elided_text(self, text: str) -> None:
-        self._full_text = text
-        self.setToolTip(text)
-        self._update_text()
-
-    def _update_text(self) -> None:
-        self.setText(
-            self.fontMetrics().elidedText(
-                self._full_text,
-                Qt.TextElideMode.ElideRight,
-                max(0, self.contentsRect().width()),
-            )
-        )
-
-    def resizeEvent(self, event) -> None:
-        self._update_text()
-        super().resizeEvent(event)
 
 
 class WorkshopKeywordEdit(QLineEdit):
@@ -226,12 +199,12 @@ class WorkshopSlotPreviewCard(Card):
     def set_slot(self, char_name: str, combo_desc: str) -> None:
         self.title_label.setText(char_name if char_name else "-")
         self.title_label.setToolTip(char_name)
-        self.combo_label.set_elided_text(combo_desc if combo_desc else "-")
+        self.combo_label.setText(combo_desc or "-")
 
     def clear(self) -> None:
         self.title_label.setText("-")
         self.title_label.setToolTip("")
-        self.combo_label.set_elided_text("-")
+        self.combo_label.setText("-")
 
 
 class _FinishBeforeExit(QThread):

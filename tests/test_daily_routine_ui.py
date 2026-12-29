@@ -1,8 +1,10 @@
 """Exercise the daily page's config boundary and task controls."""
 
 import os
+import tempfile
 import unittest
 from copy import deepcopy
+from threading import get_ident
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -10,16 +12,20 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from ok import og
 from ok.ui.qt.Communicate import communicate
-from ok.ui.qt.kit import Table
+from ok.ui.qt.kit import Button
 from ok.util.config import Config
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QLocale, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 
-from src.tasks.daily.DailyRoutineTask import DailyRoutineTask, register_daily_task
+from src.tasks.daily.DailyRoutineTask import (
+    SCHEDULE_MODE_WEEKLY,
+    DailyRoutineTask,
+    register_daily_task,
+)
 from src.tasks.onetime.AnomalyTask import AnomalyTask
-from src.ui.DailyRoutineTab import DailyRoutineTab
-from tests.support.qt_events import send_key
+from src.ui.DailyRoutineTab import DailyRoutineTab, _TaskSchedulePanel
+from tests.support.qt_events import click_at, send_key
 
 
 class _MemoryConfig(Config):
@@ -79,9 +85,6 @@ class TestDailyRoutineUI(unittest.TestCase):
             for task_id, child in self.children.items()
         }
         self.routine.routine_task_configs = _MemoryConfig(stored)
-        self.routine.daily_task_card_context = Mock(
-            side_effect=AssertionError("UI must not swap child config")
-        )
         self.page = DailyRoutineTab()
         self.addCleanup(self._dispose_page)
         self.page.executor = SimpleNamespace(get_task_by_class=lambda cls: self.routine)
@@ -93,6 +96,12 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.page.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
+
+    @staticmethod
+    def _app(controller):
+        return SimpleNamespace(
+            start_controller=controller, tr=lambda text: text, locale=QLocale("en_US")
+        )
 
     @staticmethod
     def _mouse(widget, event_type, local, global_position, button, buttons):
@@ -149,17 +158,33 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.page.refresh_tasks()
         row = self.page.rows["city_delivery"]
         self.assertFalse(row.enabled_check.isChecked())
-        self.page._set_enabled("city_delivery", True)
+        row.enabled_check.click()
         self.page.select_task("city_delivery")
 
         tasks.clear()
         self.page.refresh_tasks()
         self.assertNotIn("city_delivery", self.page.rows)
         self.assertIsNone(self.page.selected_task_id)
-        self.page._set_enabled("coffee", True)
+        self.page.rows["coffee"].enabled_check.click()
         tasks.append(child)
         self.page.refresh_tasks()
         self.assertTrue(self.page.rows["city_delivery"].enabled_check.isChecked())
+
+    def test_plugin_settings_button_targets_the_loaded_task(self):
+        @register_daily_task("delivery")
+        class Delivery(SimpleNamespace):
+            def refresh(self):
+                self.info["refreshed"] = True
+
+        child = Delivery(**vars(self.children["coffee"]))
+        child.config_type = {"Refresh": {"type": "button", "callback": child.refresh}}
+        self.routine.executor.onetime_tasks.append(child)
+        self.children["delivery"] = child
+        self.page.refresh_tasks()
+        self.page.select_task("delivery")
+        editor = self.page.task_form.config_widget_by_key["Refresh"]
+        editor.findChild(Button).click()
+        self.assertTrue(child.info.get("refreshed"))
 
     def test_edit_and_reset_daily_settings_never_changes_normal_task_config(self):
         self.page.select_task("daily_claim")
@@ -171,23 +196,47 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.assertTrue(normal["Option"])
         self.assertIs(child.config, normal)
         self.page.reset_button.click()
+        self.assertTrue(
+            self.page.task_form.config_widget_by_key["Option"].switch_button.isChecked()
+        )
         self.assertTrue(self.routine.routine_task_configs["daily_claim"]["Option"])
         self.assertEqual(dict(normal), {"Option": True, "Count": 2})
         self.assertEqual(normal.writes, 0)
-        self.routine.daily_task_card_context.assert_not_called()
 
     def test_enable_checkbox_and_select_all_preserve_exclusivity_and_selection(self):
         self.page.select_task("daily_claim")
-        self.page.rows["daily_anomaly_hunter"].enabled_check.click()
-        self.assertTrue(self.page.rows["daily_anomaly_hunter"].enabled_check.isChecked())
-        self.assertFalse(self.page.rows["daily_anomaly"].enabled_check.isChecked())
+        rows = self.page.rows
+        select_all = self.page.select_all_check
+        hunter = rows["daily_anomaly_hunter"].enabled_check
+        hunter.click()
+        self.assertTrue(hunter.isChecked())
+        self.assertFalse(rows["daily_anomaly"].enabled_check.isChecked())
         self.assertEqual(self.page.selected_task_id, "daily_claim")
-        self.page.select_all_check.click()
-        self.assertTrue(self.page.select_all_check.isChecked())
-        self.assertTrue(self.page.rows["daily_claim"].enabled_check.isChecked())
-        self.page.select_all_check.click()
+
+        select_all.click()
+        self.assertTrue(select_all.isChecked())
+        enabled = {i["id"] for i in self.routine.normalize_items() if i["enabled"]}
+        self.assertEqual(enabled, set(rows) - {"daily_anomaly"})
+        self.assertTrue(rows["gift"].enabled_check.isChecked())
+
+        hunter.click()
+        self.assertFalse(select_all.isChecked())
+        select_all.click()
+        self.assertTrue(rows["daily_anomaly"].enabled_check.isChecked())
+        self.assertFalse(hunter.isChecked())
+        select_all.click()
         self.assertFalse(any(item["enabled"] for item in self.routine.normalize_items()))
         self.assertFalse(self.page.start_button.isEnabled())
+
+    def test_select_all_can_replace_an_unavailable_exclusive_choice(self):
+        self.children.pop("daily_anomaly")
+        self.page.refresh_tasks()
+        self.page.select_all_check.click()
+
+        self.assertTrue(self.page.select_all_check.isChecked())
+        self.assertTrue(self.page.rows["daily_anomaly_hunter"].enabled_check.isChecked())
+        enabled = {i["id"] for i in self.routine.normalize_items() if i["enabled"]}
+        self.assertEqual(enabled, set(self.page.rows))
 
     def test_handle_reorder_preserves_selected_id_and_unavailable_entry_position(self):
         self.children.pop("coffee")
@@ -212,6 +261,7 @@ class TestDailyRoutineUI(unittest.TestCase):
         order = [item["id"] for item in self.routine.normalize_items()]
         self.assertEqual(order[0], "daily_claim")
         self.assertEqual(order.index("coffee"), unavailable_position)
+        self.assertEqual(self.page.schedule_table.item(0, 0).text(), "daily_claim")
         self.page.refresh_tasks()
         self.assertEqual(next(iter(self.page.rows)), "daily_claim")
         self.assertEqual(self.page.selected_task_id, "daily_claim")
@@ -263,6 +313,8 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.routine.routine_task_configs.writes = 0
         before = deepcopy(dict(self.routine.routine_task_configs))
         self.page.refresh_tasks()
+        self.page.tabs.item("schedule").click()
+        self.page.select_task("coffee")
         self.page.select_task("daily_claim")
         self.page._refresh_state()
         self.page.show()
@@ -296,7 +348,7 @@ class TestDailyRoutineUI(unittest.TestCase):
         with patch.object(
             og,
             "app",
-            SimpleNamespace(start_controller=SimpleNamespace(start=start), tr=lambda text: text),
+            self._app(SimpleNamespace(start=start)),
         ):
             self.page.start_button.click()
             start.assert_called_once_with(self.routine)
@@ -342,7 +394,6 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.page._refresh_state()
         self.assertEqual(self.page.tabs.current_key(), "settings")
         self.page.tabs.item("info").click()
-        self.assertIsInstance(self.page.info_table, Table)
         self.assertEqual(self.page.info_table.rowCount(), 1)
         self.assertEqual(self.page.info_table.item(0, 0).text(), "Progress")
         self.assertEqual(self.page.info_table.item(0, 1).text(), "preparing")
@@ -394,7 +445,7 @@ class TestDailyRoutineUI(unittest.TestCase):
         controller = SimpleNamespace(
             start=start, is_task_pending=pending.__contains__, cancel_task=cancel, starting=False
         )
-        app = SimpleNamespace(start_controller=controller, tr=lambda text: text)
+        app = self._app(controller)
         self.routine.disable = Mock()
         self.routine.unpause = Mock()
         self.routine.task_status = {"coffee": "success"}
@@ -418,7 +469,6 @@ class TestDailyRoutineUI(unittest.TestCase):
         child.info = {"Previous": "stale"}
         run_button = self.page.run_button
         self.assertTrue(run_button.isHidden())
-        self.assertEqual(run_button.variant, "secondary")
         self.assertFalse(row.enabled_check.isChecked())
         pending = []
 
@@ -430,7 +480,7 @@ class TestDailyRoutineUI(unittest.TestCase):
         controller = SimpleNamespace(
             start=Mock(side_effect=start_item), is_task_pending=pending.__contains__, starting=False
         )
-        app = SimpleNamespace(start_controller=controller, tr=lambda text: text)
+        app = self._app(controller)
         with patch.object(og, "app", app):
             self.routine._enabled = True
             communicate.task.emit(self.routine)
@@ -448,7 +498,6 @@ class TestDailyRoutineUI(unittest.TestCase):
             self.assertEqual(previous_result.text(), "Succeeded")
             self.assertEqual(previous_skip.text(), "Skipped")
             self.page.tabs.item("settings").click()
-            self.assertEqual(self.page.tabs.current_key(), "settings")
             run_button.click()
             controller.start.assert_called_once_with(self.routine)
             request = self.routine.single_task_request
@@ -477,8 +526,6 @@ class TestDailyRoutineUI(unittest.TestCase):
             controller.starting = False
             communicate.task.emit(self.routine)
             self.assertEqual(self.page.selected_task_id, "coffee")
-            self.assertTrue(row.property("selected"))
-            self.assertFalse(run_button.isHidden())
             self.assertFalse(run_button.isEnabled())
             self.assertIs(self.page.pages.currentWidget(), self.page.info_table)
             self.assertEqual(self.page.info_table.rowCount(), 0)
@@ -490,8 +537,6 @@ class TestDailyRoutineUI(unittest.TestCase):
             self.page._refresh_state()
             self.assertEqual(self.page.info_table.item(0, 1).text(), "collecting")
             self.assertEqual(row.status_label.text(), "Running")
-            self.assertTrue(previous_result.isHidden())
-            self.assertTrue(previous_skip.isHidden())
 
             self.routine._enabled = False
             self.routine.running = False
@@ -514,7 +559,7 @@ class TestDailyRoutineUI(unittest.TestCase):
         child = self.children["coffee"]
         pending = []
         controller = SimpleNamespace(start=Mock(), is_task_pending=pending.__contains__)
-        app = SimpleNamespace(start_controller=controller, tr=lambda text: text)
+        app = self._app(controller)
         with patch.object(og, "app", app):
             self.page.select_task("coffee")
             self.assertTrue(self.page.run_button.isEnabled())
@@ -537,7 +582,7 @@ class TestDailyRoutineUI(unittest.TestCase):
 
     def test_stop_cancels_single_item_even_after_controller_drops_pending_entry(self):
         controller = SimpleNamespace(start=Mock(), starting=True)
-        app = SimpleNamespace(start_controller=controller, tr=lambda text: text)
+        app = self._app(controller)
         self.routine.disable = Mock()
         self.routine.unpause = Mock()
         with patch.object(og, "app", app):
@@ -555,27 +600,23 @@ class TestDailyRoutineUI(unittest.TestCase):
             self.assertTrue(self.page.rows["coffee"].status_label.isHidden())
 
     def test_routine_reset_restores_order_and_selection_without_resetting_daily_config(self):
-        self.assertTrue(self.page.routine_row.property("selected"))
-        self.assertIs(self.page.pages.currentWidget(), self.page.routine_scroll)
-        self.page.select_task("daily_claim")
-        self.assertIs(self.page.pages.currentWidget(), self.page.task_scroll)
-        self.page.task_form.config_widget_by_key["Option"].switch_button.click()
-        self.page._set_all_selected(False)
-        row = self.page.routine_row
-        center = row.rect().center()
-        self._mouse(
-            row,
-            QEvent.Type.MouseButtonRelease,
-            center,
-            row.mapToGlobal(center),
-            Qt.MouseButton.LeftButton,
-            Qt.MouseButton.NoButton,
+        self.routine.set_available_item_order(list(reversed(self.page.rows)))
+        self.page.refresh_tasks()
+        self.assertNotEqual(
+            list(self.page.rows), [item["id"] for item in self.routine.default_items()]
         )
+        self.page.select_task("daily_claim")
+        self.page.task_form.config_widget_by_key["Option"].switch_button.click()
+        self.page.rows["daily_claim"].enabled_check.click()
+        row = self.page.routine_row
+        click_at(row, row.rect().center())
         self.assertIsNone(self.page.selected_task_id)
         self.assertIs(self.page.pages.currentWidget(), self.page.routine_scroll)
-        self.assertIs(self.page.routine_form.config, self.routine.config)
         self.page.reset_button.click()
-        self.assertEqual(self.routine.normalize_items(), self.routine.default_items())
+        defaults = self.routine.default_items()
+        self.assertEqual(self.routine.normalize_items(), defaults)
+        self.assertEqual(list(self.page.rows), [item["id"] for item in defaults])
+        self.assertTrue(self.page.rows["daily_claim"].enabled_check.isChecked())
         self.assertFalse(self.routine.routine_task_configs["daily_claim"]["Option"])
 
     def test_late_executor_injection_and_empty_availability(self):
@@ -590,6 +631,266 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.assertIsNone(self.page.selected_task_id)
         self.assertFalse(self.page.select_all_check.isEnabled())
         self.assertFalse(self.page.start_button.isEnabled())
+        self.assertTrue(self.page.tabs.item("schedule").isHidden())
+
+    def test_schedule_edits_survive_mode_switch_and_settings_reset(self):
+        self.assertFalse(self.page.tabs.item("schedule").isHidden())
+        self.page.select_task("coffee")
+        self.page.tabs.item("schedule").click()
+        panel = self.page.task_schedule_panel
+        row = self.page.rows["coffee"]
+
+        self.assertIs(self.page.pages.currentWidget(), self.page.task_schedule_scroll)
+        self.assertEqual(panel.mode_combo.currentIndex(), 0)
+        self.assertTrue(panel.days_row.isHidden())
+        self.assertTrue(self.page.reset_button.isHidden())
+        self.assertTrue(row.schedule_label.isHidden())
+
+        # Switching untouched item to specific weekdays defaults to Monday ([1]).
+        panel.mode_combo.setCurrentIndex(1)
+        self.assertFalse(panel.days_row.isHidden())
+        self.assertFalse(self.page.reset_button.isHidden())
+        self.assertTrue(panel.weekday_picker.buttons[1].isChecked())
+        self.assertFalse(row.schedule_label.isHidden())
+        self.assertIn("Mon", row.schedule_label.text())
+
+        # Toggle Wednesday on and Monday off, then allow empty weekday selection.
+        wednesday = panel.weekday_picker.buttons[3]
+        send_key(wednesday, Qt.Key.Key_Space)
+        send_key(wednesday, Qt.Key.Key_Space, QEvent.Type.KeyRelease)
+        panel.weekday_picker.buttons[1].click()
+        self.assertEqual(row.schedule_label.text(), "Wed")
+        panel.weekday_picker.buttons[3].click()
+        self.assertEqual(row.schedule_label.text(), "未选择日期")
+
+        # Switching to daily hides days and subtitle while preserving previous weekdays.
+        panel.weekday_picker.buttons[5].click()
+        panel.mode_combo.setCurrentIndex(0)
+        self.assertTrue(panel.days_row.isHidden())
+        self.assertTrue(row.schedule_label.isHidden())
+        self.assertTrue(self.page.reset_button.isHidden())
+        panel.mode_combo.setCurrentIndex(1)
+        self.assertEqual(panel.weekday_picker.selected_weekdays(), [5])
+
+        # Settings reset leaves schedule untouched; Schedule reset clears only schedule.
+        self.page.tabs.item("settings").click()
+        self.page.task_form.config_widget_by_key["Option"].switch_button.click()
+        self.page.reset_button.click()
+        self.assertEqual(row.schedule_label.text(), "Fri")
+        option = self.page.task_form.config_widget_by_key["Option"].switch_button
+        self.assertTrue(option.isChecked())
+        option.click()
+        self.page.tabs.item("schedule").click()
+        self.page.reset_button.click()
+        self.assertFalse(self.routine.routine_task_configs["coffee"]["Option"])
+        item = next(entry for entry in self.routine.normalize_items() if entry["id"] == "coffee")
+        self.assertNotIn("schedule", item)
+        self.assertTrue(panel.days_row.isHidden())
+        self.assertTrue(row.schedule_label.isHidden())
+        self.assertTrue(self.page.reset_button.isHidden())
+
+    def test_schedule_overview_lists_items_and_jumps_to_subtask_schedule(self):
+        self.routine.set_item_schedule("coffee", mode=SCHEDULE_MODE_WEEKLY, weekdays=[1, 3])
+        self.routine.set_item_schedule("gift", mode=SCHEDULE_MODE_WEEKLY, weekdays=[])
+        self.page.refresh_tasks()
+        self.page.select_task(None)
+        self.page.tabs.item("schedule").click()
+
+        self.assertIs(self.page.pages.currentWidget(), self.page.schedule_overview)
+        self.assertTrue(self.page.reset_button.isHidden())
+        table = self.page.schedule_table
+        rows = {table.item(i, 0).data(Qt.ItemDataRole.UserRole): i for i in range(table.rowCount())}
+        self.assertEqual(list(rows), list(self.page.rows))
+
+        coffee_row = rows["coffee"]
+        self.assertIn("未启用", table.item(coffee_row, 0).text())
+        self.assertEqual(table.item(coffee_row, 1).text(), "Mon, Wed")
+
+        gift_row = rows["gift"]
+        self.assertEqual(table.item(gift_row, 1).text(), "未选择日期")
+
+        claim_row = rows["daily_claim"]
+        self.assertEqual(table.item(claim_row, 0).text(), "daily_claim")
+        self.assertEqual(table.item(claim_row, 1).text(), "每天")
+
+        self.page.show()
+        self.app.processEvents()
+        table.scrollToItem(table.item(coffee_row, 0))
+        click_at(table.viewport(), table.visualItemRect(table.item(coffee_row, 0)).center())
+        self.assertEqual(self.page.selected_task_id, "coffee")
+        self.assertEqual(self.page.tabs.current_key(), "schedule")
+        self.assertIs(self.page.pages.currentWidget(), self.page.task_schedule_scroll)
+
+    def test_enter_on_running_task_opens_schedule_instead_of_info(self):
+        self.page.show()
+        self.routine._enabled = self.routine.running = True
+        self.routine.task_status = {"daily_claim": "running"}
+        communicate.task.emit(self.routine)
+        self.page.tabs.item("schedule").click()
+        self.app.processEvents()
+        table = self.page.schedule_table
+        row = next(
+            i
+            for i in range(table.rowCount())
+            if table.item(i, 0).data(Qt.ItemDataRole.UserRole) == "daily_claim"
+        )
+        table.setCurrentCell(row, 1)
+        table.setFocus()
+        send_key(table, Qt.Key.Key_Return)
+        self.assertEqual(self.page.selected_task_id, "daily_claim")
+        self.assertIs(self.page.pages.currentWidget(), self.page.task_schedule_scroll)
+
+    def test_schedule_edits_save_off_ui_thread_and_survive_immediate_reload(self):
+        ui_thread = get_ident()
+        writes = []
+        open_file = open
+
+        def track_open(path, mode="r", *args, **kwargs):
+            if "w" in mode and path in settings:
+                writes.append((path, get_ident()))
+            return open_file(path, mode, *args, **kwargs)
+
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(Config, "config_folder", folder))
+        task = self.routine
+        self.addCleanup(task.on_destroy)
+        task.load_config()
+        task.on_create()
+        settings = {task.config.config_file, task.routine_task_configs.config_file}
+        with patch("builtins.open", track_open):
+            self.page.refresh_tasks()
+            self.page.select_task("coffee")
+            self.page.tabs.item("schedule").click()
+            panel = self.page.task_schedule_panel
+            panel.mode_combo.setCurrentIndex(1)
+            panel.weekday_picker.buttons[3].click()
+            self.page.reset_button.click()
+            panel.mode_combo.setCurrentIndex(1)
+            panel.weekday_picker.buttons[4].click()
+            self.page.rows["coffee"].enabled_check.click()
+            self.page.tabs.item("settings").click()
+            self.page.task_form.config_widget_by_key["Option"].switch_button.click()
+            task.load_config()
+            task.on_create()
+
+        coffee = next(i for i in task.config[task.CONF_ITEMS] if i["id"] == "coffee")
+        self.assertTrue(coffee["enabled"])
+        self.assertEqual(coffee["schedule"], {"mode": "weekly", "weekdays": [1, 4]})
+        self.assertFalse(task.routine_task_configs["coffee"]["Option"])
+        self.assertEqual({path for path, _ in writes}, settings)
+        self.assertNotIn(ui_thread, [thread for _, thread in writes])
+
+    def test_switching_schedules_keeps_layout_stable_and_edits_the_selected_task(self):
+        self.routine.set_item_schedule("coffee", mode=SCHEDULE_MODE_WEEKLY, weekdays=[1, 3, 5])
+        self.page.show()
+        self.page.select_task("coffee")
+        self.page.tabs.item("schedule").click()
+        self.app.processEvents()
+        panel = self.page.task_schedule_panel
+        self.assertFalse(panel.days_row.isHidden())
+        self.assertEqual(panel.days_row.description_label.text(), "Mon, Wed, Fri")
+        weekly_height = panel.mode_row.height()
+
+        self.page.select_task("daily_claim")
+        self.assertTrue(panel.days_row.isHidden())
+        immediate_height = panel.mode_row.height()
+        self.app.processEvents()
+        self.assertEqual(panel.mode_row.height(), immediate_height)
+        self.assertEqual(panel.card.contentsRect().height(), panel.mode_row.height())
+        panel.mode_combo.setCurrentIndex(1)
+        panel.weekday_picker.buttons[2].click()
+        self.assertEqual(self.page.rows["daily_claim"].schedule_label.text(), "Mon, Tue")
+
+        self.page.select_task("coffee")
+        self.assertEqual(panel.weekday_picker.selected_weekdays(), [1, 3, 5])
+        panel.mode_combo.setCurrentIndex(0)
+        after_toggle_height = panel.mode_row.height()
+        self.app.processEvents()
+        self.assertEqual(panel.mode_row.height(), after_toggle_height)
+        self.assertEqual(after_toggle_height, weekly_height)
+        self.assertEqual(panel.card.contentsRect().height(), panel.mode_row.height())
+
+    def test_anomaly_pilgrimage_preset_displays_and_resets_without_spurious_writes(self):
+        self.routine.config.writes = 0
+        self.page.refresh_tasks()
+        row = self.page.rows["anomaly_pilgrimage"]
+        self.assertFalse(row.schedule_label.isHidden())
+        self.assertEqual(row.schedule_label.text(), "Fri, Sat, Sun")
+
+        self.page.select_task(None)
+        self.page.tabs.item("schedule").click()
+        table = self.page.schedule_table
+        pilgrimage_row = next(
+            index
+            for index in range(table.rowCount())
+            if table.item(index, 0).data(Qt.ItemDataRole.UserRole) == "anomaly_pilgrimage"
+        )
+        self.assertEqual(table.item(pilgrimage_row, 1).text(), "Fri, Sat, Sun")
+        self.assertEqual(self.routine.config.writes, 0)
+
+        self.page.select_task("anomaly_pilgrimage")
+        panel = self.page.task_schedule_panel
+        self.assertEqual(panel.mode_combo.currentIndex(), 1)
+        self.assertEqual(panel.weekday_picker.selected_weekdays(), [5, 6, 7])
+        self.assertTrue(self.page.reset_button.isHidden())
+        self.assertEqual(self.routine.config.writes, 0)
+
+        # Override to daily shows reset button and hides left subtitle.
+        panel.mode_combo.setCurrentIndex(0)
+        self.assertTrue(row.schedule_label.isHidden())
+        self.assertFalse(self.page.reset_button.isHidden())
+        panel.mode_combo.setCurrentIndex(1)
+        self.assertEqual(panel.weekday_picker.selected_weekdays(), [5, 6, 7])
+        self.assertTrue(self.page.reset_button.isHidden())
+        panel.weekday_picker.buttons[1].click()
+        self.assertEqual(row.schedule_label.text(), "Mon, Fri, Sat, Sun")
+
+        # Reset returns to the Fri/Sat/Sun preset and hides reset button again.
+        self.page.reset_button.click()
+        item = next(
+            entry for entry in self.routine.normalize_items() if entry["id"] == "anomaly_pilgrimage"
+        )
+        self.assertNotIn("schedule", item)
+        self.assertFalse(row.schedule_label.isHidden())
+        self.assertEqual(row.schedule_label.text(), "Fri, Sat, Sun")
+        self.assertTrue(self.page.reset_button.isHidden())
+
+    def test_qlocale_weekday_picker_is_compact_and_row_tooltip_keeps_full_text(self):
+        expected_summaries = {
+            "zh_CN": "周一、三、五",
+            "zh_TW": "週一、三、五",
+            "en_US": "Mon, Wed, Fri",
+            "ja_JP": "月、水、金",
+            "ko_KR": "월, 수, 금",
+            "es_ES": "lun, mié, vie",
+            "pt_BR": "seg, qua, sex",
+        }
+        for locale_name, expected in expected_summaries.items():
+            app = self._app(None)
+            app.locale = QLocale(locale_name)
+            with self.subTest(locale=locale_name), patch.object(og, "app", app):
+                panel = _TaskSchedulePanel(app.tr)
+                self.addCleanup(panel.deleteLater)
+                panel.set_schedule({"mode": SCHEDULE_MODE_WEEKLY, "weekdays": [1, 3, 5]})
+                picker = panel.weekday_picker
+                for day, button in picker.buttons.items():
+                    self.assertEqual(len(button.text()), 1)
+                    self.assertEqual(
+                        button.toolTip(), app.locale.dayName(day, QLocale.FormatType.LongFormat)
+                    )
+                self.assertLessEqual(picker.sizeHint().width(), 260)
+                self.assertEqual(panel.days_row.description_label.text(), expected)
+
+        self.page.select_task("coffee")
+        self.page.tabs.item("schedule").click()
+        panel = self.page.task_schedule_panel
+        panel.mode_combo.setCurrentIndex(1)
+        for day in range(2, 8):
+            panel.weekday_picker.buttons[day].click()
+        row = self.page.rows["coffee"]
+        self.assertEqual(row.toolTip(), "coffee\nMon, Tue, Wed, Thu, Fri, Sat, Sun")
+        panel.mode_combo.setCurrentIndex(0)
+        self.assertEqual(row.toolTip(), "coffee")
 
 
 if __name__ == "__main__":

@@ -34,6 +34,7 @@ import os
 import tempfile
 import threading
 from unittest import TestCase
+from unittest.mock import patch
 
 import ok as _ok
 import ok.test as _ok_test
@@ -149,7 +150,13 @@ def install_ok_test_runtime_isolation() -> None:
             test_config["my_app"] = None
             test_config["blur_area"] = None
 
-            runtime = _ok.OK(test_config)
+            # Startup processes pending plugin updates and imports tasks even
+            # with empty task lists. Keep local plugins out of the test runtime.
+            with (
+                tempfile.TemporaryDirectory() as imports,
+                patch("ok.core.script_packager.OK_IMPORT_FOLDER", imports),
+            ):
+                runtime = _ok.OK(test_config)
             _ok_test.ok = runtime
             _ok.og.exit_event = runtime.exit_event
             runtime.task_executor.debug_mode = True

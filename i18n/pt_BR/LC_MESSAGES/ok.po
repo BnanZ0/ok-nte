@@ -1850,3 +1850,33 @@ msgstr "Desconta da meta a energia gasta hoje e arredonda para cima o número de
 
 msgid "仅在今日已消耗体力与当前体力合计不足180时使用体力药, 最多按补足180计算用量。"
 msgstr "Só usa poções se a soma da energia atual com a energia gasta hoje for menor que 180. Calcula a quantidade com base no que falta para chegar a 180, mesmo que a meta seja maior."
+
+msgid "执行计划"
+msgstr "Agenda"
+
+msgid "执行周期"
+msgstr "Ciclo de execução"
+
+msgid "执行日期"
+msgstr "Dias de execução"
+
+msgid "每天"
+msgstr "Diário"
+
+msgid "指定星期"
+msgstr "Dias específicos"
+
+msgid "每天自动执行"
+msgstr "Executa automaticamente todos os dias"
+
+msgid "仅在选中的星期执行"
+msgstr "Executa apenas nos dias selecionados"
+
+msgid "未选择日期"
+msgstr "Nenhum dia selecionado"
+
+msgid "任务"
+msgstr "Tarefa"
+
+msgid "点击任务行可跳转编辑其执行计划"
+msgstr "Clique em uma tarefa para editar sua agenda"

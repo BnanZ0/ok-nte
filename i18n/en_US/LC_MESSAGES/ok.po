@@ -2107,3 +2107,33 @@ msgstr "Subtracts stamina already spent today from the target and rounds up the 
 
 msgid "仅在今日已消耗体力与当前体力合计不足180时使用体力药, 最多按补足180计算用量。"
 msgstr "Uses stamina potions only if your current stamina plus what you’ve spent today totals less than 180. The number of potions is based on the shortfall up to 180, even if your target is higher."
+
+msgid "执行计划"
+msgstr "Schedule"
+
+msgid "执行周期"
+msgstr "Run cycle"
+
+msgid "执行日期"
+msgstr "Run days"
+
+msgid "每天"
+msgstr "Daily"
+
+msgid "指定星期"
+msgstr "Specific weekdays"
+
+msgid "每天自动执行"
+msgstr "Runs automatically every day"
+
+msgid "仅在选中的星期执行"
+msgstr "Runs only on selected weekdays"
+
+msgid "未选择日期"
+msgstr "No days selected"
+
+msgid "任务"
+msgstr "Task"
+
+msgid "点击任务行可跳转编辑其执行计划"
+msgstr "Click a task row to edit its schedule"

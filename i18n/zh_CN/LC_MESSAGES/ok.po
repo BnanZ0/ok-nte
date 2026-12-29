@@ -2076,3 +2076,33 @@ msgstr ""
 
 msgid "仅在今日已消耗体力与当前体力合计不足180时使用体力药, 最多按补足180计算用量。"
 msgstr ""
+
+msgid "执行计划"
+msgstr ""
+
+msgid "执行周期"
+msgstr ""
+
+msgid "执行日期"
+msgstr ""
+
+msgid "每天"
+msgstr ""
+
+msgid "指定星期"
+msgstr ""
+
+msgid "每天自动执行"
+msgstr ""
+
+msgid "仅在选中的星期执行"
+msgstr ""
+
+msgid "未选择日期"
+msgstr ""
+
+msgid "任务"
+msgstr ""
+
+msgid "点击任务行可跳转编辑其执行计划"
+msgstr ""
