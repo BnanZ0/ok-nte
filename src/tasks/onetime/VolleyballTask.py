@@ -244,20 +244,21 @@ class VolleyballTask(NTEOneTimeTask, RecordTask):
         return True
 
     def select_player_view(self):
-        # 主控和主控远都有鼠标图标, 先找到无图标的排球视角再切一次。
-        self.send_key("z", after_sleep=0.5)
+        # 主控和主控远都有鼠标图标, 先切一次再找无图标的排球视角并切到主控。
         in_ball_view = False
-        for step in range(6):
+        max_checks = 6
+        for step in range(max_checks + 1):
             self.next_frame()
             if not self.find_exit():
                 self.log_info("select_player_view not found exit")
                 return False
-            ball_view = not self.find_one(Labels.volleyball_mouse_icon)
-            if in_ball_view and not ball_view:
-                return True
-            if step == 5 and not ball_view:
-                return False
-            in_ball_view = ball_view
+            if step > 0:
+                ball_view = not self.find_one(Labels.volleyball_mouse_icon)
+                if in_ball_view and not ball_view:
+                    return True
+                if step == max_checks and not ball_view:
+                    return False
+                in_ball_view = ball_view
             self.send_key("z", after_sleep=0.5)
         return bool(
             self.wait_until(

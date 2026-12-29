@@ -1,7 +1,7 @@
 import re
 import unicodedata
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from ok import (
     Box,
@@ -23,8 +23,6 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
     TASK_NAME = "异象巡礼"
     CONF_TARGET = "目标"
     CONF_START_DATE = "轮换起始日期"
-    CONF_DAILY_START_DAY = "每周开始运行日"
-    WEEKDAYS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
     WEEKLY_REWARD_LIMIT = 3
     STAMINA_COST = 60
     MAX_ENTRY_ATTEMPTS = 4
@@ -67,21 +65,11 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
             {cls.CONF_TARGET: "按清单顺序循环, 末项后回到首项; 重复选择表示重复挑战同一目标"}
         )
         if daily:
-            instance.default_config.update(
-                {cls.CONF_DAILY_START_DAY: "周五", cls.CONF_START_DATE: ""}
-            )
-            instance.config_type.update(
-                {cls.CONF_DAILY_START_DAY: {"type": "drop_down", "options": cls.WEEKDAYS}}
-            )
-            instance.config_description.update(
-                {
-                    cls.CONF_DAILY_START_DAY: "仅在所选星期至周日运行, 本周更早的日期会跳过。",
-                    cls.CONF_START_DATE: (
-                        "可选, 格式 YYYY-MM-DD。起始日期所在周为第一周, 每逢周一按清单推进3项。"
-                        "本周已领取次数也计入进度。"
-                        "留空则每次从清单首项开始循环。"
-                    ),
-                }
+            instance.default_config[cls.CONF_START_DATE] = ""
+            instance.config_description[cls.CONF_START_DATE] = (
+                "可选, 格式 YYYY-MM-DD。起始日期所在周为第一周, 每逢周一按清单推进3项。"
+                "本周已领取次数也计入进度。"
+                "留空则每次从清单首项开始循环。"
             )
 
     def run(self):
@@ -96,12 +84,8 @@ class AnomalyPilgrimage(BaseStaminaTask, BaseCombatTask):
 
     def do_run(self) -> bool | None:
         """Run the affordable queue and count only confirmed reward claims."""
-        today = datetime.now().astimezone().date()
-        start_day = self.config.get(self.CONF_DAILY_START_DAY)
-        if start_day is not None and today.weekday() < self.WEEKDAYS.index(start_day):
-            return None
         targets = self.resolve_targets()
-        offset = self.rotation_offset(today)
+        offset = self.rotation_offset(self.game_day())
         return self._run_queue(lambda: self.plan_target_queue(targets, offset))
 
     def run_pilgrimage(self, targets: list[str]) -> bool | None:

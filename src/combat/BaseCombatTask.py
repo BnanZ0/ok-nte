@@ -117,7 +117,6 @@ class BaseCombatTask(CharElementUIMixin, CombatCheck):
         self.chars_slot_mat = [None, None, None, None]
         self.element_reaction_counts = {}
         self.combat_planner = CombatPlanner(self)
-        self.clear_element_reactions()
         CustomCharManager().preheat_feature_cache_async()
 
     @property

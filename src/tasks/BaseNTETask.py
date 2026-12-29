@@ -3,7 +3,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Callable, List
 
 from ok import (
@@ -832,6 +832,11 @@ class BaseNTETask(
         elif log:
             self.log_warning_gated("monthly_card not found")
         return monthly_card is not None
+
+    def game_day(self) -> date:
+        """Use the configured local refresh hour for daily records and weekly rotation."""
+        hour = self.monthly_card_config["Monthly Card Time"] % 24
+        return (datetime.now().astimezone() - timedelta(hours=hour)).date()
 
     def set_check_monthly_card(self, next_day=False):
         if self.monthly_card_config.get("Check Monthly Card"):

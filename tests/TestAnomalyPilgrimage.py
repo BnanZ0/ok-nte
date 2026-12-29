@@ -1,5 +1,5 @@
 import unittest
-from datetime import date
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
@@ -15,6 +15,7 @@ class FakePilgrimage(AnomalyPilgrimage):
     def __init__(self, targets=("A",), *, stamina=180, remaining=3):
         self.config = {self.CONF_TARGET: list(targets)}
         self.info = {}
+        self.monthly_card_config = {"Monthly Card Time": 5}
         self.open_target_list = Mock()
         self.read_remaining_attempts = Mock(return_value=remaining)
         self.get_stamina = Mock(return_value=stamina)
@@ -35,10 +36,6 @@ class TestAnomalyPilgrimage(unittest.TestCase):
         templates = self.enterContext(patch("src.tasks.onetime.AnomalyPilgrimage.WEEKLYBOSS_ITEM"))
         templates.list_names.return_value = ("A", "B", "C", "D", "E")
 
-    def set_run_date(self, day):
-        now = self.enterContext(patch("src.tasks.onetime.AnomalyPilgrimage.datetime"))
-        now.now.return_value.astimezone.return_value.date.return_value = day
-
     def test_rotation_settings_are_daily_only(self):
         task = AnomalyPilgrimage
         for daily in (False, True):
@@ -46,18 +43,7 @@ class TestAnomalyPilgrimage(unittest.TestCase):
                 schema = SimpleNamespace(default_config={}, config_type={}, config_description={})
                 task.setup_config(schema, daily=daily)
                 self.assertEqual(task.CONF_START_DATE in schema.default_config, daily)
-                self.assertEqual(task.CONF_DAILY_START_DAY in schema.default_config, daily)
                 self.assertTrue(schema.config_type[task.CONF_TARGET]["allow_duplication"])
-
-    def test_daily_task_skips_before_the_configured_weekday(self):
-        self.set_run_date(date(2026, 11, 13))
-        task = FakePilgrimage()
-        task.config[task.CONF_DAILY_START_DAY] = "周日"
-        self.assertIsNone(task.do_run())
-        task.open_target_list.assert_not_called()
-
-        task.config[task.CONF_DAILY_START_DAY] = "周五"
-        self.assertTrue(task.do_run())
 
     def _entry_task(self, targets=("A",), *, remaining=1):
         task = FakePilgrimage(targets, remaining=remaining)
@@ -217,14 +203,17 @@ class TestAnomalyPilgrimage(unittest.TestCase):
                 self.assertEqual(task.enter_target_from_list.call_args_list, expected)
                 self.assertEqual(task.config[task.CONF_TARGET], list(targets))
 
-    def test_rotation_advances_on_monday_and_includes_rewards_already_claimed(self):
-        for day, remaining, expected in (
-            (date(2026, 11, 22), 3, [call("A"), call("B"), call("C")]),
-            (date(2026, 11, 23), 3, [call("D"), call("E"), call("A")]),
-            (date(2026, 11, 23), 2, [call("E"), call("A")]),
+    @patch("src.tasks.BaseNTETask.datetime")
+    def test_rotation_advances_at_monday_refresh_and_counts_claimed_rewards(self, clock):
+        for hour, remaining, expected in (
+            (4, 3, [call("A"), call("B"), call("C")]),
+            (5, 3, [call("D"), call("E"), call("A")]),
+            (5, 2, [call("E"), call("A")]),
         ):
-            with self.subTest(day=day, remaining=remaining):
-                self.set_run_date(day)
+            with self.subTest(hour=hour, remaining=remaining):
+                clock.now.return_value.astimezone.return_value = datetime(
+                    2026, 11, 23, hour, tzinfo=UTC
+                )
                 task = FakePilgrimage(("A", "B", "C", "D", "E"), remaining=remaining)
                 task.config[task.CONF_START_DATE] = "2026-11-20"
 
