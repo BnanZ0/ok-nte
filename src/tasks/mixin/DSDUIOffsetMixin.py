@@ -9,7 +9,7 @@ class DSDUIOffsetMixin:
     """999 夜 HUD 右移的临时补丁, 官方修复后移除本类及 DSDFarmTask 和 AutoCombatTask 的继承。"""
 
     _HEALTH_SLASH_VARIANCE = 0.025
-    _CHAR_TEXT_VARIANCE = 0.022
+    _CHAR_TEXT_VARIANCE = 0.016
     _hud_offset_x = 0
 
     def run(self):

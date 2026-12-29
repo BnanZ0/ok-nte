@@ -170,12 +170,13 @@ class DailyNightsTask(DSDFarmTask):
         for _ in range(2):
             self.ensure_main()
             self.send_key("esc", after_sleep=1.3)
-            exit_box = self.require(
+            self.require(
                 lambda: self.find_text_at((0.01, 0.12, 0.17, 0.22), "离开沃伦大陆"),
                 6,
                 "未找到活动退出菜单",
             )
-            self.operate_click(exit_box, after_sleep=0.8)
+            # 可点击的菱形退出图标位于「离开沃伦大陆」文字上方, 点击文字本身不会弹出确认框
+            self.operate_click(0.085, 0.116, after_sleep=0.8)
 
             def find_confirmation():
                 lines = "".join(box.name for box in self.ocr(0.32, 0.44, 0.68, 0.56))

@@ -14,7 +14,6 @@ from src.tasks.daily.store.nine_nights import (
     NineNightsStoreFlow,
     open_nine_nights_event,
 )
-from src.tasks.mixin.DSDUIOffsetMixin import DSDUIOffsetMixin
 
 
 class _FakeTimer:
@@ -89,7 +88,6 @@ class TestDailyNightsRegistration(unittest.TestCase):
         self.assertIn('["src.tasks.daily.DailyNightsTask", "DailyNightsTask"]', config_text)
 
     def test_daily_nights_declares_zh_cn_and_inherits_shared_hud_variance(self):
-        self.assertEqual(DSDUIOffsetMixin._CHAR_TEXT_VARIANCE, 0.022)
         self.assertNotIn("_CHAR_TEXT_VARIANCE", DailyNightsTask.__dict__)
         executor = SimpleNamespace(
             feature_set=None,
@@ -209,7 +207,7 @@ class TestDailyNightsLifecycle(unittest.TestCase):
         task.ensure_main.assert_called_once_with()
         self.assertTrue(task._in_event)
 
-    def test_leave_clicks_matched_exit_ocr_box(self):
+    def test_leave_clicks_exit_icon_above_ocr_label(self):
         task = _new_daily_nights_task()
         task.leave = DailyNightsTask.leave.__get__(task, DailyNightsTask)
         exit_box = SimpleNamespace(name="离开沃伦大陆")
@@ -220,7 +218,7 @@ class TestDailyNightsLifecycle(unittest.TestCase):
 
         task.leave()
 
-        self.assertEqual(task.operate_click.call_args_list[0].args, (exit_box,))
+        self.assertEqual(task.operate_click.call_args_list[0].args, (0.085, 0.116))
         self.assertFalse(task._in_event)
 
     def test_leave_waits_for_delayed_confirmation_ocr(self):
