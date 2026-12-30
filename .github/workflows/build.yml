@@ -23,7 +23,7 @@ env:
   SIGN_SETUP: 'false'
   SYNC_GITHUB_REPO: 'true'
   # Paste the release API URL from PyAppify Launcher Prerelease after signing.
-  USE_RELEASE: ''
+  USE_RELEASE: 'https://api.github.com/repos/BnanZ0/ok-nte/releases/tags/v1.6.9'
 
 defaults:
   run:

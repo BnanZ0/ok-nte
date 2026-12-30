@@ -289,8 +289,8 @@ config = {
     ],
     "scene": ["src.scene.NTEScene", "NTEScene"],
     "update_pyappify": {
-        "to_version": "1.2.10",
-        "zip_url": "https://github.com/BnanZ0/ok-nte/releases/download/v1.5.24/ok-nte-win32.zip",
-        "sha256": "06e536371cffb3b12000c46e24250d38bcedf307b54d9f9d6c123611f84f9828",
+        "to_version": "2.0.1",
+        "zip_url": "https://github.com/BnanZ0/ok-nte/releases/download/v1.6.9/ok-nte-win32.zip",
+        "sha256": "3ae34e7904a57ec2362d862929e01c88e2105909d53ee6d348626a66c4c06fd9"
     },
 }
