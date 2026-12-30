@@ -21,6 +21,7 @@ from src.tasks.daily.configs import (
     load_daily_record,
 )
 from src.tasks.daily.DailyClaimTask import DailyClaimTask
+from src.tasks.daily.DailyNightsTask import DailyNightsTask
 from src.tasks.daily.FountainTask import FountainTask
 from src.tasks.daily.FurnitureTask import FurnitureTask
 from src.tasks.daily.GiftTask import GiftTask
@@ -139,6 +140,7 @@ DAILY_ROUTINE_ENTRIES = (
     DailyRoutineEntry("fountain", FountainTask),
     DailyRoutineEntry("furniture", FurnitureTask),
     DailyRoutineEntry("gift", GiftTask),
+    DailyRoutineEntry("daily_999", DailyNightsTask),
     DailyRoutineEntry("store_purchase", StoreTask),
 )
 _BUILTIN_ENTRIES = {entry.task_id: entry for entry in DAILY_ROUTINE_ENTRIES}
