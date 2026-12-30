@@ -324,6 +324,26 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.assertEqual(dict(self.routine.routine_task_configs), before)
         self.assertTrue(all(child.config.writes == 0 for child in self.children.values()))
 
+    def test_restore_preserves_settings_scroll_and_updates_task_status(self):
+        self.page.timer.stop()
+        self.page.resize(800, 480)
+        self.page.select_task("daily_anomaly")
+        self.page.show()
+        self.app.processEvents()
+        scroll = self.page.task_scroll.verticalScrollBar()
+        position = scroll.maximum()
+        self.assertGreater(position, 0)
+        scroll.setValue(position)
+
+        self.page.showMinimized()
+        self.app.processEvents()
+        self.routine.task_status["daily_anomaly"] = "success"
+        self.page.showNormal()
+        self.app.processEvents()
+
+        self.assertEqual(scroll.value(), position)
+        self.assertTrue(self.page.rows["daily_anomaly"].status_label.isVisible())
+
     def test_long_setting_description_fits_after_narrowing_and_widening(self):
         self.page.select_task("daily_anomaly")
         self.page.show()
