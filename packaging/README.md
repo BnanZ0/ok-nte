@@ -78,7 +78,9 @@ HTTP 安装器和便携 ZIP 使用 `package_update` 更新。本目录的 `build
    以及 `.github/workflows/build.yml` 的 `USE_RELEASE`。
 4. 提交配置, 再按正常流程创建并推送正式 tag `v1.3.6`。
 5. **Windows Release** 自动将原 prerelease 关联到正式 tag, 复用启动器,
-   先上传 China 完整 ZIP 和更新索引, 随即触发 Mirror酱 上传。安装器和其余产物构建完成后, 在同一个 Release 正式发布。
+   并行构建 China ZIP、China 安装器和 Global 产物。China ZIP 和更新索引上传后立即触发 Mirror酱, 无需等待安装器。
+   China 任务保留内嵌双线路启动器的在线安装包。关闭 `SYNC_GITHUB_REPO` 时跳过 Global 任务。
+   全部任务成功后, 汇总其余产物并正式发布, 不覆盖已上传的 China ZIP 和索引。
 
 配置填写说明:
 
@@ -102,8 +104,8 @@ HTTP 安装器和便携 ZIP 使用 `package_update` 更新。本目录的 `build
 
 ### 同一个版本内清理
 
-1. 修改 [制包 Action](../.github/actions/package/action.yml) 的 `Prepare the China ZIP configuration`。
-   首轮提前上传仍只构建 China, 但删除对 `china["update"]["sources"]` 的过滤和为迁移添加的
+1. 修改 [制包 Action](../.github/actions/package/action.yml) 的 `Prepare package configuration`。
+   提前上传的 ChinaZIP 任务仍只构建 China, 但删除对 `china["update"]["sources"]` 的过滤和为迁移添加的
    `china["extra_files"] = ["pyappify.yml"]`。删除对应的 1.2.10 注释和描述。
    [pyappify.yml](../pyappify.yml) 已配置 China 使用 Mirror酱 和 GitHub、Global 使用 GitHub, 无需重新添加源。
 2. 从 [startup_patches.py](../src/patches/startup_patches.py) 删除 `install_package_update_patch` 的导入和调用。
@@ -114,12 +116,12 @@ HTTP 安装器和便携 ZIP 使用 `package_update` 更新。本目录的 `build
 
 ### 可选：改为一次制包
 
-若仍希望 China ZIP 先于安装器上传 Mirror酱, 保留两轮制包及 `.github/actions/package/action.yml`。
+若仍希望 China ZIP 先于安装器上传 Mirror酱, 保留独立的 ChinaZIP 任务及 `.github/actions/package/action.yml`。
 若接受等全部产物生成后再上传, 可将以下三个工作流中的 `./.github/actions/package` 改为直接调用
 `ok-oldking/pyappify-action`, 再删除本地制包 Action。
 
-- [build.yml](../.github/workflows/build.yml) 沿用第二轮的制包参数和应用标签。保留 `SYNC_GITHUB_REPO` 关闭时排除 Global 的逻辑。
-  将 China ZIP 和索引上传、Mirror酱 发布及更新日志触发步骤移回正式工作流, 确保只上传 China 完整 ZIP 到 `ok-nte-zip/stable`, 避免重复上传。
+- [build.yml](../.github/workflows/build.yml) 在每个地区的任务中沿用安装器制包参数和应用标签, 保留 Global 继承的配置。保留 `SYNC_GITHUB_REPO` 关闭时排除 Global 的逻辑。
+  将 China ZIP 和索引加入汇总产物, 将 Mirror酱 发布及更新日志触发步骤移到 Release 成功后, 确保只上传 China 完整 ZIP 到 `ok-nte-zip/stable`, 避免重复上传。
 - [pyappify_setup_test.yml](../.github/workflows/pyappify_setup_test.yml) 和 [signpath_test.yml](../.github/workflows/signpath_test.yml)
   同步改用上游制包步骤, 保留测试产物上传, 不触发正式发布。
 

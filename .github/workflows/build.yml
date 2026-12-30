@@ -108,6 +108,7 @@ jobs:
     permissions:
       contents: write
     outputs:
+      targets: ${{ steps.sync_github.outcome == 'success' && '["ChinaZIP","China","Global"]' || '["ChinaZIP","China"]' }}
       is_release: ${{ steps.release_version.outputs.is_release }}
       version: ${{ steps.release_version.outputs.version }}
       start_tag: ${{ steps.sync.outputs.start_tag }}
@@ -234,14 +235,14 @@ jobs:
           gitignore_file: '.update_repo_gitignore'
           show_author: true
 
-  build:
-    name: Build and package
+  launcher:
+    name: Prepare launcher
     needs: sync
     if: needs.sync.outputs.is_release == 'true'
     runs-on: windows-latest
     permissions:
-      actions: write
-      contents: write
+      actions: read
+      contents: read
 
     steps:
       - name: Configure runner
@@ -287,11 +288,6 @@ jobs:
           api_token: ${{ secrets.SIGNPATH_API_TOKEN }}
           output_directory: ${{ steps.build_executable.outputs.exe-folder }}
 
-      - uses: pnpm/action-setup@v4
-        if: env.USE_RELEASE != ''
-        with:
-          version: '10.34.3'
-
       - name: Reuse the prepared SignPath launcher
         id: reuse
         if: env.USE_RELEASE != ''
@@ -307,14 +303,116 @@ jobs:
           $sig = Get-AuthenticodeSignature -LiteralPath $env:LAUNCHER
           if ($sig.Status -ne 'Valid') { throw "Invalid launcher signature: $($sig.Status)" }
 
-      - name: Build Git and HTTP packages
-        uses: ./.github/actions/package
+      - name: Share launcher with packaging jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: prepared-launcher
+          path: ${{ steps.reuse.outputs.exe-path || steps.build_executable.outputs.exe-path }}
+          if-no-files-found: error
+          overwrite: true
+
+  package:
+    name: Package ${{ matrix.target }}
+    needs: [sync, launcher]
+    runs-on: windows-latest
+    permissions:
+      actions: write
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.sync.outputs.targets) }}
+
+    steps:
+      - name: Configure runner
+        run: |
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            /*
+            !/ok_templates/
+            !/tests/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-launcher
+          path: ${{ runner.temp }}/launcher
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.34.3'
+
+      - name: Prepare PyAppify packaging tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/prepare_package.ps1
+
+      - uses: ./.github/actions/package
         with:
           version: ${{ env.PYAPPIFY_VERSION }}
           app_version: ${{ github.ref_name }}
-          include_global: ${{ env.SYNC_GITHUB_REPO }}
-          publish_china: 'true'
-          release_note: ${{ needs.sync.outputs.changes_with_asterisk }}
+          target: ${{ matrix.target }}
+
+      - name: Publish China ZIP and index as soon as ready
+        if: matrix.target == 'ChinaZIP'
+        uses: softprops/action-gh-release@v3
+        with:
+          name: ${{ github.ref_name }}
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            pyappify_dist/ok-nte-win32-China-full-${{ github.ref_name }}.zip
+            pyappify_dist/ok-nte-win32-China-update.json
+
+      - name: Trigger MirrorChyan workflows
+        if: matrix.target == 'ChinaZIP'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_NOTE: ${{ needs.sync.outputs.changes_with_asterisk }}
+        run: |
+          gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release.yml -f "tag=$RELEASE_TAG"
+          gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release_note.yml -f "tag=$RELEASE_TAG" -f "release_note=$RELEASE_NOTE"
+
+      - name: Share remaining release assets
+        if: matrix.target != 'ChinaZIP'
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.target }}
+          path: pyappify_dist/*
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    name: Publish GitHub release
+    needs: [sync, package]
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+        if: env.SIGN_SETUP == 'true'
+        with:
+          sparse-checkout: .github/actions/sign
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: pyappify_dist
+          merge-multiple: true
 
       - name: Upload unsigned setup executable
         id: upload_setup
