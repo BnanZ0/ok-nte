@@ -3,12 +3,6 @@ uac: true
 icon: "icons/icon.png"
 website: "https://ok-script.com/ok-nte"
 keep_releases: 30
-packaging: packaging
-
-mirrorchyan:
-  resource_id: ok-nte-zip
-  stable_channel: stable
-
 profiles:
   - name: "China"
     git_url: "https://cnb.cool/BnanZ0/ok-nte-update.git"
@@ -19,8 +13,21 @@ profiles:
     use_pythonw: true
     pip_args: "--no-deps"
     show_add_defender: true
+    update:
+      sources:
+        - type: mirrorchyan
+          rid: ok-nte-zip
+          os: win
+          arch: x64
+          channel: stable
+        - type: github
+          repo: BnanZ0/ok-nte
 
   - name: "Global"
     git_url: "https://github.com/BnanZ0/ok-nte-update.git"
     main_script: "main.py"
     requirements: "requirements.txt"
+    update:
+      sources:
+        - type: github
+          repo: BnanZ0/ok-nte

@@ -29,6 +29,7 @@ jobs:
       contents: write
     env:
       RELEASE_TAG: ${{ inputs.release_tag }}
+      PYAPPIFY_VERSION: v2.0.1
 
     steps:
       - name: Configure runner
@@ -69,12 +70,12 @@ jobs:
 
       - name: Build launcher executable only
         id: build
-        uses: BnanZ0/pyappify-action@master
+        uses: ok-oldking/pyappify-action@d1fd1b478b97208e800bf0251057188020271ea0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           build_exe_only: true
-          package_mode: frozen
+          version: ${{ env.PYAPPIFY_VERSION }}
 
       - name: Upload unsigned launcher
         id: unsigned
@@ -116,7 +117,7 @@ jobs:
             sha256 = $sha256
           }
           @(
-            "PyAppify launcher $launcherVersion, built using the action's default latest source tag."
+            "PyAppify launcher $launcherVersion, built from ok-oldking/pyappify $env:PYAPPIFY_VERSION."
             ''
             "Temporary tag: pyappify-$env:RELEASE_TAG. Future application tag: $env:RELEASE_TAG."
             'Manually edit and commit the settings below, then create and push the application tag normally.'

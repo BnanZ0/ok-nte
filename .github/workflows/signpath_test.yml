@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version_tag:
-        description: Version string used by inline_ok_requirements during the test build.
+        description: Application tag for the local test snapshot and inline_ok_requirements.
         required: true
-        default: v0.0.0-signpath-test
+        default: v0.0.0-test.1
       signing_policy:
         description: SignPath signing policy slug.
         required: true
@@ -92,13 +92,22 @@ jobs:
 
           python -m unittest discover -s tests -p "*test*.py" --top-level-directory . -v
 
+      - name: Prepare the tested checkout for PyAppify
+        shell: pwsh
+        run: |
+          Move-Item -LiteralPath tests -Destination "$env:RUNNER_TEMP/ok-nte-tests"
+          # The snapshot uses git ls-files. Include the ignored dependencies inlined above.
+          git add --force -- ok pyappify
+
       - name: pyappify build-exe-only
         id: build-exe-only
-        uses: ok-oldking/pyappify-action@b5cdc88a19d855e43e60810f1d93e1638f991323
+        uses: ok-oldking/pyappify-action@d1fd1b478b97208e800bf0251057188020271ea0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          version: v2.0.1
           build_exe_only: true
+          use_git_url: false
 
       - name: Upload unsigned EXE artifact
         id: upload-unsigned-artifact
@@ -128,18 +137,18 @@ jobs:
           path: ${{ steps.build-exe-only.outputs.exe-path }}
           if-no-files-found: error
 
-      - name: pyappify build-setup-exe
-        id: build-setup-exe
-        uses: ok-oldking/pyappify-action@b5cdc88a19d855e43e60810f1d93e1638f991323
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: ./.github/actions/package
+        with:
+          version: v2.0.1
+          app_version: ${{ inputs.version_tag }}
+          use_git_url: false
 
       - name: Upload unsigned setup EXE artifact
         id: upload-unsigned-setup-artifact
         uses: actions/upload-artifact@v7
         with:
           name: signpath-test-unsigned-setup
-          path: pyappify_dist/*setup.exe
+          path: pyappify_dist/*-setup-*.exe
           if-no-files-found: error
 
       - name: Sign setup EXEs
@@ -159,5 +168,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: signpath-test-signed-setup
-          path: pyappify_dist/*setup.exe
+          path: pyappify_dist/*-setup-*.exe
           if-no-files-found: error

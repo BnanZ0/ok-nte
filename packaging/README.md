@@ -65,31 +65,20 @@ Mirror 的包发布、启动器适配和运行时更新需另外接入; 仅添�
 
 ## PyAppify Action
 
-在项目根目录的 `pyappify.yml` 中配置:
-
-```yaml
-packaging: packaging
-
-mirrorchyan:
-  resource_id: YOUR_RESOURCE_ID
-  stable_channel: stable
-```
-
-PyAppify 根据此目录自动获取唯一的 `.spec` 和 `requirements.txt`, 安装应用和构建依赖,
-并调用本目录的 `build.ps1` 完成构建。workflow 调用 PyAppify Action 即可,
-不需要再传 spec 或依赖文件路径。`resource_id` 需替换为真实 Mirror RID;
-测试 workflow 可以通过 Action 参数覆盖为本地测试 RID。
+正式发布使用上游 PyAppify Action, 根据项目根目录的 [`pyappify.yml`](../pyappify.yml)
+构建普通安装器、在线安装器、HTTP 安装器和便携 ZIP。普通安装器和在线安装器使用 Git 更新,
+HTTP 安装器和便携 ZIP 使用 `package_update` 更新。本目录的 `build.ps1` 仅用于本地 PyInstaller 构建。
 
 ## 同一 Release 分两阶段更新 PyAppify
 
 1. 在 Actions 运行 **PyAppify Launcher Prerelease**, 输入计划发布的应用 tag
    `release_tag`, 例如 `v1.3.6`。此时先不要创建正式 tag。
-2. workflow 编译并签名最新版启动器, 上传到临时 tag `pyappify-v1.3.6` 的 prerelease。
+2. workflow 编译并签名工作流指定版本的启动器, 上传到临时 tag `pyappify-v1.3.6` 的 prerelease。
 3. 根据 release 说明手动填写 `src/config.py` 的 `update_pyappify`,
    以及 `.github/workflows/build.yml` 的 `USE_RELEASE`。
 4. 提交配置, 再按正常流程创建并推送正式 tag `v1.3.6`。
 5. **Windows Release** 自动将原 prerelease 关联到正式 tag, 复用启动器,
-   在同一个 release 先上传 full 和 body ZIP, 再补齐安装器, 最后转为正式发布。
+   先上传 China 完整 ZIP 和更新索引, 随即触发 Mirror酱 上传。安装器和其余产物构建完成后, 在同一个 Release 正式发布。
 
 配置填写说明:
 
@@ -104,3 +93,40 @@ PyAppify 根据此目录自动获取唯一的 `.spec` 和 `requirements.txt`, �
 
 若启动器嵌入的 `pyappify.yml` 或 `icons/` 改变, 需重新预构建。
 构建失败可重跑原 workflow run。客户端仍引用的启动器 ZIP 应保持可下载。
+
+## 结束 frozen 1.2.10 迁移支持后回归上游
+
+**仍需支持 1.2.10 用户跳版本迁移时, 请保留以下兼容逻辑。** 旧启动器只接受单 China、单 Mirror酱 源的完整 ZIP。
+恢复原生双源 ZIP 后, 仍停留在 frozen 的用户需要备份 `data/apps/ok-nte/working/` 下的个人文件并重新安装。
+仅保留历史 Release 无法让旧启动器自动选择过渡版本。
+
+### 同一个版本内清理
+
+1. 修改 [制包 Action](../.github/actions/package/action.yml) 的 `Prepare the China ZIP configuration`。
+   首轮提前上传仍只构建 China, 但删除对 `china["update"]["sources"]` 的过滤和为迁移添加的
+   `china["extra_files"] = ["pyappify.yml"]`。删除对应的 1.2.10 注释和描述。
+   [pyappify.yml](../pyappify.yml) 已配置 China 使用 Mirror酱 和 GitHub、Global 使用 GitHub, 无需重新添加源。
+2. 从 [startup_patches.py](../src/patches/startup_patches.py) 删除 `install_package_update_patch` 的导入和调用。
+   删除 `src/patches/package_update_patch.py` 和 `tests/test_package_update_patch.py`。
+   新包的 `pyappify-package.json` 必须直接提供双源, 否则去掉补丁后 China 用户会失去 GitHub 选项。
+3. 保留 `update_pyappify`、`USE_RELEASE`、`.github/scripts/reuse_launcher.ps1`、启动器预发布和 SignPath 流程。
+   它们用于更新或复用签名启动器。保留历史启动器下载地址和本目录的 PyInstaller 本地构建文件。
+
+### 可选：改为一次制包
+
+若仍希望 China ZIP 先于安装器上传 Mirror酱, 保留两轮制包及 `.github/actions/package/action.yml`。
+若接受等全部产物生成后再上传, 可将以下三个工作流中的 `./.github/actions/package` 改为直接调用
+`ok-oldking/pyappify-action`, 再删除本地制包 Action。
+
+- [build.yml](../.github/workflows/build.yml) 沿用第二轮的制包参数和应用标签。保留 `SYNC_GITHUB_REPO` 关闭时排除 Global 的逻辑。
+  将 China ZIP 和索引上传、Mirror酱 发布及更新日志触发步骤移回正式工作流, 确保只上传 China 完整 ZIP 到 `ok-nte-zip/stable`, 避免重复上传。
+- [pyappify_setup_test.yml](../.github/workflows/pyappify_setup_test.yml) 和 [signpath_test.yml](../.github/workflows/signpath_test.yml)
+  同步改用上游制包步骤, 保留测试产物上传, 不触发正式发布。
+
+### 切换前验证
+
+在隔离环境用本地测试包验证以下路径, 不上传正式通道。
+
+- 从最后一个带补丁的 China HTTP 版本更新到无补丁版本, 再更新一次。检查清单中的双源、用户选择、配置和插件均保留。
+- 分别验证 GitHub 无 CDK 更新和 Mirror酱 更新, 并从原位置重启 `ok-nte.exe`。
+- 验证 China 和 Global 的全新安装。关闭 `SYNC_GITHUB_REPO` 后确认不生成 Global 产物或下载链接。

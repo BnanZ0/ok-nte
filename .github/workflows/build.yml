@@ -15,16 +15,15 @@ permissions:
 
 env:
   PYTHON_VERSION: '3.12'
-  PYAPPIFY_VERSION: 'v1.2.10'
+  PYAPPIFY_VERSION: 'v2.0.1'
   PYTHONFAULTHANDLER: '1'
   PYTHONIOENCODING: 'UTF-8'
   PYTHONLEGACYWINDOWSSTDIO: 'UTF-8'
   SIGN_BUILD: 'true'
   SIGN_SETUP: 'false'
-  # Set to the final release API URL after preparing its launcher prerelease.
-  # An older release URL still reuses its EXE; empty builds a new EXE.
-  USE_RELEASE: 'https://api.github.com/repos/BnanZ0/ok-nte/releases/tags/v1.5.24'
   SYNC_GITHUB_REPO: 'true'
+  # Paste the release API URL from PyAppify Launcher Prerelease after signing.
+  USE_RELEASE: ''
 
 defaults:
   run:
@@ -261,27 +260,15 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-
-      - name: Prepare release requirements
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: uv run --locked --no-dev python -m ok.update.inline_ok_requirements --tag "$env:RELEASE_TAG"
-
-      - name: Build portable executable
+      - name: Build upstream launcher
         id: build_executable
         if: env.USE_RELEASE == ''
-        uses: BnanZ0/pyappify-action@eaa4db20f878c8d85a1f510beaacf9aec449e600
+        uses: ok-oldking/pyappify-action@d1fd1b478b97208e800bf0251057188020271ea0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           version: ${{ env.PYAPPIFY_VERSION }}
           build_exe_only: true
-          package_mode: frozen
 
       - name: Upload unsigned EXE artifact
         id: upload_executable
@@ -300,60 +287,34 @@ jobs:
           api_token: ${{ secrets.SIGNPATH_API_TOKEN }}
           output_directory: ${{ steps.build_executable.outputs.exe-folder }}
 
-      - name: Build frozen full and body packages
-        uses: BnanZ0/pyappify-action@eaa4db20f878c8d85a1f510beaacf9aec449e600
+      - uses: pnpm/action-setup@v4
+        if: env.USE_RELEASE != ''
+        with:
+          version: '10.34.3'
+
+      - name: Reuse the prepared SignPath launcher
+        id: reuse
+        if: env.USE_RELEASE != ''
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/reuse_launcher.ps1
+
+      - name: Check signed launcher
+        if: env.SIGN_BUILD == 'true' || env.USE_RELEASE != ''
+        env:
+          LAUNCHER: ${{ steps.reuse.outputs.exe-path || steps.build_executable.outputs.exe-path }}
+        run: |
+          $sig = Get-AuthenticodeSignature -LiteralPath $env:LAUNCHER
+          if ($sig.Status -ne 'Valid') { throw "Invalid launcher signature: $($sig.Status)" }
+
+      - name: Build Git and HTTP packages
+        uses: ./.github/actions/package
         with:
           version: ${{ env.PYAPPIFY_VERSION }}
-          package_mode: frozen
-          use_release: ${{ env.USE_RELEASE }}
-
-      - name: Publish frozen full and body packages
-        uses: softprops/action-gh-release@v3
-        with:
-          name: ${{ github.ref_name }}
-          body: |
-            frozen full 和 body 包已上传, 安装器将在构建完成后补充。
-          draft: false
-          prerelease: true
-          make_latest: false
-          files: |
-            pyappify_dist/*-full.zip
-            pyappify_dist/*-body.zip
-          fail_on_unmatched_files: true
-
-      - name: Trigger MirrorChyan workflows
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          RELEASE_NOTE: ${{ needs.sync.outputs.changes_with_asterisk }}
-        run: |
-          gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release.yml -f "tag=$RELEASE_TAG"
-          gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release_note.yml -f "tag=$RELEASE_TAG" -f "release_note=$RELEASE_NOTE"
-
-      - name: Exclude Global setup when GitHub synchronization is disabled
-        if: env.SYNC_GITHUB_REPO == 'false'
-        run: |
-          @'
-          from pathlib import Path
-          import yaml
-
-          config_path = Path("pyappify.yml")
-          config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-          config["profiles"] = [profile for profile in config["profiles"] if profile["name"] != "Global"]
-          config_path.write_text(yaml.safe_dump(config, allow_unicode=True, sort_keys=False), encoding="utf-8")
-          '@ | uv run --no-project --with pyyaml python -
-
-      - name: Build setup executable
-        uses: BnanZ0/pyappify-action@eaa4db20f878c8d85a1f510beaacf9aec449e600
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          version: ${{ env.PYAPPIFY_VERSION }}
-          package_mode: setup
-          add_version_name: true
+          app_version: ${{ github.ref_name }}
+          include_global: ${{ env.SYNC_GITHUB_REPO }}
+          publish_china: 'true'
+          release_note: ${{ needs.sync.outputs.changes_with_asterisk }}
 
       - name: Upload unsigned setup executable
         id: upload_setup
@@ -361,7 +322,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: setup-to-sign-${{ github.run_attempt }}
-          path: pyappify_dist/*setup-*.exe
+          path: pyappify_dist/*-setup-*.exe
           if-no-files-found: error
 
       - name: Sign setup executables
@@ -374,25 +335,6 @@ jobs:
           approve: 'false'
           output_directory: pyappify_dist
 
-      - name: Upload setup executables to prerelease
-        uses: softprops/action-gh-release@v3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          name: ${{ github.ref_name }}
-          files: pyappify_dist/*
-          overwrite_files: false
-          fail_on_unmatched_files: true
-
-  release:
-    name: Publish GitHub release
-    needs: [sync, build]
-    if: startsWith(github.ref, 'refs/tags/')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-
-    steps:
       - name: Prepare release notes
         env:
           BODY: |
@@ -401,12 +343,20 @@ jobs:
             #### 更新日志 ${{ needs.sync.outputs.start_tag }} -> ${{ needs.sync.outputs.end_tag }}
               ${{ needs.sync.outputs.changes_with_asterisk }}
             #### 下载包说明
-              * [ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe) 中国区完整安装包, 更新使用阿里云和腾讯 CNB.
-              * [ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe) Global 完整安装包, 包含运行依赖, 更新使用 GitHub 和 PyPI.
-              * [ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe) 在线安装包会在安装和更新时下载文件; 免费服务器可能不稳定, 建议优先使用完整包.
-              * [ok-nte-win-x86_64-${{ github.ref_name }}-full.zip](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win-x86_64-${{ github.ref_name }}-full.zip) 完整便携压缩包, 包含更新启动器和程序本体. 解压后运行文件夹中的 `ok-nte.exe`. 更新使用 [Mirror酱](https://mirrorchyan.com/zh/get-start), 需要 CD-KEY.
-              * [ok-nte-win-x86_64-${{ github.ref_name }}-body.zip](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win-x86_64-${{ github.ref_name }}-body.zip) 程序本体压缩包, 包含运行依赖. 解压后运行 `ok-nte.exe`, 不含更新启动器.
-              * 请勿下载 `ok-nte-win32.zip` 或 `SourceCode.zip`.
+
+            | 文件 | 说明 |
+            | --- | --- |
+            | [`ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}-http-update.exe`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}-http-update.exe) | **国内用户推荐。** 离线安装，无需 Git 和 pip。可通过 Mirror酱（需 CDK）或 GitHub 更新。 |
+            | [`ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}-http-update.exe`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}-http-update.exe) | 海外离线安装包，无需 Git 和 pip。通过 GitHub 更新。 |
+            | [`ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe) | 普通离线安装包，通过国内 Git 和 pip 源更新。 |
+            | [`ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe) | 普通离线安装包，通过 GitHub 和 PyPI 更新。 |
+            | [`ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe) | 在线安装包，体积小，安装时下载程序和依赖。 |
+            | [`ok-nte-win32-China-full-${{ github.ref_name }}.zip`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-full-${{ github.ref_name }}.zip) | 国内便携包，解压后运行 `ok-nte.exe` 或 `ok-nte.cmd`。可通过 Mirror酱（需 CDK）或 GitHub 更新。 |
+            | [`ok-nte-win32-Global-full-${{ github.ref_name }}.zip`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-full-${{ github.ref_name }}.zip) | 海外便携包，解压后运行 `ok-nte.exe` 或 `ok-nte.cmd`。通过 GitHub 更新。 |
+            | `ok-nte-win32-*-update.json` | 程序检查更新时自动读取，无需手动下载。 |
+
+            请勿下载 `ok-nte-win32.zip` 或 `SourceCode.zip`.
+
             #### 其他下载源
               * [Mirror酱](https://mirrorchyan.com/zh/projects?rid=ok-nte-zip&channel=stable) 提供国内网页直链, 下载需要 CD-KEY, 已有 CD-KEY 可免费下载.
               * [百度网盘](https://pan.baidu.com/s/102Mh1djq2B1T-cIJhct9Gg?pwd=okww) 免费下载.
@@ -419,22 +369,30 @@ jobs:
             #### What's Changed ${{ needs.sync.outputs.start_tag }} -> ${{ needs.sync.outputs.end_tag }}
               ${{ needs.sync.outputs.changes_with_asterisk }}
             #### Downloads
-              * [ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe) Full installer for China; updates use Alibaba Cloud and Tencent CNB.
-              * [ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe) Full installer with dependencies; updates use GitHub and PyPI.
-              * [ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe) Online installer that downloads files during installation and updates. Its free hosting servers may be unreliable, so the full installer is recommended.
-              * [ok-nte-win-x86_64-${{ github.ref_name }}-full.zip](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win-x86_64-${{ github.ref_name }}-full.zip) Portable package with the update launcher and the app. Extract it and run `ok-nte.exe` from the extracted folder. Updates use [MirrorChyan](https://mirrorchyan.com/zh/get-start); a CD-KEY is required.
-              * [ok-nte-win-x86_64-${{ github.ref_name }}-body.zip](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win-x86_64-${{ github.ref_name }}-body.zip) App package with runtime dependencies. Extract it and run `ok-nte.exe`. It does not include the update launcher.
-              * Do not download `ok-nte-win32.zip` or `SourceCode.zip`.
+
+            | File | Description |
+            | --- | --- |
+            | [`ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}-http-update.exe`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}-http-update.exe) | **Recommended for users in China.** Offline installer. No Git or pip required. Update via MirrorChyan (CDK required) or GitHub. |
+            | [`ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}-http-update.exe`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}-http-update.exe) | Offline installer for users outside China. No Git or pip required. Updates use GitHub. |
+            | [`ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-setup-${{ needs.sync.outputs.version }}.exe) | Standard offline installer. Updates use Git and pip sources in China. |
+            | [`ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-setup-${{ needs.sync.outputs.version }}.exe) | Standard offline installer. Updates use GitHub and PyPI. |
+            | [`ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-online-setup-${{ needs.sync.outputs.version }}.exe) | Small online installer. Downloads the app and its dependencies during installation. |
+            | [`ok-nte-win32-China-full-${{ github.ref_name }}.zip`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-China-full-${{ github.ref_name }}.zip) | Portable package for China. Extract and run `ok-nte.exe` or `ok-nte.cmd`. Update via MirrorChyan (CDK required) or GitHub. |
+            | [`ok-nte-win32-Global-full-${{ github.ref_name }}.zip`](https://github.com/BnanZ0/ok-nte/releases/download/${{ github.ref_name }}/ok-nte-win32-Global-full-${{ github.ref_name }}.zip) | Global portable package. Extract and run `ok-nte.exe` or `ok-nte.cmd`. Updates use GitHub. |
+            | `ok-nte-win32-*-update.json` | The app reads this index automatically when checking for updates. No manual download is needed. |
+
+            Do not download `ok-nte-win32.zip` or `SourceCode.zip`.
+
             #### Alternative Downloads
               * [MirrorChyan](https://mirrorchyan.com/zh/projects?rid=ok-nte-zip&channel=stable) provides direct downloads in China. A CD-KEY is required; existing key holders can download for free.
               * [Baidu Netdisk](https://pan.baidu.com/s/102Mh1djq2B1T-cIJhct9Gg?pwd=okww) Free download.
               * [Quark Drive](https://pan.quark.cn/s/24433f3febc1) Free download.
         run: |
-          $content = $env:BODY
-          if ($env:SYNC_GITHUB_REPO -eq 'false') {
-            $content = $content -replace '(?m)^[ \t]*\* \[ok-nte-win32-Global-setup-[^\r\n]*\r?\n', ''
+          $body = $env:BODY
+          if ($env:SYNC_GITHUB_REPO -ne 'true') {
+            $body = $body -replace '(?m)^\| \[`ok-nte-win32-Global-[^\r\n]*\r?\n', ''
           }
-          [System.IO.File]::WriteAllText((Join-Path $PWD 'release_body.md'), $content)
+          [System.IO.File]::WriteAllText((Join-Path $PWD 'release_body.md'), $body)
 
       - name: Release
         uses: softprops/action-gh-release@v3
@@ -446,3 +404,5 @@ jobs:
           draft: false
           prerelease: false
           make_latest: true
+          fail_on_unmatched_files: true
+          files: pyappify_dist/*

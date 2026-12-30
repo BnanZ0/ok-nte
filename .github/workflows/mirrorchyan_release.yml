@@ -17,11 +17,11 @@ jobs:
     if: ${{ github.repository_owner == 'BnanZ0' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Upload frozen full package from release
+      - name: Upload China HTTP full package from release
         uses: MirrorChyan/uploading-action@v1
         with:
           filetype: latest-release
-          filename: 'ok-nte-win-x86_64-*-full.zip'
+          filename: 'ok-nte-win32-China-full-*.zip'
           mirrorchyan_rid: ok-nte-zip
           tag: ${{ inputs.tag }}
 

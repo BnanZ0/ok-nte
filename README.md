@@ -66,7 +66,7 @@ ok-nte 是一款面向《异环》的 Windows 自动化工具，通过截图识�
 
 ## 🚀 下载与安装
 
-推荐使用支持自动更新的安装包：
+国内用户推荐选择以 `-http-update.exe` 结尾的 China HTTP 安装包。可在应用内选择 GitHub 或 Mirror酱 更新，仅通过 Mirror酱 下载时需要 CDK。Global HTTP 安装包通过 GitHub 更新，普通安装包通过 Git 更新。
 
 - **[GitHub](https://github.com/BnanZ0/ok-nte/releases)**: 官方发布页，全球访问速度快。
 - **[Mirror酱](https://mirrorchyan.com/zh/projects?rid=ok-nte-zip&channel=stable)**: 国内镜像，下载可能需要购买其平台的 CD-KEY。

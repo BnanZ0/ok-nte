@@ -1,0 +1,126 @@
+name: Build upstream Git and HTTP packages
+description: Package both profiles and keep the China ZIP compatible with frozen 1.2.10.
+inputs:
+  version:
+    description: Upstream PyAppify tag
+    required: true
+  app_version:
+    description: Application version for the synchronized tag or local test snapshot
+    required: true
+  use_git_url:
+    description: Build from the synchronized repositories instead of the current checkout
+    default: 'true'
+  include_global:
+    description: Build Global packages from the synchronized GitHub repository
+    default: 'true'
+  publish_china:
+    description: Publish the China ZIP to the release and dispatch MirrorChyan
+    default: 'false'
+  release_note:
+    description: Release notes for MirrorChyan
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: '3.12'
+    - shell: pwsh
+      run: python -m pip install PyYAML==6.0.3
+
+    # The released bridge requires exactly one China profile in working/pyappify.yml.
+    # Keep both Git repositories and the signed launcher's embedded configuration intact.
+    - name: Prepare the China ZIP configuration
+      env:
+        INCLUDE_GLOBAL: ${{ inputs.include_global }}
+        USE_GIT_URL: ${{ inputs.use_git_url }}
+      shell: python
+      run: |
+        import os
+        from pathlib import Path
+        import yaml
+
+        path = Path("pyappify.yml")
+        config = yaml.safe_load(path.read_bytes())
+        china = next(p for p in config["profiles"] if p["name"] == "China")
+        config["profiles"] = [china]
+        original = Path(os.environ["RUNNER_TEMP"]) / "pyappify.yml.original"
+        if os.environ["INCLUDE_GLOBAL"] == "true":
+            original.write_bytes(path.read_bytes())
+        else:
+            original.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+        # The 1.2.10 bridge also requires exactly one MirrorChyan source in the ZIP manifest.
+        sources = china["update"]["sources"]
+        china["update"]["sources"] = [s for s in sources if s["type"] == "mirrorchyan"]
+        if os.environ["USE_GIT_URL"] == "true":
+            china["extra_files"] = ["pyappify.yml"]
+        path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+
+    - name: Build China ZIP and index with the same launcher
+      uses: ok-oldking/pyappify-action@d1fd1b478b97208e800bf0251057188020271ea0
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      with:
+        version: ${{ inputs.version }}
+        app_version: ${{ inputs.app_version }}
+        use_git_url: ${{ inputs.use_git_url }}
+        build_setup: false
+        package_update: true
+
+    - name: Publish China ZIP and index before building installers
+      if: inputs.publish_china == 'true'
+      uses: softprops/action-gh-release@v3
+      with:
+        name: ${{ inputs.app_version }}
+        prerelease: true
+        make_latest: false
+        fail_on_unmatched_files: true
+        files: |
+          pyappify_dist/ok-nte-win32-China-full-${{ inputs.app_version }}.zip
+          pyappify_dist/ok-nte-win32-China-update.json
+
+    - name: Trigger MirrorChyan workflows
+      if: inputs.publish_china == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ inputs.app_version }}
+        RELEASE_NOTE: ${{ inputs.release_note }}
+      run: |
+        gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release.yml -f "tag=$RELEASE_TAG"
+        gh workflow run --repo "$GITHUB_REPOSITORY" mirrorchyan_release_note.yml -f "tag=$RELEASE_TAG" -f "release_note=$RELEASE_NOTE"
+
+    # Upstream clears pyappify_dist on each invocation. Keep the China ZIP
+    # separate and never replace the release asset while MirrorChyan reads it.
+    - shell: pwsh
+      run: |
+        Move-Item -LiteralPath "$env:RUNNER_TEMP/pyappify.yml.original" -Destination pyappify.yml -Force
+        Move-Item -LiteralPath pyappify_dist -Destination "$env:RUNNER_TEMP/china_http"
+
+    - name: Build Git, online and HTTP installers and both update packages
+      uses: ok-oldking/pyappify-action@d1fd1b478b97208e800bf0251057188020271ea0
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      with:
+        version: ${{ inputs.version }}
+        app_version: ${{ inputs.app_version }}
+        use_git_url: ${{ inputs.use_git_url }}
+        build_setup: true
+        add_version_name: true
+        package_update: true
+
+    - name: Collect only the remaining release assets
+      shell: pwsh
+      env:
+        PUBLISHED: ${{ inputs.publish_china }}
+        INCLUDE_GLOBAL: ${{ inputs.include_global }}
+      run: |
+        Move-Item -LiteralPath pyappify_dist -Destination setup_assets
+        New-Item -ItemType Directory pyappify_dist | Out-Null
+        Move-Item -Path setup_assets/*.exe -Destination pyappify_dist
+        if ($env:INCLUDE_GLOBAL -eq 'true') {
+          Move-Item -Path setup_assets/*-Global-*.zip,setup_assets/*-Global-*.json -Destination pyappify_dist
+        }
+        if ($env:PUBLISHED -ne 'true') {
+          Move-Item -Path "$env:RUNNER_TEMP/china_http/*.zip","$env:RUNNER_TEMP/china_http/*.json" -Destination pyappify_dist
+        }

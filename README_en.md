@@ -71,7 +71,7 @@ See the [feature overview](docs/en/features/overview.md) for the complete list.
 The installer is recommended for most users and supports automatic updates:
 
 1. Go to the [**Releases**](https://github.com/BnanZ0/ok-nte/releases) page.
-2. Download the latest `ok-nte-win32-Global-setup.exe` file.
+2. Choose an installer ending in `-http-update.exe` for HTTP updates. China supports GitHub and MirrorChyan in the app. Only MirrorChyan downloads require a CDK. Global uses GitHub. For Git updates, choose a standard installer.
 3. Double-click the installer and follow the prompts.
 
 For source setup and detailed installation steps, see the [installation guide](docs/en/getting-started/installation.md).
