@@ -6,6 +6,7 @@ from ok import Box, ConfigOption
 
 from src import GAME_EXE
 from src.audio.routing import create_background_audio_routing_config_option
+from src.interaction import background
 from src.interaction.NTEInteraction import NTEInteraction
 from src.process_feature import process_feature
 from src.ui.icons import feature_icon
@@ -60,6 +61,15 @@ sound_trigger_config_option = ConfigOption(
     },
 )
 
+background_config_option = ConfigOption(
+    background.GROUP,
+    {background.INPUT: False, background.HIDE: False},
+    description="适用于 Windows 窗口模式。建议同时开启两项并使用 WGC。",
+    config_description={
+        background.INPUT: "使用窗口消息, 不主动移动或锁定鼠标。部分点击和转动视角可能失效。",
+        background.HIDE: "一次性任务期间隐藏后台游戏窗口, 暂停或结束时恢复。配合后台输入会临时移动隐藏窗口。",
+    },
+)
 cursor_sync_config_option = ConfigOption(
     "防止 NTE 移动鼠标",
     {"启用": True},
@@ -120,6 +130,7 @@ config = {
         monthly_card_config_option,
         sound_trigger_config_option,
         cursor_sync_config_option,
+        background_config_option,
         background_audio_routing_config_option,
     ],
     # "screenshot_processor": make_bottom_left_black,  # 在截图的时候对frame进行修改, 可选

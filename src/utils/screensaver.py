@@ -9,6 +9,7 @@ from ctypes import wintypes
 
 from ok.util.logger import Logger
 
+from src.interaction.background import background_input
 from src.utils import clock
 
 SPI_GETSCREENSAVERRUNNING = 0x0072
@@ -146,7 +147,7 @@ def _dismiss_on_input_desktop() -> bool:
 
 def dismiss_screensaver() -> bool:
     """Dismiss a running screen saver and return whether its exit was confirmed."""
-    if _screensaver_state() is not True:
+    if background_input() or _screensaver_state() is not True:
         return False
 
     result = [False]

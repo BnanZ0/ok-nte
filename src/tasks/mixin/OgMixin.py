@@ -9,6 +9,8 @@ import win32process
 from ok import BaseTask, Logger, og
 from ok.core.config_schema import resolve_config_type
 
+from src.interaction.background import background_input
+
 logger = Logger.get_logger(__name__)
 
 
@@ -113,6 +115,8 @@ class OgMixin(BaseTask):
         """
         强制将窗口带到最前端。
         """
+        if background_input():
+            return False
         if self.is_browser():
             self.log_info("browser skip bring_to_front")
             return True

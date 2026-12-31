@@ -10,6 +10,8 @@ _has_sys32 = any(os.path.normcase(os.path.normpath(p)) == _norm_sys32 for p in _
 if os.path.isdir(_sys32) and not _has_sys32:
     os.environ["PATH"] = _path_value + (os.pathsep if _path_value else "") + _sys32
 
+# Optional override for headless runs.
+BACKGROUND_INPUT = os.environ.get("OK_NTE_BACKGROUND_INPUT") == "1"
 GAME_EXE = "HTGame.exe"
 LAUNCHER_EXE = ["NTEGame.exe", "NTEGlobalGame.exe", "NTETWGame.exe"]
 

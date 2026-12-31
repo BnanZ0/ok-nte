@@ -156,6 +156,7 @@ class MouseBlockingOperateTest(MouseHookTestSupport, unittest.TestCase):
         interaction._mouse_blocker = blocker
         interaction._mouse_block_depth = 0
         interaction._cursor_sync = Mock()
+        interaction._hidden = Mock()
         interaction.hwnd_window = SimpleNamespace(device_manager=None)
         interaction._restore_cursor = Mock()
         return interaction, api
