@@ -7,7 +7,7 @@ import win32api
 import win32con
 import win32gui
 from ok import og
-from ok.device.interaction_methods import keys
+from ok.device.interaction_methods import BaseInteraction, keys
 from ok.device.intercation import (
     INPUT,
     MOUSEINPUT,
@@ -40,6 +40,9 @@ class NTEInteraction(PostMessageInteraction):
         # operate() may wait indefinitely while paused. Only hold this second
         # lock for individual inputs and window changes, never across callbacks.
         self._window_lock = threading.RLock()
+        # Shutdown must wait for key-up, but not for an entire operate() callback.
+        # A held key must also leave the window lock available during pause.
+        self._key_hold_lock = threading.RLock()
         self._mouse_blocker = MouseInputBlocker()
         self._mouse_block_depth = 0
         self._send_key_vk = None
@@ -75,7 +78,7 @@ class NTEInteraction(PostMessageInteraction):
         # Signal before taking the lock so an in-flight hold can send button-up.
         self._stopping.set()
         self._cursor_sync.stop()
-        with self._window_lock:
+        with self._key_hold_lock, self._window_lock:
             self._hidden.close()
 
     def on_destroy(self):
@@ -90,11 +93,20 @@ class NTEInteraction(PostMessageInteraction):
                 super().on_destroy()
 
     def send_key(self, key, down_time=0.01):
-        with self._input_lock:
-            # The parent calls send_key_down and send_key_up with the original key.
+        with self._input_lock, self._key_hold_lock:
+            if self._stopping.is_set():
+                return False
+            # Keep the base log without PostMessageInteraction's uninterruptible sleep.
+            BaseInteraction.send_key(self, key, down_time)
             self._send_key_vk = None if keys.is_mouse_button(key) else self._resolve_vk(key)
             try:
-                return super().send_key(key, down_time=down_time)
+                if not self.send_key_down(key):
+                    return False
+                try:
+                    self._stopping.wait(down_time)
+                finally:
+                    released = self.send_key_up(key)
+                return released
             finally:
                 self._send_key_vk = None
 

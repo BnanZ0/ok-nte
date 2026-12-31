@@ -111,3 +111,67 @@ class TestKeyboardLayout(unittest.TestCase):
             self.assert_key_pair(ord("Z"), 0x15)
             self.interaction.send_key("F1", down_time=0)
             self.assert_key_pair(0x70, 0x3B)
+
+    def test_exit_releases_long_key_before_window_restore(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        import win32con
+
+        pressed = Event()
+        order = []
+
+        def record(_hwnd, message, vk, _lparam):
+            order.append((message, vk))
+            if message == win32con.WM_KEYDOWN:
+                pressed.set()
+
+        self.post.side_effect = record
+        with (
+            patch.object(self.interaction._hidden, "close", side_effect=lambda: order.append("restore")),
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            hold = pool.submit(self.interaction.send_key, "w", down_time=12.86)
+            self.assertTrue(pressed.wait(2))
+            self.assertTrue(self.interaction._window_lock.acquire(timeout=1))
+            self.interaction._window_lock.release()
+            pool.submit(self.interaction.stop).result(timeout=1)
+            hold.result(timeout=1)
+        self.assertEqual(order, [
+            (win32con.WM_KEYDOWN, ord("W")),
+            (win32con.WM_KEYUP, ord("W")),
+            "restore",
+        ])
+        self.assertIsNone(self.interaction._send_key_vk)
+
+    def test_wait_error_still_releases_original_key(self):
+        with (
+            patch.object(self.interaction, "_resolve_vk", side_effect=[ord("W"), ord("Z")]) as resolve,
+            patch.object(self.interaction._stopping, "wait", side_effect=RuntimeError("interrupted")),
+            patch("win32api.MapVirtualKey", return_value=0x11),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                self.interaction.send_key("w", down_time=0.01)
+            resolve.assert_called_once_with("w")
+            self.assert_key_pair(ord("W"), 0x11)
+        self.assertIsNone(self.interaction._send_key_vk)
+
+    def test_rejected_press_does_not_wait_or_release(self):
+        with (
+            patch.object(self.interaction._stopping, "wait") as wait,
+            patch.object(self.interaction, "send_key_down", return_value=False),
+            patch.object(self.interaction, "send_key_up") as release,
+        ):
+            self.assertIs(self.interaction.send_key("F1", down_time=0.01), False)
+            wait.assert_not_called()
+            release.assert_not_called()
+        self.assertIsNone(self.interaction._send_key_vk)
+
+    def test_requested_duration_and_stopped_input(self):
+        with patch.object(self.interaction._stopping, "wait", return_value=False) as wait:
+            self.interaction.send_key("F1", down_time=0.125)
+            wait.assert_called_once_with(0.125)
+            self.assertEqual(self.post.call_count, 2)
+            self.interaction.stop()
+            self.assertIs(self.interaction.send_key("F1"), False)
+            self.assertEqual(self.post.call_count, 2)
