@@ -592,8 +592,8 @@ class CharManagerTab(CustomTab):
             SettingRow(self.tr_user_data, self.tr_data_manager_hint, backup_buttons)
         )
         dialog.body.addWidget(data_card)
-        dialog.ok_button.setText(self.tr("关闭"))
-        dialog.set_cancel_visible(False)
+        dialog.ok_button.hide()
+        dialog.cancel_button.setText(self.tr("关闭"))
 
         dialog.setProperty("combos_modified", False)
 

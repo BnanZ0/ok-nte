@@ -356,19 +356,14 @@ class _RoutineRow(QWidget):
         self.update()
 
     def paintEvent(self, event):
-        fill = Qt.GlobalColor.transparent
-        border = None
         if self.property("selected"):
             fill = theme.accent()
-            fill.setAlphaF(0.12)
+            fill.setAlphaF(0.14)
             border = theme.accent()
-            border.setAlphaF(0.24)
-        elif self.underMouse():
-            fill = theme.color("control_hover")
-        if self.hasFocus():
-            border = theme.accent()
-        if border is not None or self.underMouse():
+            border.setAlphaF(0.55)
             paint_rounded(self, QRectF(self.rect()), 10, fill, border)
+        elif self.underMouse():
+            paint_rounded(self, QRectF(self.rect()), 10, theme.color("control_hover"))
 
     def set_item(self, item, entry, tr):
         enabled = item["enabled"]
