@@ -198,21 +198,77 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
         )
         return strip.crop_frame(frame)[:, :, :3].mean() > max(neighbors) * 1.25
 
-    def _use_stamina_bottles(self, batch: int) -> None:
+    def _restore_enabled(self) -> bool:
+        config = self.daily_stamina_config
+        return bool(config and config.get(self.CONF_AUTO_RESTORE, False))
+
+    def _use_stamina_bottles(self, batch: int) -> bool:
+        """Finish observing an issued click even when the daily switch is turned off."""
+        submitted = cancelled = False
+
+        def allowed():
+            nonlocal cancelled
+            if not self._restore_enabled():
+                cancelled = True
+            if cancelled and not submitted:
+                raise CannotFindException("已关闭自动恢复体力")
+            return not cancelled
+
+        def click(*args, **kwargs):
+            if allowed():
+                self.operate_click(*args, **kwargs)
+
         bottle = self.wait_until(
             lambda: self.find_one(Labels.stamina_recovery_item_2, threshold=0.85),
-            post_action=lambda: self.operate_click(0.9094, 0.0514, after_sleep=2),
+            post_action=lambda: click(0.9094, 0.0514, after_sleep=2),
             raise_if_not_found=True,
         )
         self.wait_until(
             lambda: self._bottle_selected(bottle),
-            post_action=lambda: self.operate_click(bottle, after_sleep=1),
+            post_action=lambda: click(bottle, after_sleep=1),
             raise_if_not_found=True,
         )
         for _ in range(batch - 1):
-            self.operate_click(0.777, 0.7236, hcenter=True, after_sleep=0.2)
+            click(0.777, 0.7236, hcenter=True, after_sleep=0.2)
 
-        self.wait_click_confirm(range=(0.562, 0.800, 0.765, 0.905))
+        box = self.box_of_screen(0.562, 0.800, 0.765, 0.905, hcenter=True)
+        retry_at = self.clock.UNSET
+
+        def submit():
+            nonlocal submitted, cancelled
+            # The switch can change while input control is being acquired.
+            if not self._restore_enabled():
+                cancelled = True
+            elif self.click(button, move=True):
+                submitted = True
+
+        def try_submit():
+            nonlocal retry_at
+            if not allowed() or self.clock.now() < retry_at:
+                return
+            if self._check_action_interval("operate_click", 2):
+                self.operate(submit, block=True)
+                # Waiting for the input lock must not count towards the retry interval.
+                retry_at = self.clock.now() + 2
+                allowed()
+
+        def find():
+            allowed()
+            return self.find_confirm(box=box)
+
+        def closed():
+            nonlocal button
+            button = find()
+            return not button
+
+        options = dict(time_out=10, settle_time=0.25, raise_if_not_found=True)
+        button = self.wait_until(find, **options)
+        self.sleep(0.1)
+        # Use the current button even for retries. Never click a disappearing prompt.
+        self.wait_until(closed, post_action=try_submit, **options)
+        if not submitted:
+            raise CannotFindException("未确认体力恢复")
+        return not cancelled
 
     def restore_stamina(self, current: int, required: int) -> int:
         """Stop topping up on failure and keep the last known balance for the reward plan."""
@@ -226,10 +282,10 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
             )
 
         try:
-            while 0 <= current < required:
+            while 0 <= current < required and self._restore_enabled():
                 missing = required - current
                 needed = (missing + self.STAMINA_PER_BOTTLE - 1) // self.STAMINA_PER_BOTTLE
-                self._use_stamina_bottles(needed)
+                allow_more = self._use_stamina_bottles(needed)
                 self.wait_until(
                     on_domain_page,
                     post_action=lambda: self.operate_click(0.5, 0.89, after_sleep=2),
@@ -239,6 +295,8 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
                 if balance - current < self.STAMINA_PER_BOTTLE:
                     raise CannotFindException("未确认体力恢复")
                 current = balance
+                if not allow_more:
+                    break
         except TaskDisabledException:
             raise
         except Exception as error:
@@ -260,9 +318,8 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
         units = (target + cost - 1) // cost
         if limit > 0:
             units = min(units, limit)
-        config = self.daily_stamina_config
         spent = self.info_get("used stamina")
-        if config and config.get(self.CONF_AUTO_RESTORE, False) and spent is not None:
+        if self._restore_enabled() and spent is not None:
             daily_remaining = self.DAILY_STAMINA_REQUIREMENT - spent
             required = min(units * cost, daily_remaining)
             if stamina < required and not self.info_get("已尝试恢复体力"):

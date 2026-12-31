@@ -124,8 +124,12 @@ class TestStaminaTask(unittest.TestCase):
 
     def _recovery_task(self):
         task = self._task()
+        task.daily_stamina_config[task.CONF_AUTO_RESTORE] = True
         task.log_warning = Mock()
         task.operate_click = Mock()
+        task.click = Mock(return_value=True)
+        task._check_action_interval = Mock(return_value=True)
+        task.operate = Mock(side_effect=lambda action, **kwargs: action())
         task.sleep = Mock()
         task.ensure_main = Mock()
         task.open_f1_domain = Mock()
@@ -137,7 +141,7 @@ class TestStaminaTask(unittest.TestCase):
             return task.icon if label == Labels.stamina_icon else task.bottle
 
         task.find_one = Mock(side_effect=find_one)
-        task.find_confirm = Mock(side_effect=[task.confirm, None] * 3)
+        task.find_confirm = Mock(side_effect=[task.confirm, task.confirm, None] * 3)
         task.box_of_screen = Mock(return_value=Box(0, 0, 100, 50))
         task._bottle_selected = Mock(return_value=True)
         task.get_stamina = Mock(return_value=150)
@@ -183,9 +187,94 @@ class TestStaminaTask(unittest.TestCase):
                 self.assertEqual(task.restore_stamina(current, required), balances[-1])
                 clicks = task.operate_click.call_args_list
                 self.assertEqual(sum(c.args[:2] == (0.777, 0.7236) for c in clicks), plus_clicks)
-                self.assertEqual(clicks.count(call(task.confirm, interval=2)), len(balances))
+                self.assertEqual(task.click.call_count, len(balances))
                 self.assertNotIn(call(0.5, 0.89, after_sleep=2), clicks)
                 self.assertEqual(task.get_stamina.call_count, len(balances))
+
+    def test_restore_disabled_while_waiting_for_input_keeps_affordable_rewards(self):
+        task = self._recovery_task()
+        task.get_stamina.return_value = 80
+
+        def revoke(action, **kwargs):
+            task.daily_stamina_config[task.CONF_AUTO_RESTORE] = False
+            action()
+
+        task.operate.side_effect = revoke
+        self.assertEqual(task.prepare_reward_count(180, 40), 2)
+        task.click.assert_not_called()
+        task.get_stamina.assert_called_once()
+        task.open_f1_domain.assert_called_once()
+
+    def test_restore_disabled_after_click_reads_balance_without_retry_or_next_batch(self):
+        task = self._recovery_task()
+        task.find_confirm.side_effect = [task.confirm] * 3 + [None]
+        task.get_stamina.side_effect = [30, 90]
+
+        def disable_after_click(*args, **kwargs):
+            task.daily_stamina_config[task.CONF_AUTO_RESTORE] = False
+            return True
+
+        task.click.side_effect = disable_after_click
+        self.assertEqual(task.prepare_reward_count(180, 60), 1)
+        task.click.assert_called_once_with(task.confirm, move=True)
+        self.assertEqual(task.get_stamina.call_count, 2)
+        task.open_f1_domain.assert_not_called()
+
+    def test_restore_disabled_during_balance_read_skips_next_batch(self):
+        task = self._recovery_task()
+
+        def disable_at_readback():
+            task.daily_stamina_config[task.CONF_AUTO_RESTORE] = False
+            return 90
+
+        task.get_stamina.side_effect = disable_at_readback
+        self.assertEqual(task.restore_stamina(30, 180), 90)
+        task.click.assert_called_once_with(task.confirm, move=True)
+        task.open_f1_domain.assert_not_called()
+
+    def test_restore_retries_only_after_input_at_the_current_button_position(self):
+        for next_frame, retry in ((2.05, False), (4.0, True)):
+            with self.subTest(next_frame=next_frame):
+                task = self._recovery_task()
+                moved = Box(1870, 1160, 95, 95)
+                task.clock = Mock(UNSET=-1)
+                task.clock.now.return_value = 0
+                frames = iter([task.confirm, task.confirm, moved, None])
+
+                def wait_for_input(action, **kwargs):
+                    if not task.click.called:
+                        task.clock.now.return_value = 1.9
+                    action()
+
+                def find(**kwargs):
+                    if task.click.called:
+                        task.clock.now.return_value = next_frame
+                    return next(frames)
+
+                task.operate.side_effect = wait_for_input
+                task.find_confirm.side_effect = find
+                self.assertEqual(task.restore_stamina(90, 150), 150)
+                expected = [call(task.confirm, move=True)]
+                if retry:
+                    expected.append(call(moved, move=True))
+                self.assertEqual(task.click.call_args_list, expected)
+                task._check_action_interval.assert_called_with("operate_click", 2)
+
+    def test_restore_button_lost_before_input_does_not_assume_success(self):
+        task = self._recovery_task()
+        task.find_confirm.side_effect = [task.confirm, None]
+        self.assertEqual(task.restore_stamina(90, 150), 90)
+        task.click.assert_not_called()
+        task.get_stamina.assert_not_called()
+        task.open_f1_domain.assert_called_once()
+
+    def test_restore_rejected_input_does_not_assume_success(self):
+        task = self._recovery_task()
+        task.click.return_value = False
+        self.assertEqual(task.restore_stamina(90, 150), 90)
+        task.click.assert_called_once_with(task.confirm, move=True)
+        task.get_stamina.assert_not_called()
+        task.open_f1_domain.assert_called_once()
 
     def test_recovery_failure_preserves_affordable_rewards_and_closes_panel(self):
         for failure in ("missing", "unselected", "no_confirm"):
@@ -203,7 +292,7 @@ class TestStaminaTask(unittest.TestCase):
                 self.assertEqual(task.prepare_reward_count(180, 40), 2)
                 task.ensure_main.assert_called_once_with(check_exit=True)
                 task.open_f1_domain.assert_called_once_with()
-                self.assertNotIn(call(task.confirm, interval=2), task.operate_click.call_args_list)
+                task.click.assert_not_called()
 
     def test_second_panel_failure_keeps_first_batch_balance(self):
         task = self._recovery_task()
@@ -214,7 +303,7 @@ class TestStaminaTask(unittest.TestCase):
 
         task.get_stamina.side_effect = after_first_batch
         self.assertEqual(task.restore_stamina(30, 150), 90)
-        self.assertEqual(task.operate_click.call_args_list.count(call(task.confirm, interval=2)), 1)
+        task.click.assert_called_once_with(task.confirm, move=True)
 
     def test_uncertain_result_stops_topping_up_but_keeps_existing_balance(self):
         for outcome in (-1, 80, 81, WaitFailedException(), RuntimeError("OCR unavailable")):
@@ -222,8 +311,7 @@ class TestStaminaTask(unittest.TestCase):
                 task = self._recovery_task()
                 task.get_stamina.side_effect = [outcome]
                 self.assertEqual(task.restore_stamina(80, 180), 80)
-                clicks = task.operate_click.call_args_list
-                self.assertEqual(clicks.count(call(task.confirm, interval=2)), 1)
+                task.click.assert_called_once_with(task.confirm, move=True)
                 task.open_f1_domain.assert_called_once_with()
 
     def test_recovery_does_not_swallow_cancellation(self):
@@ -267,14 +355,14 @@ class TestStaminaTask(unittest.TestCase):
                 self.assertEqual(task.restore_stamina(90, 150), 150)
                 clicks = task.operate_click.call_args_list
                 self.assertEqual(clicks.count(call(0.9094, 0.0514, after_sleep=2)), misses)
-                self.assertEqual(clicks.count(call(task.confirm, interval=2)), 1)
+                task.click.assert_called_once_with(task.confirm, move=True)
 
     def test_persistent_use_button_recovers_without_assuming_success(self):
         task = self._recovery_task()
         task.find_confirm = Mock(return_value=task.confirm)
 
         self.assertEqual(task.restore_stamina(90, 150), 90)
-        task.operate_click.assert_any_call(task.confirm, interval=2)
+        task.click.assert_any_call(task.confirm, move=True)
         task.get_stamina.assert_not_called()
         task.ensure_main.assert_called_once_with(check_exit=True)
         task.open_f1_domain.assert_called_once_with()
@@ -299,7 +387,7 @@ class TestStaminaTask(unittest.TestCase):
         self.assertEqual(task.restore_stamina(90, 150), 150)
         clicks = task.operate_click.call_args_list
         self.assertEqual(clicks.count(dismiss), 2)
-        self.assertEqual(clicks.count(call(task.confirm, interval=2)), 1)
+        task.click.assert_called_once_with(task.confirm, move=True)
         task.open_f1_domain.assert_not_called()
 
     def test_stuck_popup_is_dismissed_without_repeating_submission(self):
@@ -308,7 +396,7 @@ class TestStaminaTask(unittest.TestCase):
         self.assertEqual(task.restore_stamina(80, 180), 80)
         task.ensure_main.assert_called_once_with(check_exit=True)
         task.open_f1_domain.assert_called_once_with()
-        self.assertEqual(task.operate_click.call_args_list.count(call(task.confirm, interval=2)), 1)
+        task.click.assert_called_once_with(task.confirm, move=True)
 
     def test_unreadable_daily_spending_disables_only_recovery(self):
         task = self._recovery_task()
@@ -317,6 +405,7 @@ class TestStaminaTask(unittest.TestCase):
         task.get_stamina.return_value = 80
         self.assertEqual(task.prepare_reward_count(180, 40), 2)
         task.operate_click.assert_not_called()
+        task.click.assert_not_called()
 
     def test_panel_failure_keeps_sleep_checks_disabled(self):
         task = self._task()
