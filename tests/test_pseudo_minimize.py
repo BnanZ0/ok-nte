@@ -227,3 +227,25 @@ class WindowTest(unittest.TestCase):
             move.assert_not_called()
         self.assertEqual(gui.GetWindowRect(self.hwnd), origin)
         self.assertFalse(pm.user.GetPropW(self.hwnd, pm.MARK))
+
+    def test_scroll_uses_screen_coordinates_after_recovery(self):
+        import win32api
+
+        expected = gui.ClientToScreen(self.hwnd, (60, 40))
+        method, _ = self._start_hidden_task()
+        method.hwnd_window.get_top_window_cords = lambda x, y: (x, y)
+        with patch.object(gui, "SetWindowPos", side_effect=RuntimeError("position rejected")):
+            with self.assertRaises(RuntimeError):
+                method._hidden.close()
+        self.assertNotEqual(gui.ClientToScreen(self.hwnd, (60, 40)), expected)
+        with patch.object(gui, "PostMessage") as post:
+            method.scroll(60, 40, 1)
+        self.assertEqual(post.call_args.args[1], wc.WM_MOUSEWHEEL)
+        self.assertEqual(post.call_args.args[3], win32api.MAKELONG(*expected))
+
+    def test_closed_scroll_skips_coordinate_conversion(self):
+        method, _ = self._start_hidden_task()
+        method.stop()
+        with patch.object(method, "update_mouse_pos") as convert:
+            method.scroll(60, 40, 1)
+            convert.assert_not_called()

@@ -153,6 +153,7 @@ class MouseBlockingOperateTest(MouseHookTestSupport, unittest.TestCase):
         interaction = NTEInteraction.__new__(NTEInteraction)
         interaction._input_lock = threading.RLock()
         interaction._window_lock = threading.RLock()
+        interaction._stopping = threading.Event()
         interaction._operating = False
         interaction._mouse_blocker = blocker
         interaction._mouse_block_depth = 0

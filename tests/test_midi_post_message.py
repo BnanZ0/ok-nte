@@ -31,7 +31,7 @@ class TestMidiPostMessage(unittest.TestCase):
         self.interaction._dynamic_target_hwnd = 0
         self.interaction.hwnd_window = SimpleNamespace(hwnd=123, top_hwnd=0)
         self.interaction._hidden = HiddenWindow(self.interaction.hwnd_window)
-        self.interaction._closed = False
+        self.interaction._stopping = threading.Event()
         self.interaction.try_activate = lambda: None
         messages = patch(
             "src.interaction.NTEInteraction.win32gui.PostMessage", side_effect=self.post_message

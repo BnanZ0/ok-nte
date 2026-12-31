@@ -170,3 +170,62 @@ class ReleaseAndConcurrencyTest(unittest.TestCase):
                 background.return_value = state
                 self.assertEqual(self.method._update_window(), state)
             sync.assert_not_called()
+
+
+class ClickShutdownTest(unittest.TestCase):
+    def test_exit_releases_long_press_before_restoring_window(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        from ok.util.handler import ExitEvent
+
+        for background in (False, True):
+            with (
+                self.subTest(background=background),
+                patch("src.interaction.NTEInteraction.background_input", return_value=background),
+                patch("src.interaction.NTEInteraction.CursorSync"),
+            ):
+                window = SimpleNamespace(
+                    visible_monitors=[], app_exit_event=ExitEvent(), is_foreground=lambda: True,
+                )
+                method = NTEInteraction(Mock(), window)
+                self.addCleanup(method.on_destroy)
+                method.capture.get_abs_cords.return_value = (30, 40)
+                method.update_mouse_pos = Mock(return_value=42)
+                method._hidden = Mock(hwnd=123 if background else None, activated=True)
+                pressed = Event()
+                order = []
+
+                def send(message, *_args):
+                    order.append(message)
+                    if message == win32con.WM_LBUTTONDOWN:
+                        pressed.set()
+                    return True
+
+                method.post = send
+                method._hidden.close.side_effect = lambda: order.append("restore")
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    click = pool.submit(method.click, 30, 40, down_time=10)
+                    self.assertTrue(pressed.wait(1))
+                    pool.submit(window.app_exit_event.set).result(timeout=1)
+                    click.result(timeout=1)
+                self.assertEqual(order[-3:], [
+                    win32con.WM_LBUTTONDOWN, win32con.WM_LBUTTONUP, "restore",
+                ])
+
+    def test_nonmoving_click_sends_matching_button_pair(self):
+        with patch("src.interaction.NTEInteraction.CursorSync"):
+            method = NTEInteraction(Mock(), SimpleNamespace(visible_monitors=[]))
+        self.addCleanup(method.on_destroy)
+        method.try_activate = Mock()
+        method.update_mouse_pos = Mock(return_value=42)
+        for key, down, mask, up in (
+            ("left", win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, win32con.WM_LBUTTONUP),
+            ("middle", win32con.WM_MBUTTONDOWN, win32con.MK_MBUTTON, win32con.WM_MBUTTONUP),
+            ("right", win32con.WM_RBUTTONDOWN, win32con.MK_RBUTTON, win32con.WM_RBUTTONUP),
+        ):
+            with self.subTest(key=key):
+                method.post = Mock(return_value=True)
+                method.click(10, 10, move=False, key=key, down_time=0)
+                self.assertEqual(method.post.call_args_list, [call(down, mask, 42), call(up, 0, 42)])
+        method._cursor_sync.set_cursor_pos.assert_not_called()

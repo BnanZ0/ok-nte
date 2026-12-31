@@ -24,6 +24,12 @@ from src.interaction.mouse_blocker import MouseInputBlocker
 
 logger = Logger.get_logger(__name__)
 
+_BUTTON_MESSAGES = {
+    "left": (win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, win32con.WM_LBUTTONUP),
+    "middle": (win32con.WM_MBUTTONDOWN, win32con.MK_MBUTTON, win32con.WM_MBUTTONUP),
+    "right": (win32con.WM_RBUTTONDOWN, win32con.MK_RBUTTON, win32con.WM_RBUTTONUP),
+}
+
 
 class NTEInteraction(PostMessageInteraction):
     def __init__(self, *args, **kwargs):
@@ -38,7 +44,7 @@ class NTEInteraction(PostMessageInteraction):
         self._mouse_block_depth = 0
         self._send_key_vk = None
         self._hidden = HiddenWindow(self.hwnd_window)
-        self._closed = False
+        self._stopping = threading.Event()
         self._cursor_sync = CursorSync(self._update_window)
         self._cursor_sync.start()
         # The app signals exit before requesting executor destruction. A task
@@ -54,21 +60,22 @@ class NTEInteraction(PostMessageInteraction):
     def _update_window(self):
         if self._window_lock.acquire(blocking=False):
             try:
-                if not self._closed:
+                if not self._stopping.is_set():
                     self._hidden.sync()
             except Exception as exc:
                 logger.error(f"Background window update failed: {exc}")
             finally:
                 self._window_lock.release()
         # Lock contention must not discard ordinary cursor-sync samples.
-        return self._closed or background_input()
+        return self._stopping.is_set() or background_input()
 
     def stop(self):
         # Never wait for operate() to finish. Closing is idempotent and can
         # retry a partial restore when the executor later calls on_destroy().
+        # Signal before taking the lock so an in-flight hold can send button-up.
+        self._stopping.set()
         self._cursor_sync.stop()
         with self._window_lock:
-            self._closed = True
             self._hidden.close()
 
     def on_destroy(self):
@@ -131,7 +138,7 @@ class NTEInteraction(PostMessageInteraction):
             win32con.WM_MBUTTONUP, keys.WM_XBUTTONUP,
         ):
             with self._window_lock:
-                if self._closed:
+                if self._stopping.is_set():
                     return False
                 self._hidden.retry_restore()
         try:
@@ -145,6 +152,10 @@ class NTEInteraction(PostMessageInteraction):
 
     def scroll(self, x, y, scroll_amount):
         with self._input_lock, self._window_lock:
+            if self._stopping.is_set():
+                return False
+            # WM_MOUSEWHEEL uses screen coordinates computed by the parent.
+            self._hidden.retry_restore()
             return super().scroll(x=x, y=y, scroll_amount=scroll_amount)
 
     def _target_hwnd_at(self, abs_x, abs_y, fallback_hwnd):
@@ -170,59 +181,63 @@ class NTEInteraction(PostMessageInteraction):
                 return vk
         return self.get_key_by_str(key)
 
+    def _press_button(self, key, click_pos, down_time):
+        # Called under _window_lock. Never restore the window between down and up.
+        down, mask, up = _BUTTON_MESSAGES.get(key, _BUTTON_MESSAGES["right"])
+        if not self.post(down, mask, click_pos):
+            return False
+        try:
+            self._stopping.wait(down_time)
+        finally:
+            self.post(up, 0, click_pos)
+
+    def _background_click(self, key, click_pos, down_time):
+        if click_pos is None:
+            return False
+        self._activate_hidden()
+        try:
+            if self._stopping.is_set():
+                return False
+            self._hidden.align(self.mouse_pos)
+            if not self.post(win32con.WM_MOUSEMOVE, 0, click_pos):
+                return False
+            if self._stopping.wait(0.035):
+                return False
+            if self._hidden.hwnd:
+                self._hidden.align(self.mouse_pos)
+                down_time = max(0.08, down_time)
+            return self._press_button(key, click_pos, down_time)
+        finally:
+            if not self._stopping.is_set():
+                self._hidden.finish_click()
+
     def click(self, x=-1, y=-1, move_back=False, name=None, down_time=0.01, move=True, key="left"):
         with self._input_lock, self._window_lock:
+            if self._stopping.is_set():
+                return False
+            self._hidden.retry_restore()
             self.try_activate()
             if x < 0:
                 x, y = round(self.capture.width * 0.5), round(self.capture.height * 0.5)
 
-            if self._closed:
-                return False
-            self._hidden.retry_restore()
-            background = background_input()
-            should_restore = not background and move and move_back and not self._operating
-            if move and not background:
-                if should_restore:
-                    self.cursor_position = GetCursorPos()
-                abs_x, abs_y = self.capture.get_abs_cords(x, y)
-                self._cursor_sync.set_cursor_pos((abs_x, abs_y))
-                time.sleep(0.035)
-            click_pos = self.update_mouse_pos(x, y, activate=False)
-            if key == "left":
-                btn_down = win32con.WM_LBUTTONDOWN
-                btn_mk = win32con.MK_LBUTTON
-                btn_up = win32con.WM_LBUTTONUP
-            elif key == "middle":
-                btn_down = win32con.WM_MBUTTONDOWN
-                btn_mk = win32con.MK_MBUTTON
-                btn_up = win32con.WM_MBUTTONUP
-            else:
-                btn_down = win32con.WM_RBUTTONDOWN
-                btn_mk = win32con.MK_RBUTTON
-                btn_up = win32con.WM_RBUTTONUP
-            if background and move:
-                self._activate_hidden()
-                try:
-                    self._hidden.align(self.mouse_pos)
-                    if click_pos is None or not self.post(win32con.WM_MOUSEMOVE, 0, click_pos):
-                        return False
-                    time.sleep(0.035)
-                    if self._hidden.hwnd:
-                        self._hidden.align(self.mouse_pos)
-                    if not self.post(btn_down, btn_mk, click_pos):
-                        return False
-                    try:
-                        time.sleep(max(0.08, down_time) if self._hidden.hwnd else down_time)
-                    finally:
-                        self.post(btn_up, 0, click_pos)
-                finally:
-                    self._hidden.finish_click()
-                return
-            self.post(btn_down, btn_mk, click_pos)
-            time.sleep(down_time)
-            self.post(btn_up, 0, click_pos)
+            if move and background_input():
+                click_pos = self.update_mouse_pos(x, y, activate=False)
+                return self._background_click(key, click_pos, down_time)
+
+            should_restore = move and move_back and not self._operating
             if should_restore:
-                self._restore_cursor()
+                self.cursor_position = GetCursorPos()
+            try:
+                if move:
+                    abs_x, abs_y = self.capture.get_abs_cords(x, y)
+                    self._cursor_sync.set_cursor_pos((abs_x, abs_y))
+                    if self._stopping.wait(0.035):
+                        return False
+                click_pos = self.update_mouse_pos(x, y, activate=False)
+                return self._press_button(key, click_pos, down_time)
+            finally:
+                if should_restore:
+                    self._restore_cursor()
 
     def operate(self, fun, block=False, restore_cursor=True):
         with self._input_lock:
