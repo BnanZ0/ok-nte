@@ -90,3 +90,38 @@ class WindowTest(unittest.TestCase):
                 self.assertEqual(gui.GetWindowRect(self.hwnd), origin)
                 executor.paused = False
                 enabled.return_value = True
+
+    def test_restore_after_losing_session_restores_negative_and_zero_coordinates(self):
+        from importlib import reload
+
+        gui.SetWindowPos(self.hwnd, 0, -3000, 0, 0, 0, wc.SWP_NOSIZE | wc.SWP_NOACTIVATE)
+        origin = gui.GetWindowRect(self.hwnd)
+        pm.hide(self.hwnd)
+        gui.SetWindowPos(self.hwnd, 0, -3100, -3000, 0, 0, wc.SWP_NOSIZE | wc.SWP_NOACTIVATE)
+        # The recovery process cannot rely on the original HiddenWindow instance.
+        reload(pm).restore(self.hwnd)
+        self.assertEqual(gui.GetWindowRect(self.hwnd), origin)
+        self.assertEqual(self.style(), self.original)
+        pm.restore(self.hwnd)
+
+    def test_legacy_style_only_marker(self):
+        self.assertTrue(pm.user.SetPropW(self.hwnd, pm.MARK, pm.FLAGS))
+        gui.SetWindowLong(self.hwnd, wc.GWL_EXSTYLE, self.original | pm.FLAGS)
+        origin = gui.GetWindowRect(self.hwnd)
+        pm.restore(self.hwnd)
+        self.assertEqual(gui.GetWindowRect(self.hwnd), origin)
+        self.assertEqual(self.style(), self.original)
+
+    def test_position_failure_restores_visibility_and_allows_retry(self):
+        origin = gui.GetWindowRect(self.hwnd)
+        pm.hide(self.hwnd)
+        gui.SetWindowPos(self.hwnd, 0, -3100, -2900, 0, 0, wc.SWP_NOSIZE | wc.SWP_NOACTIVATE)
+        with patch.object(gui, "SetWindowPos", side_effect=RuntimeError("position rejected")):
+            with self.assertRaisesRegex(RuntimeError, "position rejected"):
+                pm.restore(self.hwnd)
+        self.assertEqual(self.style(), self.original)
+        self.assertTrue(pm.user.GetPropW(self.hwnd, pm.MARK))
+        pm.restore(self.hwnd)
+        self.assertEqual(gui.GetWindowRect(self.hwnd), origin)
+        for key in (*pm.ORIGIN_KEYS, pm.MARK):
+            self.assertFalse(pm.user.GetPropW(self.hwnd, key))

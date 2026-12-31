@@ -31,6 +31,9 @@ class NTEInteraction(PostMessageInteraction):
         self.cursor_position = None
         self._operating = False
         self._input_lock = threading.RLock()
+        # operate() may wait indefinitely while paused. Only hold this second
+        # lock for individual inputs and window changes, never across callbacks.
+        self._window_lock = threading.RLock()
         self._mouse_blocker = MouseInputBlocker()
         self._mouse_block_depth = 0
         self._send_key_vk = None
@@ -44,21 +47,20 @@ class NTEInteraction(PostMessageInteraction):
         self._update_window()
 
     def _update_window(self):
-        if not self._input_lock.acquire(blocking=False):
-            return True
-        try:
-            if not self._closed:
-                self._hidden.sync()
-            return self._closed or background_input()
-        except Exception as exc:
-            logger.error(f"Background window update failed: {exc}")
-            return True
-        finally:
-            self._input_lock.release()
+        if self._window_lock.acquire(blocking=False):
+            try:
+                if not self._closed:
+                    self._hidden.sync()
+            except Exception as exc:
+                logger.error(f"Background window update failed: {exc}")
+            finally:
+                self._window_lock.release()
+        # Lock contention must not discard ordinary cursor-sync samples.
+        return self._closed or background_input()
 
     def on_destroy(self):
         try:
-            with self._input_lock:
+            with self._window_lock:
                 self._closed = True
                 try:
                     self._hidden.close()
@@ -78,7 +80,7 @@ class NTEInteraction(PostMessageInteraction):
                 self._send_key_vk = None
 
     def send_key_down(self, key, activate=True) -> Any:
-        with self._input_lock:
+        with self._input_lock, self._window_lock:
             if activate:
                 self.try_activate()
             if button := keys.get_mouse_button(key):
@@ -97,7 +99,7 @@ class NTEInteraction(PostMessageInteraction):
             return self.post(win32con.WM_KEYDOWN, vk_code, lparam)
 
     def send_key_up(self, key) -> Any:
-        with self._input_lock:
+        with self._input_lock, self._window_lock:
             if button := keys.get_mouse_button(key):
                 return self.post(
                     keys.WM_XBUTTONUP, win32api.MAKELONG(0, button), self._mouse_lparam()
@@ -121,7 +123,7 @@ class NTEInteraction(PostMessageInteraction):
         return True
 
     def scroll(self, x, y, scroll_amount):
-        with self._input_lock:
+        with self._input_lock, self._window_lock:
             return super().scroll(x=x, y=y, scroll_amount=scroll_amount)
 
     def _target_hwnd_at(self, abs_x, abs_y, fallback_hwnd):
@@ -148,7 +150,7 @@ class NTEInteraction(PostMessageInteraction):
         return self.get_key_by_str(key)
 
     def click(self, x=-1, y=-1, move_back=False, name=None, down_time=0.01, move=True, key="left"):
-        with self._input_lock:
+        with self._input_lock, self._window_lock:
             self.try_activate()
             if x < 0:
                 x, y = round(self.capture.width * 0.5), round(self.capture.height * 0.5)

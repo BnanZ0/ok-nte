@@ -32,7 +32,7 @@ def background_input():
 
 
 class HiddenWindow:
-    """Called under the interaction lock. Only move a window we hid ourselves."""
+    """Called under the window lock. Only move a window we hid ourselves."""
 
     def __init__(self, window):
         self.window = window
@@ -87,11 +87,7 @@ class HiddenWindow:
         if not hwnd:
             return
         try:
-            if pm.user.GetPropW(hwnd, pm.MARK):
-                try:
-                    self._place(*self.origin)
-                finally:
-                    pm.restore(hwnd)
+            pm.restore(hwnd)
         finally:
             self.window.monitors_bounds = self.bounds
             if not pm.user.GetPropW(hwnd, pm.MARK):

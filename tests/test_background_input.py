@@ -76,3 +76,97 @@ class SettingsTest(unittest.TestCase):
                     options.update({background.INPUT: mouse, background.HIDE: hide})
                     self.assertEqual(background.background_input(), mouse)
                     self.assertEqual(background.enabled(background.HIDE), hide)
+
+class ReleaseAndConcurrencyTest(unittest.TestCase):
+    def test_release_includes_recovery_module(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        entries = (root / "deploy.txt").read_text(encoding="utf-8").splitlines()
+        self.assertIn("pseudo_minimize.py", entries)
+        self.assertTrue((root / "pseudo_minimize.py").is_file())
+
+    def setUp(self):
+        self.enterContext(patch("src.interaction.NTEInteraction.CursorSync"))
+        self.method = NTEInteraction(Mock(), SimpleNamespace(visible_monitors=[]))
+        self.addCleanup(self.method.on_destroy)
+
+    def hold_operation(self):
+        from threading import Event, Thread
+
+        started, release = Event(), Event()
+
+        def wait():
+            started.set()
+            release.wait(5)
+
+        worker = Thread(target=self.method.operate, args=(wait,), kwargs={"restore_cursor": False})
+        worker.start()
+        self.addCleanup(worker.join, 6)
+        self.addCleanup(release.set)
+        self.assertTrue(started.wait(2))
+
+    @patch("src.interaction.NTEInteraction.background_input", return_value=False)
+    def test_cursor_samples_during_operation(self, _background):
+        from src.interaction.cursor_sync import CursorSync
+
+        sync = CursorSync(self.method._update_window)
+        sync._has_game_window = lambda: True
+        sync._is_game_foreground = lambda: False
+        sync._is_enabled = lambda: True
+        sync._get_geometry = lambda: ((100, 100), (10, 10))
+        # Establish the previous sample before the long operation starts.
+        sync._refresh_geometry_if_needed()
+        sync._sync_cursor_position((20, 20))
+        self.hold_operation()
+        sync._wait = sync._stop_event.set
+        with (
+            patch("src.interaction.cursor_sync.GetCursorPos", return_value=(100, 100)),
+            patch("src.interaction.cursor_sync.SetCursorPos") as restore,
+        ):
+            sync._worker()
+        restore.assert_called_once_with((20, 20))
+
+    @patch("src.interaction.NTEInteraction.background_input", return_value=True)
+    def test_window_restores_while_operation_is_paused(self, _background):
+        from ok import og
+
+        task = object()
+        executor = SimpleNamespace(
+            current_task=task, paused=True, onetime_tasks=[task], interaction=self.method,
+        )
+        hidden = self.method._hidden
+        hidden.hwnd = 123
+        self.hold_operation()
+        try:
+            with patch.object(og, "executor", executor, create=True), patch.object(
+                hidden, "close"
+            ) as close:
+                self.assertTrue(self.method._update_window())
+                close.assert_called_once()
+        finally:
+            hidden.hwnd = None
+
+    def test_busy_window_lock_only_suppresses_samples_in_background_mode(self):
+        from threading import Event, Thread
+
+        entered, release = Event(), Event()
+
+        def hold_window():
+            with self.method._window_lock:
+                entered.set()
+                release.wait(5)
+
+        worker = Thread(target=hold_window)
+        worker.start()
+        self.addCleanup(worker.join, 6)
+        self.addCleanup(release.set)
+        self.assertTrue(entered.wait(2))
+        with (
+            patch.object(self.method._hidden, "sync") as sync,
+            patch("src.interaction.NTEInteraction.background_input") as background,
+        ):
+            for state in (False, True):
+                background.return_value = state
+                self.assertEqual(self.method._update_window(), state)
+            sync.assert_not_called()
