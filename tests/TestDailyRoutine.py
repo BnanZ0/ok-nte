@@ -924,6 +924,47 @@ class TestDailyRoutineSchedule(unittest.TestCase):
         self.assertEqual(task.task_status, {"daily_claim": "success", "coffee": "failed"})
         self.assertEqual(task._record["results"], {"daily_claim": "success"})
 
+    def test_non_retryable_failure_is_reported_and_skipped_only_for_current_day(self):
+        task, children = _batch(self, "gift")
+        gift = children["gift"]
+
+        def missing_gift():
+            gift.set_daily_failure_reason("No gift on page 1", retryable=False)
+            return False
+
+        gift.do_run.side_effect = missing_gift
+        with patch.object(task, "game_day", return_value=date(2026, 12, 30)):
+            self.assertTrue(task.do_run())
+            report = task.log_bot_info.call_args.args[0]
+            self.assertIn("Failed: 1", report)
+            self.assertIn("└ No gift on page 1", report)
+            self.assertEqual(
+                read_json_file(task._record.config_file)["results"], {"gift": "failed_no_retry"}
+            )
+            self.assertTrue(task.do_run())
+            gift.do_run.assert_called_once()
+            self.assertIn("failed today, no retry needed", task.info["skipped"])
+
+        gift.do_run.side_effect = None
+        gift.do_run.return_value = False
+        with patch.object(task, "game_day", return_value=date(2026, 12, 31)):
+            self.assertFalse(task.do_run())
+            self.assertEqual(gift.do_run.call_count, 2)
+
+    def test_mixed_failures_retry_only_retryable_tasks(self):
+        task, children = _batch(self, "coffee", "gift")
+
+        def missing_gift():
+            children["gift"].set_daily_failure_reason("No gift", retryable=False)
+            return False
+
+        children["gift"].do_run.side_effect = missing_gift
+        children["coffee"].do_run.side_effect = [False, True]
+        self.assertFalse(task.do_run())
+        self.assertTrue(task.do_run())
+        children["gift"].do_run.assert_called_once()
+        self.assertEqual(children["coffee"].do_run.call_count, 2)
+
     def test_conflicting_later_task_prevents_partial_execution(self):
         for state in ("_enabled", "running"):
             with self.subTest(state=state):

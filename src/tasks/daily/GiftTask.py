@@ -1,4 +1,5 @@
 import re
+from typing import NamedTuple
 
 import cv2
 import numpy as np
@@ -10,6 +11,12 @@ from src.Labels import Labels
 from src.tasks.BaseNTETask import BaseNTETask
 from src.tasks.NTEOneTimeTask import NTEOneTimeTask
 from src.utils import image_utils as iu
+
+
+class _GiftFailure(NamedTuple):
+    zh: str
+    en: str
+    retryable: bool = True
 
 
 class GiftTask(NTEOneTimeTask, BaseNTETask):
@@ -123,7 +130,8 @@ class GiftTask(NTEOneTimeTask, BaseNTETask):
     def do_run(self) -> bool:
         failures = self.run_gifts()["failed"]
         self.set_daily_failure_reason(
-            ("\n".join(zh for zh, _ in failures), "\n".join(en for _, en in failures))
+            ("\n".join(f.zh for f in failures), "\n".join(f.en for f in failures)),
+            retryable=any(f.retryable for f in failures),
         )
         return not failures
 
@@ -152,8 +160,8 @@ class GiftTask(NTEOneTimeTask, BaseNTETask):
             )
             for reason in summary["skipped"]:
                 self._report(f"跳过：{reason}")
-            for reason, _ in summary["failed"]:
-                self._report(f"失败：{reason}")
+            for failure in summary["failed"]:
+                self._report(f"失败：{failure.zh}")
 
     def _enter_gift_page_from_main(self) -> None:
         """User-owned navigation seam. Keep all game-specific route actions here."""
@@ -349,17 +357,22 @@ class GiftTask(NTEOneTimeTask, BaseNTETask):
                 return
             gift_box = self._find_gift_box(profile)
             if gift_box is None:
-                summary["failed"].append((
-                    f"{profile['display_name']}: 首屏没有已配置礼物",
-                    f"{profile['display_name']}: No gift on page 1",
-                ))
+                summary["failed"].append(
+                    _GiftFailure(
+                        f"{profile['display_name']}: 首屏没有已配置礼物",
+                        f"{profile['display_name']}: No gift on page 1",
+                        retryable=False,
+                    )
+                )
                 self.screenshot("gift_not_found")
                 return
             if not self._give_once(gift_box, remaining):
-                summary["failed"].append((
-                    f"{profile['display_name']}: 点击后剩余赠送次数未减少",
-                    f"{profile['display_name']}: Gift count unchanged",
-                ))
+                summary["failed"].append(
+                    _GiftFailure(
+                        f"{profile['display_name']}: 点击后剩余赠送次数未减少",
+                        f"{profile['display_name']}: Gift count unchanged",
+                    )
+                )
                 self.screenshot("gift_count_unchanged")
                 return
             self.sleep(3)

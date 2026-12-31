@@ -144,6 +144,11 @@ class TestGiftTask(unittest.TestCase):
                 self.assertEqual(sent, [gift])
                 reason = task.info[task.INFO_DAILY_FAILURE_REASON]
                 self.assertEqual(reason, f"甲: {message}\n乙: {message}")
+                self.assertFalse(task.daily_failure_retryable)
+
+        task._give_once = lambda _box, _previous: False
+        self.assertFalse(task.do_run())
+        self.assertTrue(task.daily_failure_retryable)
 
     def test_give_profile_does_not_count_unchanged_counter(self):
         task = object.__new__(GiftTask)

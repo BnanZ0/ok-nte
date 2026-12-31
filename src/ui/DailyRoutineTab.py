@@ -1014,6 +1014,7 @@ class DailyRoutineTab(CustomTab):
             "running": (self.tr("Running"), "success"),
             "success": (self.tr("Succeeded"), "success"),
             "failed": (self.tr("Failed"), "danger"),
+            "failed_no_retry": (self.tr("Failed"), "danger"),
             "skipped": (self.tr("Skipped"), "neutral"),
         }
         for task_id, row in self.rows.items():
