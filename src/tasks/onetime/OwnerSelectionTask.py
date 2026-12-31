@@ -168,15 +168,25 @@ class OwnerSelectionTask(NTEOneTimeTask, RecordTask):
 
         # 步骤4：关闭结果界面 → 结算确认
         self.info_set("当前阶段", "结算确认")
+
+        task_end = False
+
+        def on_found():
+            nonlocal task_end
+            task_end = self.get_stamina(info_set=False) == 0
+
         self.wait_click_confirm(
             pre_action=lambda: self.operate_click(
                 *self.POS_CLOSE, action_name="settle_reward", interval=1
             ),
             range=(0.629, 0.734, 0.688, 0.819),
+            on_found=on_found,
             time_out=60,
         )
         self.sleep(0.5)
         self.info_set("当前阶段", "本轮完成")
+        if task_end:
+            self.stop_rounds("都市活力为0")
         return True
 
     # 工具方法
