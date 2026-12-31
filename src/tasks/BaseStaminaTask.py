@@ -206,7 +206,7 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
         """Finish observing an issued click even when the daily switch is turned off."""
         submitted = cancelled = False
 
-        def allowed():
+        def check_enabled():
             nonlocal cancelled
             if not self._restore_enabled():
                 cancelled = True
@@ -215,8 +215,8 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
             return not cancelled
 
         def click(*args, **kwargs):
-            if allowed():
-                self.operate_click(*args, **kwargs)
+            check_enabled()
+            self.operate_click(*args, **kwargs)
 
         bottle = self.wait_until(
             lambda: self.find_one(Labels.stamina_recovery_item_2, threshold=0.85),
@@ -244,16 +244,18 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
 
         def try_submit():
             nonlocal retry_at
-            if not allowed() or self.clock.now() < retry_at:
-                return
-            if self._check_action_interval("operate_click", 2):
+            if (
+                check_enabled()
+                and self.clock.now() >= retry_at
+                and self._check_action_interval("operate_click", 2)
+            ):
                 self.operate(submit, block=True)
                 # Waiting for the input lock must not count towards the retry interval.
                 retry_at = self.clock.now() + 2
-                allowed()
+                check_enabled()
 
         def find():
-            allowed()
+            check_enabled()
             return self.find_confirm(box=box)
 
         def closed():
@@ -261,13 +263,16 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
             button = find()
             return not button
 
-        options = dict(time_out=10, settle_time=0.25, raise_if_not_found=True)
-        button = self.wait_until(find, **options)
+        options = {"time_out": 10, "settle_time": 0.25}
+        button = self.wait_until(find, raise_if_not_found=True, **options)
         self.sleep(0.1)
         # Use the current button even for retries. Never click a disappearing prompt.
-        self.wait_until(closed, post_action=try_submit, **options)
+        gone = self.wait_until(closed, post_action=try_submit, **options)
         if not submitted:
             raise CannotFindException("未确认体力恢复")
+        if not gone:
+            # A late input lock can exhaust the wait just after a click. Only observe now.
+            self.wait_until(closed, raise_if_not_found=True, **options)
         return not cancelled
 
     def restore_stamina(self, current: int, required: int) -> int:

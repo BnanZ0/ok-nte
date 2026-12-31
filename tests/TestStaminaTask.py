@@ -276,6 +276,27 @@ class TestStaminaTask(unittest.TestCase):
         task.get_stamina.assert_not_called()
         task.open_f1_domain.assert_called_once()
 
+    def test_restore_observes_after_submission_crosses_wait_deadline(self):
+        task = self._recovery_task()
+        task.find_confirm.side_effect = [task.confirm] * 3 + [None]
+        wait = task.wait_until
+
+        def wait_with_late_click(condition, post_action=None, **kwargs):
+            if post_action and task.find_confirm.called and not task.click.called:
+                self.assertFalse(condition())
+                post_action()
+                # wait_condition checks the deadline before capturing another frame.
+                if kwargs.get("raise_if_not_found"):
+                    raise WaitFailedException()
+                return None
+            return wait(condition, post_action=post_action, **kwargs)
+
+        task.wait_until = wait_with_late_click
+        self.assertEqual(task.restore_stamina(90, 150), 150)
+        task.click.assert_called_once_with(task.confirm, move=True)
+        task.get_stamina.assert_called_once()
+        task.open_f1_domain.assert_not_called()
+
     def test_recovery_failure_preserves_affordable_rewards_and_closes_panel(self):
         for failure in ("missing", "unselected", "no_confirm"):
             with self.subTest(failure=failure):
