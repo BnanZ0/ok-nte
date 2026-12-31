@@ -15,6 +15,7 @@ class TestMidiPostMessage(unittest.TestCase):
     def setUp(self):
         import win32con
 
+        from src.interaction.background import HiddenWindow
         from src.interaction.NTEInteraction import NTEInteraction
 
         self.down = win32con.WM_KEYDOWN
@@ -29,6 +30,8 @@ class TestMidiPostMessage(unittest.TestCase):
         runtime.global_config.get_config.return_value = {"Use QWERTY Physical Keys": False}
         self.interaction._dynamic_target_hwnd = 0
         self.interaction.hwnd_window = SimpleNamespace(hwnd=123, top_hwnd=0)
+        self.interaction._hidden = HiddenWindow(self.interaction.hwnd_window)
+        self.interaction._closed = False
         self.interaction.try_activate = lambda: None
         messages = patch(
             "src.interaction.NTEInteraction.win32gui.PostMessage", side_effect=self.post_message

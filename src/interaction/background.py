@@ -37,12 +37,21 @@ class HiddenWindow:
     def __init__(self, window):
         self.window = window
         self.hwnd = None
+        self._pending_restore = None
         self.origin = None
         self.bounds = None
         self.failed = None
         self.activated = False
 
+    def retry_restore(self):
+        if self._pending_restore is not None:
+            # pm.restore retains the saved coordinates on failure. Never treat
+            # that marker as proof that the window is still transparent.
+            pm.restore(self._pending_restore)
+            self._pending_restore = None
+
     def sync(self):
+        self.retry_restore()
         executor = getattr(og, "executor", None)
         task = getattr(executor, "current_task", None)
         hwnd = getattr(self.window, "hwnd", None)
@@ -83,16 +92,12 @@ class HiddenWindow:
             logger.warning(f"伪最小化未启用: {exc}")
 
     def close(self):
-        hwnd = self.hwnd
-        if not hwnd:
-            return
-        try:
-            pm.restore(hwnd)
-        finally:
+        if self.hwnd is not None:
+            self._pending_restore = self.hwnd
+            self.hwnd = None
+            self.activated = False
             self.window.monitors_bounds = self.bounds
-            if not pm.user.GetPropW(hwnd, pm.MARK):
-                self.hwnd = None
-                self.activated = False
+        self.retry_restore()
 
     def _place(self, x, y):
         gui.SetWindowPos(
@@ -101,6 +106,7 @@ class HiddenWindow:
         )
 
     def align(self, point=None):
+        self.retry_restore()
         hwnd = self.hwnd
         if not hwnd:
             return

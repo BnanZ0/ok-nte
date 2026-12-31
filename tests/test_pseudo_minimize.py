@@ -125,3 +125,105 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(gui.GetWindowRect(self.hwnd), origin)
         for key in (*pm.ORIGIN_KEYS, pm.MARK):
             self.assertFalse(pm.user.GetPropW(self.hwnd, key))
+
+    def _start_hidden_task(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from ok import og
+        from ok.device.capture_methods.windows_graphics import WindowsGraphicsCaptureMethod
+        from ok.util.handler import ExitEvent
+
+        from src.interaction.NTEInteraction import NTEInteraction
+
+        window = SimpleNamespace(
+            hwnd=self.hwnd, top_hwnd=self.hwnd, monitors_bounds=[(0, 0, 1920, 1080)],
+            visible_monitors=[], app_exit_event=ExitEvent(), device_manager=None,
+        )
+        with patch("src.interaction.NTEInteraction.CursorSync"):
+            method = NTEInteraction(Mock(), window)
+        self.addCleanup(method.on_destroy)
+        task = object()
+        executor = SimpleNamespace(
+            current_task=task, paused=False, onetime_tasks=[task], interaction=method,
+            method=Mock(spec=WindowsGraphicsCaptureMethod),
+        )
+        self.enterContext(patch.object(og, "executor", executor, create=True))
+        self.enterContext(patch("src.interaction.background.enabled", return_value=True))
+        self.enterContext(patch.object(pm, "game_windows", return_value=[self.hwnd]))
+        method.on_run()
+        self.assertEqual(method._hidden.hwnd, self.hwnd)
+        gui.SetWindowPos(self.hwnd, 0, -3200, -2900, 0, 0, wc.SWP_NOSIZE | wc.SWP_NOACTIVATE)
+        return method, executor
+
+    def test_exit_restores_window_while_executor_is_blocked(self):
+        from threading import Event, Thread
+
+        origin = gui.GetWindowRect(self.hwnd)
+        method, _ = self._start_hidden_task()
+        started, release = Event(), Event()
+
+        def blocked_request():
+            started.set()
+            release.wait(5)
+
+        worker = Thread(target=method.operate, args=(blocked_request,))
+        worker.start()
+        self.addCleanup(worker.join, 6)
+        self.addCleanup(release.set)
+        self.assertTrue(started.wait(2))
+        method.hwnd_window.app_exit_event.set()
+        self.assertTrue(worker.is_alive())
+        self.assertEqual(self.style(), self.original)
+        self.assertEqual(gui.GetWindowRect(self.hwnd), origin)
+        method._update_window()
+        self.assertFalse(pm.user.GetPropW(self.hwnd, pm.MARK))
+        method.on_destroy()
+        self.assertNotIn(method, method.hwnd_window.app_exit_event.to_stops)
+
+    def test_resume_retries_before_hiding_and_preserves_original_position(self):
+        origin = gui.GetWindowRect(self.hwnd)
+        method, executor = self._start_hidden_task()
+        session = method._hidden
+        executor.paused = True
+        with patch.object(gui, "SetWindowPos", side_effect=RuntimeError("position rejected")):
+            with self.assertRaisesRegex(RuntimeError, "position rejected"):
+                session.sync()
+            self.assertEqual(self.style(), self.original)
+            executor.paused = False
+            with self.assertRaisesRegex(RuntimeError, "position rejected"):
+                session.sync()
+            self.assertIsNone(session.hwnd)
+            for key in pm.ORIGIN_KEYS:
+                self.assertTrue(pm.user.GetPropW(self.hwnd, key))
+        session.sync()
+        self.assertEqual(session.hwnd, self.hwnd)
+        self.assertEqual(gui.GetWindowRect(self.hwnd), origin)
+        self.assertEqual(gui.GetLayeredWindowAttributes(self.hwnd)[1], 0)
+        session.close()
+        self.assertEqual(gui.GetWindowRect(self.hwnd), origin)
+
+    def test_partial_restore_never_aligns_a_visible_window(self):
+        origin = gui.GetWindowRect(self.hwnd)
+        method, _ = self._start_hidden_task()
+        session = method._hidden
+        with patch.object(gui, "SetWindowPos", side_effect=RuntimeError("position rejected")):
+            with self.assertRaises(RuntimeError):
+                session.close()
+            with (
+                patch.object(method, "_resolve_vk", return_value=wc.VK_F1),
+                patch.object(gui, "PostMessage") as post,
+                patch.object(session, "_place", side_effect=AssertionError("moved")) as move,
+            ):
+                with self.assertRaises(RuntimeError):
+                    method.send_key_down("f1")
+                post.assert_not_called()
+                self.assertTrue(method.send_key_up("f1"))
+                self.assertEqual(post.call_args.args[:3], (self.hwnd, wc.WM_KEYUP, wc.VK_F1))
+                session.finish_click()
+                move.assert_not_called()
+        with patch.object(session, "_place") as move:
+            session.align((1, 1))
+            move.assert_not_called()
+        self.assertEqual(gui.GetWindowRect(self.hwnd), origin)
+        self.assertFalse(pm.user.GetPropW(self.hwnd, pm.MARK))

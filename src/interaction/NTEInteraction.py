@@ -41,6 +41,11 @@ class NTEInteraction(PostMessageInteraction):
         self._closed = False
         self._cursor_sync = CursorSync(self._update_window)
         self._cursor_sync.start()
+        # The app signals exit before requesting executor destruction. A task
+        # blocked in a network call may outlive the Qt event loop.
+        self._exit_event = getattr(self.hwnd_window, "app_exit_event", None)
+        if self._exit_event is not None:
+            self._exit_event.bind_stop(self)
 
     def on_run(self):
         super().on_run()
@@ -58,17 +63,24 @@ class NTEInteraction(PostMessageInteraction):
         # Lock contention must not discard ordinary cursor-sync samples.
         return self._closed or background_input()
 
+    def stop(self):
+        # Never wait for operate() to finish. Closing is idempotent and can
+        # retry a partial restore when the executor later calls on_destroy().
+        self._cursor_sync.stop()
+        with self._window_lock:
+            self._closed = True
+            self._hidden.close()
+
     def on_destroy(self):
         try:
-            with self._window_lock:
-                self._closed = True
-                try:
-                    self._hidden.close()
-                finally:
-                    self._mouse_blocker.close()
+            self.stop()
+            if self._exit_event is not None:
+                self._exit_event.unbind_stop(self)
         finally:
-            self._cursor_sync.stop()
-            super().on_destroy()
+            try:
+                self._mouse_blocker.close()
+            finally:
+                super().on_destroy()
 
     def send_key(self, key, down_time=0.01):
         with self._input_lock:
@@ -113,6 +125,15 @@ class NTEInteraction(PostMessageInteraction):
         return win32api.MAKELONG(int(x), int(y))
 
     def post(self, message, wParam=0, lParam=0, hwnd=None) -> Any:
+        # Let pending releases through so a failed restore cannot leave a key held.
+        if message not in (
+            win32con.WM_KEYUP, win32con.WM_LBUTTONUP, win32con.WM_RBUTTONUP,
+            win32con.WM_MBUTTONUP, keys.WM_XBUTTONUP,
+        ):
+            with self._window_lock:
+                if self._closed:
+                    return False
+                self._hidden.retry_restore()
         try:
             if hwnd is None:
                 hwnd = self.hwnd
@@ -155,6 +176,9 @@ class NTEInteraction(PostMessageInteraction):
             if x < 0:
                 x, y = round(self.capture.width * 0.5), round(self.capture.height * 0.5)
 
+            if self._closed:
+                return False
+            self._hidden.retry_restore()
             background = background_input()
             should_restore = not background and move and move_back and not self._operating
             if move and not background:
