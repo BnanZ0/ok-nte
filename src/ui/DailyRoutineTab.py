@@ -1,7 +1,8 @@
 from ok import og
 from ok.ui.qt.Communicate import communicate
 from ok.ui.qt.kit import Button, Card, ComboBox, Label, Pill, SettingGroup, SettingRow, Table, icon
-from ok.ui.qt.kit.theme import rgba, set_style_property, theme
+from ok.ui.qt.kit.motion import paint_rounded
+from ok.ui.qt.kit.theme import theme
 from ok.ui.qt.tasks.config_form import ConfigForm
 from ok.ui.qt.tasks.tasks_page import start_pending, start_task, stop_task
 from ok.ui.qt.widget.CustomTab import CustomTab
@@ -13,6 +14,7 @@ from PySide6.QtCore import (
     QLocale,
     QParallelAnimationGroup,
     QPropertyAnimation,
+    QRectF,
     QSignalBlocker,
     Qt,
     QTimer,
@@ -290,7 +292,7 @@ class _DragHandle(QWidget):
             self.releaseMouse()
 
 
-class _RoutineRow(QFrame):
+class _RoutineRow(QWidget):
     picked = Signal(object)
     enabled_changed = Signal(str, bool)
 
@@ -298,6 +300,8 @@ class _RoutineRow(QFrame):
         super().__init__(parent)
         self.task_id = task_id
         self.setObjectName("dailyRoutineRow")
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.setContentsMargins(1, 1, 1, 1)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMinimumHeight(50)
@@ -343,18 +347,28 @@ class _RoutineRow(QFrame):
     def _refresh_style(self):
         if self.task_id is None:
             self.calendar.setPixmap(icon("calendar").pixmap(20, 20))
-        accent = theme.accent()
         tokens = theme.tokens()
-        self.setStyleSheet(
-            "QFrame#dailyRoutineRow { border: 1px solid transparent; border-radius: 10px; }"
-            f"QFrame#dailyRoutineRow:hover {{ background: {tokens['control_hover']}; }}"
-            'QFrame#dailyRoutineRow[selected="true"] {'
-            f"background: {rgba(accent, 0.12)}; border-color: {rgba(accent, 0.24)}; }}"
-            f"QFrame#dailyRoutineRow:focus {{ border-color: {accent.name()}; }}"
+        self.schedule_label.setStyleSheet(
             "QLabel#dailyRoutineSchedule {"
             f" font-size: 11px; font-weight: 400; color: {tokens['text_tertiary']}; }}"
             f"QLabel#dailyRoutineSchedule:disabled {{ color: {tokens['text_disabled']}; }}"
         )
+        self.update()
+
+    def paintEvent(self, event):
+        fill = Qt.GlobalColor.transparent
+        border = None
+        if self.property("selected"):
+            fill = theme.accent()
+            fill.setAlphaF(0.12)
+            border = theme.accent()
+            border.setAlphaF(0.24)
+        elif self.underMouse():
+            fill = theme.color("control_hover")
+        if self.hasFocus():
+            border = theme.accent()
+        if border is not None or self.underMouse():
+            paint_rounded(self, QRectF(self.rect()), 10, fill, border)
 
     def set_item(self, item, entry, tr):
         enabled = item["enabled"]
@@ -375,7 +389,9 @@ class _RoutineRow(QFrame):
         self.setToolTip(f"{name}\n{text}" if text else name)
 
     def set_selected(self, selected):
-        set_style_property(self, "selected", selected)
+        if self.property("selected") != selected:
+            self.setProperty("selected", selected)
+            self.update()
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(
