@@ -8,7 +8,6 @@ from ok.core.events import communicate
 from ok.ui.qt.kit.buttons import Button
 from ok.ui.qt.kit.cards import Card
 from ok.ui.qt.kit.feedback import show_toast
-from ok.ui.qt.kit.inputs import ComboBox
 from ok.ui.qt.kit.labels import Label
 from ok.ui.qt.tasks.PythonHighlighter import PythonHighlighter
 from ok.ui.qt.widget.CustomTab import CustomTab
@@ -18,6 +17,15 @@ from PySide6.QtGui import QGuiApplication, QTextCursor
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QPlainTextEdit, QVBoxLayout, QWidget
 
 from src.ui.foundation.widgets.code_editor import CodeEditor
+from src.ui.foundation.widgets.search import SearchableComboBox
+
+
+def _emit_safe(signal, *args):
+    try:
+        signal.emit(*args)
+    except RuntimeError:
+        # The worker can outlive the Qt page.
+        pass
 
 
 class RunCodeTab(CustomTab):
@@ -43,7 +51,6 @@ class RunCodeTab(CustomTab):
         self.current_job = None
         self._preparing = False
         self._stopping = False
-        self._has_output = False
 
         self.title_label = Label("运行 Python 代码", "display", self)
         self.run_button = Button("运行", "play", "primary", parent=self)
@@ -73,7 +80,7 @@ class RunCodeTab(CustomTab):
         code_header.addWidget(Label("Python", "strong", code_panel))
         code_header.addStretch(1)
 
-        self.task_selector = ComboBox(parent=code_panel)
+        self.task_selector = SearchableComboBox(parent=code_panel)
         self.task_selector.setMinimumWidth(180)
         self.task_selector.setMaximumWidth(260)
         self.task_selector.setAccessibleName("Task")
@@ -129,8 +136,6 @@ class RunCodeTab(CustomTab):
         self.clear_output_button = Button("清空", "trash", "secondary", parent=output_panel)
         self.clear_output_button.setToolTip("清空输出")
         self.clear_output_button.clicked.connect(self.clear_output)
-        self.copy_button.setEnabled(False)
-        self.clear_output_button.setEnabled(False)
         output_header.addWidget(self.reset_session_button)
         output_header.addWidget(self.copy_button)
         output_header.addWidget(self.clear_output_button)
@@ -163,12 +168,17 @@ class RunCodeTab(CustomTab):
 
         self.capture_prepared.connect(self._on_capture_prepared)
         self.output_ready.connect(self._append_output)
-        self.run_finished.connect(self._on_run_finished)
+        self.run_finished.connect(self._on_run_finished, Qt.ConnectionType.QueuedConnection)
+        self._update_output_buttons()
         self._update_screenshot_selection()
         refresh_tasks = self._refresh_task_selector
         communicate.task_list_updated.connect(refresh_tasks)
         self.destroyed.connect(lambda: communicate.task_list_updated.disconnect(refresh_tasks))
         QTimer.singleShot(0, self, lambda: refresh_tasks(restore_saved=True))
+
+    def dispose(self):
+        self._preparing = False
+        communicate.task_list_updated.disconnect(self._refresh_task_selector)
 
     @staticmethod
     def _separator(parent):
@@ -257,13 +267,17 @@ class RunCodeTab(CustomTab):
         if self.executor is None:
             return
 
+        tasks = self.executor.get_all_tasks()
+        # Leave the namespace intact while submitted code is still using it.
+        if self.current_job is None:
+            self._unbind_stale_task(tasks)
         selected = self.task_selector.currentData()
         selected_class = type(selected)
         saved_name = self.config.get("target_task", "") if restore_saved else ""
         with QSignalBlocker(self.task_selector):
             self.task_selector.clear()
             self.task_selector.addItem("无任务", None)
-            for task in self.executor.get_all_tasks():
+            for task in tasks:
                 task_class = type(task)
                 self.task_selector.addItem(task_class.__name__, task)
                 if selected is None:
@@ -281,8 +295,16 @@ class RunCodeTab(CustomTab):
         task = self.task_selector.currentData()
         self.config["target_task"] = task.__class__.__name__ if task is not None else ""
 
-    def _task_for_run(self):
-        return self.task_selector.currentData()
+    def _unbind_stale_task(self, tasks):
+        if self.session is None:
+            return
+        bound = self.session.namespace.get("task")
+        if bound is not None and not any(task is bound for task in tasks):
+            self._unbind_task()
+
+    def _unbind_task(self):
+        self.session.namespace.pop("task", None)
+        self.session.namespace.pop("self", None)
 
     def _on_run_clicked(self):
         if self.current_job is not None:
@@ -297,10 +319,16 @@ class RunCodeTab(CustomTab):
             show_toast(self, "任务执行器不可用", tone="danger")
             return
 
+        selector = self.task_selector
+        if selector.currentText() != selector.itemText(selector.currentIndex()):
+            show_toast(self, selector.toolTip(), tone="danger")
+            selector.setFocus()
+            return
+
         self._stopping = False
         code = self.editor.toPlainText()
         self.config["code"] = code
-        task = self._task_for_run()
+        task = selector.currentData()
         self.config["target_task"] = task.__class__.__name__ if task is not None else ""
         if self.selected_images:
             self._preparing = True
@@ -325,9 +353,11 @@ class RunCodeTab(CustomTab):
             result = (code, task, capture, interaction, None)
         except Exception as error:
             result = (code, task, None, None, error)
-        self.capture_prepared.emit(result)
+        _emit_safe(self.capture_prepared, result)
 
     def _on_capture_prepared(self, result):
+        if not self._preparing:
+            return
         self._preparing = False
         code, task, capture, interaction, error = result
         if error is not None:
@@ -348,8 +378,7 @@ class RunCodeTab(CustomTab):
         if self.session is None or self.session.executor is not self.executor:
             self.session = CodeSession(self.executor, owner="RunCodeTab")
         if task is None:
-            self.session.namespace.pop("task", None)
-            self.session.namespace.pop("self", None)
+            self._unbind_task()
         else:
             self.session.namespace.update({"self": task})
         try:
@@ -358,7 +387,7 @@ class RunCodeTab(CustomTab):
                 task=task,
                 capture=capture,
                 interaction=interaction,
-                on_output=self.output_ready.emit,
+                on_output=lambda text: _emit_safe(self.output_ready, text),
             )
         except Exception as error:
             self._set_busy(False)
@@ -368,7 +397,7 @@ class RunCodeTab(CustomTab):
         self.current_job = job
         self.output_status.setText("运行中")
         self._set_busy(True)
-        job.future.add_done_callback(lambda _: self.run_finished.emit(job))
+        job.future.add_done_callback(lambda _: _emit_safe(self.run_finished, job))
 
     def stop_run(self):
         job = self.current_job
@@ -396,7 +425,6 @@ class RunCodeTab(CustomTab):
 
     def clear_output(self):
         self.output.clear()
-        self._has_output = False
         self.output_status.setText("尚未执行")
         self._update_output_buttons()
 
@@ -405,8 +433,7 @@ class RunCodeTab(CustomTab):
         self.select_screenshots_button.setEnabled(not busy)
         self.clear_screenshots_button.setEnabled(not busy and bool(self.selected_images))
         self.reset_session_button.setEnabled(not busy)
-        self.copy_button.setEnabled(self._has_output and not busy)
-        self.clear_output_button.setEnabled(self._has_output and not busy)
+        self._update_output_buttons()
 
         if self._stopping:
             self.run_button.setText("正在停止")
@@ -437,18 +464,22 @@ class RunCodeTab(CustomTab):
         cursor.insertText(text)
         self.output.setTextCursor(cursor)
         self.output.ensureCursorVisible()
-        self._has_output = True
         self._update_output_buttons()
 
     def _update_output_buttons(self):
-        can_edit = self.current_job is None and not self._preparing
-        self.copy_button.setEnabled(self._has_output and can_edit)
-        self.clear_output_button.setEnabled(self._has_output and can_edit)
+        enabled = (
+            self.current_job is None
+            and not self._preparing
+            and not self.output.document().isEmpty()
+        )
+        self.copy_button.setEnabled(enabled)
+        self.clear_output_button.setEnabled(enabled)
 
     def _on_run_finished(self, job):
         if self.current_job is not job:
             return
         self.current_job = None
+        self._unbind_stale_task(self.executor.get_all_tasks())
         self._stopping = False
         self._set_busy(False)
         try:
