@@ -260,6 +260,78 @@ class TestAnomalyTask(unittest.TestCase):
                 for call in task.wait_until.call_args_list:
                     self.assertTrue(call.kwargs["raise_if_not_found"])
 
+    def _claim_task(self):
+        task = FakeDailyTask({})
+        task.walk_until_combat = Mock()
+        task.combat_once = Mock()
+        task.rotate_and_find_treasure = Mock()
+        task.walk_to_treasure = Mock()
+        task.send_interac = Mock()
+        task.find_all_claim = Mock(return_value=[])
+        task.find_interac = Mock(return_value=[SimpleNamespace(y=10)])
+        task.click_interac_with_alt = Mock(return_value=True)
+        task.operate_click = Mock()
+        task.sleep = Mock()
+        task.is_in_team = Mock(return_value=True)
+        task.screenshot = Mock()
+        task.wait_until = Mock(return_value=None)
+        task._executor = SimpleNamespace(interaction=SimpleNamespace(try_activate=Mock()))
+        return task
+
+    def _make_claim_box(self, x, width=10):
+        box = SimpleNamespace(x=x, width=width)
+        box.copy = Mock(return_value=SimpleNamespace(x=x + width * 3))
+        return box
+
+    def test_claim_keeps_fast_path_when_f_succeeds(self):
+        task = self._claim_task()
+        single = self._make_claim_box(100)
+        double = self._make_claim_box(300)
+        task.wait_until.return_value = [single, double]
+
+        self.assertTrue(task.do_combat_and_claim(True))
+
+        task.send_interac.assert_called_once_with(handle_claim=False)
+        task.click_interac_with_alt.assert_not_called()
+        task.executor.interaction.try_activate.assert_not_called()
+        double.copy.assert_called_once_with(x_offset=30)
+        task.operate_click.assert_called_once_with(double.copy.return_value)
+
+    def test_claim_falls_back_to_alt_click_when_f_times_out(self):
+        task = self._claim_task()
+        single = self._make_claim_box(100)
+        double = self._make_claim_box(300)
+        task.wait_until.side_effect = [None, [single, double]]
+
+        self.assertTrue(task.do_combat_and_claim(True))
+
+        task.send_interac.assert_called_once_with(handle_claim=False)
+        task.executor.interaction.try_activate.assert_called_once_with(force=True)
+        task.click_interac_with_alt.assert_called_once_with(after_sleep=0.5)
+        double.copy.assert_called_once_with(x_offset=30)
+        task.operate_click.assert_called_once_with(double.copy.return_value)
+
+    def test_claim_retry_skips_close_click_while_in_team_and_saves_screenshot_on_failure(self):
+        task = self._claim_task()
+        task.is_in_team.return_value = True
+
+        self.assertFalse(task.do_combat_and_claim(True))
+
+        task.operate_click.assert_not_called()
+        task.screenshot.assert_called_once_with("anomaly_claim_fail")
+
+    def test_claim_retry_clicks_close_when_not_in_team(self):
+        task = self._claim_task()
+        single = self._make_claim_box(100)
+        double = self._make_claim_box(300)
+        task.is_in_team.return_value = False
+        task.wait_until.side_effect = [None, None, [single, double]]
+
+        self.assertTrue(task.do_combat_and_claim(False))
+
+        task.operate_click.assert_any_call(0.839, 0.347, after_sleep=2)
+        single.copy.assert_called_once_with(x_offset=30)
+
     def test_shift_id_custom_cycle_keeps_friendly_experience_labels_and_sets_next_task(self):
         self.assertIn(AnomalyTask.EXP_CHAR, AnomalyTask.CYCLE_CUSTOM_OPTIONS)
         self.assertNotIn(

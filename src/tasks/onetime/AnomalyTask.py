@@ -338,6 +338,19 @@ class AnomalyTask(BaseStaminaTask, BaseCombatTask):
         self.wait_until(self.find_exit, time_out=30, raise_if_not_found=True)
         self.wait_in_team()
 
+    def _open_claim_dialog(self):
+        self.send_interac(handle_claim=False)
+        if claims := self.wait_until(self.find_all_claim, time_out=2):
+            return claims
+        if self.find_interac():
+            self.log_warning("按 F 打开领奖弹窗超时, 尝试 Alt+点击交互兜底")
+            interaction = getattr(getattr(self, "executor", None), "interaction", None)
+            if hasattr(interaction, "try_activate"):
+                interaction.try_activate(force=True)
+            if self.click_interac_with_alt(after_sleep=0.5):
+                return self.wait_until(self.find_all_claim, time_out=2)
+        return None
+
     def do_combat_and_claim(self, double: bool):
         self.log_info("开始执行战斗流程")
         self.walk_until_combat(run=True, delay=1)
@@ -347,15 +360,18 @@ class AnomalyTask(BaseStaminaTask, BaseCombatTask):
 
         def action():
             self.walk_to_treasure()
-            self.send_interac(handle_claim=False)
-            return self.wait_until(self.find_all_claim, time_out=2)
+            return self._open_claim_dialog()
 
         def reset():
-            self.operate_click(0.839, 0.347, after_sleep=2)
+            if not self.is_in_team():
+                self.operate_click(0.839, 0.347, after_sleep=2)
+            else:
+                self.sleep(0.5)
 
         self.rotate_and_find_treasure()
         claims = self.retry_on_action(action, reset_action=reset)
         if not claims:
+            self.screenshot("anomaly_claim_fail")
             return False
 
         if double:
