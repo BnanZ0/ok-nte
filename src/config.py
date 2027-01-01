@@ -271,6 +271,7 @@ config = {
         ["src.tasks.daily.CinemaDateTask", "CinemaDateTask"],
         ["src.tasks.daily.DailyNightsTask", "DailyNightsTask"],
         ["src.tasks.daily.StoreTask", "StoreTask"],
+        ["src.tasks.daily.ElymsIdleTask", "ElymsIdleTask"],
     ],
     "trigger_tasks": [  # 不断执行的触发式任务
         ["src.tasks.trigger.AutoCombatTask", "AutoCombatTask"],
