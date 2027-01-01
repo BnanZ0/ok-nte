@@ -989,12 +989,11 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
 
         stop_reason = ""
         stop_detail = ""
-        error_notified = False
 
         # 若起点正好停留在尚未关闭的「倒带获得」结算页, 先完整处理并关闭后再入主循环
         if self._is_settlement_screen():
             self.log_info("检测到已处于「倒带获得」界面, 先处理当前结算驱动块")
-            round_stat = self._process_settlement_page(
+            round_stat, closed = self._process_settlement_page(
                 expected_slots=None,
                 scan_order=scan_order,
                 weights=weights,
@@ -1002,9 +1001,9 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                 lock_threshold=lock_threshold,
                 discard_threshold=discard_threshold,
             )
-            if round_stat is None:
-                return False
             self._merge_stats(stats, round_stat)
+            if not closed:
+                return self._finish_failure(stats)
 
         while True:
             if max_rounds > 0 and stats["rounds"] >= max_rounds:
@@ -1014,42 +1013,28 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                 break
 
             if not self._is_arcade_screen() and not self._ensure_arcade_screen():
-                self.log_error("未检测到倒带投币主界面, 安全退出", notify=True)
-                error_notified = True
-                stop_reason = "未检测到倒带界面"
-                break
+                return self._finish_failure(stats, "未检测到倒带投币主界面, 安全退出", error=True)
 
             if not self._ensure_difficulty_selected(difficulty):
-                reason = f"切换至 {difficulty} 失败, 安全退出"
-                self._stop_settlement(reason, error=True)
-                self.log_info(self._format_summary(stats, reason))
-                if (
-                    self.config.get(self.CONF_RETURN_MAIN, False)
-                    and self.next_frame() is not None
-                    and self._is_arcade_screen()
-                    and not self._is_settlement_screen()
-                    and self._find_skip_icon() is None
-                    and not self._has_blocking_popup(protect_slots=True)
-                ):
-                    self._finish_cleanup()
-                return False
+                return self._finish_failure(
+                    stats, f"切换至 {difficulty} 失败, 安全退出", error=True
+                )
 
             if play_mode == PLAY_MODE_RANDOM and difficulty != DIFFICULTY_LOW:
                 if not self._ensure_random_mode():
-                    return self._stop_settlement("切换随机模式后取帧失败")
+                    return self._finish_failure(stats, "切换随机模式后取帧失败")
 
             balance = self._read_balance()
             if balance is None:
                 self.log_warning("代币余额读数失败, 刷新重读一次")
                 self.sleep(0.4)
                 if self.next_frame() is None:
-                    return self._stop_settlement("重读余额时取帧失败")
+                    return self._finish_failure(stats, "重读余额时取帧失败")
                 balance = self._read_balance()
                 if balance is None:
-                    self.log_error("无法读取右上角代币余额, 为防误投中止", notify=True)
-                    error_notified = True
-                    stop_reason = "无法读取代币余额"
-                    break
+                    return self._finish_failure(
+                        stats, "无法读取右上角代币余额, 为防误投中止", error=True
+                    )
 
             if stats["balance_start"] is None:
                 stats["balance_start"] = balance
@@ -1102,19 +1087,20 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
             self.info_set("当前代币", "待确认")
             self.info_set("状态", f"第 {round_idx} 轮等待结算")
             if self.next_frame() is None:
-                return self._stop_settlement("投币前取帧失败")
+                return self._finish_failure(stats, "投币前取帧失败")
             if self._has_blocking_popup(protect_slots=True):
-                return False
+                return self._finish_failure(stats)
             if (
                 self._find_skip_icon() is not None
                 or self._is_settlement_screen()
                 or self._selected_difficulty() != difficulty
             ):
-                return self._stop_settlement("投币前街机界面已变化")
+                return self._finish_failure(stats, "投币前街机界面已变化")
+            stats["balance_end"] = "待确认"
             if not self._insert_coin_and_wait_settlement(effective_pull, balance_before=balance):
-                return False
+                return self._finish_failure(stats)
 
-            round_stat = self._process_settlement_page(
+            round_stat, closed = self._process_settlement_page(
                 expected_slots=expected_slots,
                 scan_order=scan_order,
                 weights=weights,
@@ -1122,10 +1108,10 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                 lock_threshold=lock_threshold,
                 discard_threshold=discard_threshold,
             )
-            if round_stat is None:
-                return False
-            stats["rounds"] += 1
             self._merge_stats(stats, round_stat)
+            if not closed:
+                return self._finish_failure(stats)
+            stats["rounds"] += 1
 
             new_bal = self._read_balance(timeout=2.0)
             if new_bal is not None:
@@ -1135,23 +1121,30 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                 stats["balance_end"] = "未知"
 
             self.info_set("完成轮次", stats["rounds"])
-            self.info_set(
-                "上锁/弃用/保留",
-                f"{stats['locked']}/{stats['discarded']}/{stats['kept']}",
-            )
 
-        summary = self._format_summary(stats, stop_reason)
-        if not error_notified:
-            if stats["rounds"] == 0 and stop_detail:
-                self.log_warning(f"{stop_detail}, 任务已结束", notify=True)
-            else:
-                self.info_set("状态", stop_detail or stop_reason or "已完成")
-                self.log_info(summary, notify=True)
+        if stats["rounds"] == 0 and stop_detail:
+            self.log_warning(f"{stop_detail}, 任务已结束", notify=True)
         else:
-            self.info_set("状态", stop_reason or "异常中止")
-            self.log_info(summary)
+            self.info_set("状态", stop_detail or stop_reason or "已完成")
+            self.log_info(self._format_summary(stats, stop_reason), notify=True)
         self._finish_cleanup()
         return True
+
+    def _finish_failure(self, stats: dict, reason: str = "", *, error: bool = False) -> bool:
+        """底层已告警时省略 reason, 仅在新帧确认街机页安全时执行自动返回."""
+        if reason:
+            self._stop_settlement(reason, error=error)
+        self.log_info(self._format_summary(stats, reason or "异常中止"))
+        if (
+            self.config.get(self.CONF_RETURN_MAIN, False)
+            and self.next_frame() is not None
+            and self._is_arcade_screen()
+            and not self._is_settlement_screen()
+            and self._find_skip_icon() is None
+            and not self._has_blocking_popup(protect_slots=True, report=False)
+        ):
+            self._finish_cleanup()
+        return False
 
     @staticmethod
     def _format_summary(stats: dict, stop_reason: str) -> str:
@@ -1394,13 +1387,14 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
         log(reason, notify=True)
         return False
 
-    def _has_blocking_popup(self, *, protect_slots: bool) -> bool:
+    def _has_blocking_popup(self, *, protect_slots: bool, report: bool = True) -> bool:
         """仅容量文字可判满包, 其他确认弹窗单独告警并停止操作."""
         boxes = self.ocr(*ARCADE_POPUP_BOX, name="popup") or []
         text = " ".join(b.name for b in boxes)
         text = re.sub(r"(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])", "", text)
         if RE_STORAGE_FULL.search(text):
-            self._stop_settlement("检测到背包已满或上限提示弹窗, 停止投币", error=True)
+            if report:
+                self._stop_settlement("检测到背包已满或上限提示弹窗, 停止投币", error=True)
             return True
 
         popup_box = self.box_of_screen(*ARCADE_POPUP_BOX, name="arcade_popup")
@@ -1417,7 +1411,8 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                     template = self.get_feature_by_name(label).mat[:, :, :3]
                     if cv.absdiff(patch, template).mean() > 32:
                         continue
-            self._stop_settlement("检测到未知确认弹窗, 停止操作")
+            if report:
+                self._stop_settlement("检测到未知确认弹窗, 停止操作")
             return True
         return False
 
@@ -1556,11 +1551,13 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
         action_mode: str,
         lock_threshold: float,
         discard_threshold: float,
-    ) -> dict[str, int] | None:
+    ) -> tuple[dict[str, int], bool]:
+        """返回本页已确认的统计及是否已正常关闭并回到街机页."""
+        stat = {"inspected": 0, "locked": 0, "discarded": 0, "kept": 0, "uncertain": 0}
         if expected_slots is None:
             layout = self._wait_settlement_layout()
             if layout is None:
-                return None
+                return stat, False
             single = layout == "single"
             slot_count = 1 if single else 10
         else:
@@ -1568,7 +1565,6 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
             slot_count = expected_slots
 
         order = build_scan_order(slot_count, scan_order)
-        stat = {"inspected": 0, "locked": 0, "discarded": 0, "kept": 0, "uncertain": 0}
 
         progress = "已有结算检视" if expected_slots is None else "本轮检视"
         self.info_set("状态", "正在检视结算页")
@@ -1578,7 +1574,7 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                 self.log_info(
                     f"停止于槽位#{slot_idx + 1}, {progress} {stat['inspected']}/{slot_count}"
                 )
-                return None
+                return stat, False
             previous = slot_idx
 
             info = self._read_current_drive_info(slot_idx)
@@ -1590,6 +1586,7 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                 discard_threshold=discard_threshold,
             )
             stat["inspected"] += 1
+            self.info_set(progress, f"{stat['inspected']}/{slot_count}")
             sub_summary = ", ".join(
                 f"{s.stat_type.value}:{s.value}{'%' if s.is_percent else ''}" for s in info.substats
             )
@@ -1598,23 +1595,20 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                 lock = result.action == DecisionAction.LOCK
                 kind = "lock" if lock else "trash"
                 if not self._ensure_button_state(kind, slot_idx, single=single):
-                    return None
+                    return stat, False
                 stat["locked" if lock else "discarded"] += 1
             elif result.action == DecisionAction.UNCERTAIN:
                 stat["uncertain"] += 1
             else:
                 stat["kept"] += 1
 
-            self.info_set(progress, f"{stat['inspected']}/{slot_count}")
             self.log_info(
                 f"槽位#{slot_idx + 1} [{info.drive_type or '?'}] "
                 f"攻击力={info.main_atk}, 生命值={info.main_hp}, 评分={result.score:.0f} "
                 f"-> {result.action.value} ({result.reason}) | 副词条: [{sub_summary}]"
             )
 
-        if not self._close_settlement(order[-1], single=single):
-            return None
-        return stat
+        return stat, self._close_settlement(order[-1], single=single)
 
     def _refresh_slot(self, *, single: bool, expected: int | None = None) -> int | None:
         """只返回新帧中唯一且符合预期的选中格."""
@@ -1760,10 +1754,13 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
         except (TypeError, ValueError):
             return default
 
-    @staticmethod
-    def _merge_stats(total: dict, part: dict[str, int]) -> None:
+    def _merge_stats(self, total: dict, part: dict[str, int]) -> None:
         for key in ("inspected", "locked", "discarded", "kept", "uncertain"):
             total[key] += part.get(key, 0)
+        self.info_set(
+            "上锁/弃用/保留",
+            f"{total['locked']}/{total['discarded']}/{total['kept']}",
+        )
 
 
 Task = AutoRewindCoinTask
