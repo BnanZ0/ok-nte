@@ -15,6 +15,7 @@ from src import GAME_EXE, LAUNCHER_EXE
 from src.events import communicate
 from src.interaction.NTEInteraction import NTEInteraction
 from src.Labels import Labels
+from src.tasks import launcher_network
 from src.tasks.BaseNTETask import BaseNTETask
 from src.utils.screensaver import dismiss_screensaver
 
@@ -67,6 +68,8 @@ class LauncherTask(BaseNTETask):
         self.enable_after_start = True  # auto run after start
         self.visible = False  # False to hide from the UI
         self.capture_config = DynamicConfig()
+        self.network_config = self.get_global_config(launcher_network.CONFIG_NAME)
+        self._mainland_launcher_pid = None
 
     def run(self):
         super().run()
@@ -138,7 +141,16 @@ class LauncherTask(BaseNTETask):
                 )
 
             self.log_info(f"Starting launcher from configured path: {launcher_path}")
-            if not execute(launcher_path):
+            if (
+                os.path.basename(launcher_path).lower() == launcher_network.MAINLAND_EXE
+                and self.network_config.get(launcher_network.DIRECT, False)
+            ):
+                try:
+                    launcher_network.start_direct(launcher_path)
+                except OSError as exc:
+                    raise TaskDisabledException("Failed to start the mainland launcher") from exc
+                self.log_info("Started mainland launcher with NO_PROXY=*")
+            elif not execute(launcher_path):
                 self.log_error(
                     self.tr("无法从路径启动异环启动器: {launcher_path}").format(
                         launcher_path=launcher_path
@@ -157,6 +169,11 @@ class LauncherTask(BaseNTETask):
 
         self.log_info(f"Launcher process ready: {self._format_process(launcher_proc)}")
         self._update_launcher_path(launcher_proc.get("exe"))
+        self._mainland_launcher_pid = (
+            launcher_proc.get("pid")
+            if (launcher_proc.get("name") or "").lower() == launcher_network.MAINLAND_EXE
+            else None
+        )
 
     def _capture_game(self):
         self.log_info(
@@ -188,11 +205,28 @@ class LauncherTask(BaseNTETask):
             f"current_task={current_task}"
         )
 
+    def _retry_window(self, frame):
+        window = self.executor.device_manager.hwnd_window
+        proc, hwnd = self._find_process_window(LAUNCHER_EXE, require_title=True)
+        if (
+            not proc or proc.get("pid") != self._mainland_launcher_pid
+            or not hwnd or not window or hwnd != window.hwnd
+            or frame.shape[:2] != (window.height, window.width)
+            or not win32gui.IsWindowVisible(hwnd) or win32gui.IsIconic(hwnd)
+            or self._find_process(GAME_EXE)
+        ):
+            return None
+        return hwnd
+
     def _click_start_game(self, time_out=120):
         self.log_info(f"Looking for launcher Start Game button for up to {time_out}s")
         timer = self.clock.timer(timeout=time_out)
         start_click_pending = False
+        retries = 0
+        retry_after = self.clock.UNSET
+        last_dialog = None
         while not timer.expired():
+            previous, last_dialog = last_dialog, None
             loop_start = self.clock.now()
             if self._find_process(GAME_EXE):
                 self.log_info(
@@ -212,11 +246,38 @@ class LauncherTask(BaseNTETask):
                 return True
 
             try:
-                button_ready, button = self._launcher_button_state()
+                frame = self.next_frame()
+                point = None
+                if self._mainland_launcher_pid and self.network_config.get(launcher_network.RETRY):
+                    point = launcher_network.retry_point(frame)
+                if point is None:
+                    button_ready, button = self._launcher_button_state()
             except AttributeError as e:
                 self.log_warning(
                     f"Launcher frame was unavailable while checking launcher button {e}"
                 )
+                self.sleep(1)
+                continue
+
+            # Never act on underlying buttons while the dialog is visible.
+            if point is not None:
+                hwnd = self._retry_window(frame)
+                last_dialog = (hwnd, point) if hwnd else None
+                if (
+                    hwnd and last_dialog == previous and self.clock.now() >= retry_after
+                    and not timer.expired() and self.network_config.get(launcher_network.RETRY)
+                ):
+                    if retries >= 2:
+                        self._save_launcher_timeout_screenshot()
+                        raise TaskDisabledException("Launcher error -314 after two retries")
+                    retries += 1
+                    self.log_warning(f"Launcher error -314, retry {retries}/2")
+                    self.click(*point, name="launcher_retry_314")
+                    # A new version check can take ~82s. Extend only after a retry.
+                    timer.extend(max(0, 100 - timer.remaining()))
+                    retry_after = self.clock.now() + 8
+                    last_dialog = None
+                    start_click_pending = False
                 self.sleep(1)
                 continue
 
@@ -318,7 +379,6 @@ class LauncherTask(BaseNTETask):
             self.log_warning(f"Failed to save launcher timeout screenshot: {e}")
 
     def _launcher_button_state(self):
-        self.next_frame()
         button = self._find_launcher_button()
         is_ready = self._launcher_button_ready()
         return is_ready, button

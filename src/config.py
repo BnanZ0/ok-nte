@@ -8,6 +8,7 @@ from src import GAME_EXE
 from src.audio.routing import create_background_audio_routing_config_option
 from src.interaction.NTEInteraction import NTEInteraction
 from src.process_feature import process_feature
+from src.tasks import launcher_network
 from src.ui.icons import feature_icon
 
 if "PATH" not in os.environ:
@@ -65,6 +66,18 @@ cursor_sync_config_option = ConfigOption(
     {"启用": True},
     description=("后台运行时，在 NTE 将鼠标移动到屏幕中心后，自动恢复鼠标位置。"),
 )
+launcher_network_option = ConfigOption(
+    launcher_network.CONFIG_NAME,
+    {launcher_network.DIRECT: False, launcher_network.RETRY: False},
+    description="仅适用于 Windows 国服启动器。",
+    config_description={
+        launcher_network.DIRECT: (
+            "新启动的国服启动器及继承其环境的子进程将尝试直连所有地址。"
+            "需要代理的网络请勿开启。系统设置和已运行的启动器不受影响。"
+        ),
+        launcher_network.RETRY: "识别到国服网络错误 -314 时最多重试两次, 可能延长启动等待时间。",
+    },
+)
 background_audio_routing_config_option = create_background_audio_routing_config_option()
 
 
@@ -120,6 +133,7 @@ config = {
         monthly_card_config_option,
         sound_trigger_config_option,
         cursor_sync_config_option,
+        launcher_network_option,
         background_audio_routing_config_option,
     ],
     # "screenshot_processor": make_bottom_left_black,  # 在截图的时候对frame进行修改, 可选

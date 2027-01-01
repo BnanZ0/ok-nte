@@ -2137,3 +2137,21 @@ msgstr "Task"
 
 msgid "点击任务行可跳转编辑其执行计划"
 msgstr "Click a task row to edit its schedule"
+
+msgid "国服启动器网络"
+msgstr "Mainland China launcher network"
+
+msgid "仅适用于 Windows 国服启动器。"
+msgstr "Applies only to the mainland China launcher on Windows."
+
+msgid "启动器直连"
+msgstr "Request direct connections"
+
+msgid "新启动的国服启动器及继承其环境的子进程将尝试直连所有地址。需要代理的网络请勿开启。系统设置和已运行的启动器不受影响。"
+msgstr "New launcher processes and children that inherit their environment will try to connect directly to all hosts. Leave this off if your network requires a proxy. System settings and running launchers are unaffected."
+
+msgid "自动重试网络错误 -314"
+msgstr "Retry network error -314 automatically"
+
+msgid "识别到国服网络错误 -314 时最多重试两次, 可能延长启动等待时间。"
+msgstr "Retry up to twice when the mainland launcher shows error -314. This can extend startup time."
