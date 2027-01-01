@@ -1020,7 +1020,19 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                 break
 
             if not self._ensure_difficulty_selected(difficulty):
-                return self._stop_settlement(f"切换至 {difficulty} 失败, 安全退出", error=True)
+                reason = f"切换至 {difficulty} 失败, 安全退出"
+                self._stop_settlement(reason, error=True)
+                self.log_info(self._format_summary(stats, reason))
+                if (
+                    self.config.get(self.CONF_RETURN_MAIN, False)
+                    and self.next_frame() is not None
+                    and self._is_arcade_screen()
+                    and not self._is_settlement_screen()
+                    and self._find_skip_icon() is None
+                    and not self._has_blocking_popup(protect_slots=True)
+                ):
+                    self._finish_cleanup()
+                return False
 
             if play_mode == PLAY_MODE_RANDOM and difficulty != DIFFICULTY_LOW:
                 if not self._ensure_random_mode():
@@ -1128,14 +1140,7 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
                 f"{stats['locked']}/{stats['discarded']}/{stats['kept']}",
             )
 
-        summary = (
-            "自动倒带投币结束"
-            + (f"({stop_reason})" if stop_reason else "")
-            + f": 轮次={stats['rounds']}, 检视={stats['inspected']}, "
-            f"上锁={stats['locked']}, 弃用={stats['discarded']}, 保留={stats['kept']}, "
-            f"存疑跳过={stats['uncertain']}, "
-            f"代币={stats['balance_start']} -> {stats['balance_end']}"
-        )
+        summary = self._format_summary(stats, stop_reason)
         if not error_notified:
             if stats["rounds"] == 0 and stop_detail:
                 self.log_warning(f"{stop_detail}, 任务已结束", notify=True)
@@ -1147,6 +1152,17 @@ class AutoRewindCoinTask(NTEOneTimeTask, BaseNTETask):
             self.log_info(summary)
         self._finish_cleanup()
         return True
+
+    @staticmethod
+    def _format_summary(stats: dict, stop_reason: str) -> str:
+        return (
+            "自动倒带投币结束"
+            + (f"({stop_reason})" if stop_reason else "")
+            + f": 轮次={stats['rounds']}, 检视={stats['inspected']}, "
+            f"上锁={stats['locked']}, 弃用={stats['discarded']}, 保留={stats['kept']}, "
+            f"存疑跳过={stats['uncertain']}, "
+            f"代币={stats['balance_start']} -> {stats['balance_end']}"
+        )
 
     @staticmethod
     def _format_insufficient_reason(
