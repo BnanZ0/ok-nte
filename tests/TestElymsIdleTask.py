@@ -36,6 +36,7 @@ class TestElymsIdleTask(unittest.TestCase):
         ):
             setattr(task, name, Mock())
         task.wait_panel = Mock(return_value=True)
+        task.wait_ocr = Mock(return_value=[SimpleNamespace(name="羁遇奖励")])
         task.operate = lambda action, **kwargs: action()
         task.scroll_and_is_end = Mock(return_value=True)
         self.routine = routine = object.__new__(DailyRoutineTask)
@@ -79,6 +80,27 @@ class TestElymsIdleTask(unittest.TestCase):
         self.assertEqual(task.operate_click.call_args_list.count(call(*task.POPUP_CLOSE)), 2)
         self.assertEqual(task.ensure_main.call_count, 2)
         task.set_daily_failure_reason.assert_not_called()
+
+    def test_detail_click_not_effective_fails_before_wait_or_popup(self):
+        task = self.task
+        task.ocr.return_value = [SimpleNamespace(name="曳尔沐")]
+        task.wait_ocr.return_value = []
+        self.routine._execute_routine_item("elyms_idle", task)
+        self.assertEqual(self.routine.task_status, {"elyms_idle": "failed"})
+        task.wait_ocr.assert_called_once_with(
+            *task.DETAIL_REWARD_BOX,
+            match=task.DETAIL_REWARD_RE,
+            time_out=8,
+            raise_if_not_found=False,
+        )
+        self.assertNotIn(call(18), task.sleep.call_args_list)
+        self.assertNotIn(call(*task.POPUP_CLOSE), task.operate_click.call_args_list)
+        task.set_daily_failure_reason.assert_called_once()
+        self.assertEqual(task.ensure_main.call_count, 2)
+
+    def test_detail_reward_text_does_not_match_gift_counter(self):
+        self.assertIsNotNone(self.task.DETAIL_REWARD_RE.search("羁 遇 奖 励"))
+        self.assertIsNone(self.task.DETAIL_REWARD_RE.search("赠送1/3"))
 
     def test_missing_character_ends_at_list_bottom(self):
         task = self.task

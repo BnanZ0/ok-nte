@@ -15,6 +15,8 @@ class ElymsIdleTask(NTEOneTimeTask, BaseNTETask):
 
     IDLE_SECONDS = 18
     DETAIL_TAB = (0.702, 0.103)
+    DETAIL_REWARD_BOX = (0.60, 0.74, 0.78, 0.84)
+    DETAIL_REWARD_RE = re.compile(r"羁\s*遇\s*奖\s*励")
     GIFT_TAB = (0.802, 0.124)
     POPUP_CLOSE = (0.500, 0.790)
     NAME_BOX = GIFT_LAYOUT.name_ratio
@@ -69,7 +71,14 @@ class ElymsIdleTask(NTEOneTimeTask, BaseNTETask):
             return False
 
         self.operate_click(*self.DETAIL_TAB)
-        self.sleep(0.5)
+        if not self.wait_ocr(
+            *self.DETAIL_REWARD_BOX,
+            match=self.DETAIL_REWARD_RE,
+            time_out=8,
+            raise_if_not_found=False,
+        ):
+            self.set_daily_failure_reason("未能确认进入曳尔沐详细页")
+            return False
         self.log_info(f"找到曳尔沐, 详细页待机 {self.IDLE_SECONDS} 秒等待弹窗")
         self.sleep(self.IDLE_SECONDS)
         if not self._dismiss_and_confirm():
