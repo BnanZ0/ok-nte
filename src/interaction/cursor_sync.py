@@ -17,7 +17,8 @@ _ENABLE_CURSOR_SYNC_KEY = "启用"
 
 
 class CursorSync:
-    def __init__(self):
+    def __init__(self, update_window=None):
+        self._update_window = update_window
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._wake_event = threading.Event()
@@ -65,6 +66,10 @@ class CursorSync:
 
     def _worker(self):
         while not self._stop_event.is_set():
+            if self._update_window and self._update_window():
+                self._last_sample_was_outside = False
+                self._wait()
+                continue
             is_game_foreground = True
             with suppress(Exception):
                 is_game_foreground = self._is_game_foreground()

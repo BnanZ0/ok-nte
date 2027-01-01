@@ -2,6 +2,7 @@ src
 ok
 main.py
 main_debug.py
+pseudo_minimize.py
 icons
 requirements.txt
 README.md

@@ -2137,3 +2137,21 @@ msgstr "Task"
 
 msgid "点击任务行可跳转编辑其执行计划"
 msgstr "Click a task row to edit its schedule"
+
+msgid "后台运行 (实验性)"
+msgstr "Background operation (experimental)"
+
+msgid "后台输入 (不占用鼠标)"
+msgstr "Background input"
+
+msgid "伪最小化"
+msgstr "Pseudo-minimize"
+
+msgid "适用于 Windows 窗口模式。建议同时开启两项并使用 WGC。"
+msgstr "For windowed games on Windows. Use both options with WGC for best results."
+
+msgid "使用窗口消息, 不主动移动或锁定鼠标。部分点击和转动视角可能失效。"
+msgstr "Use window messages without moving or locking the pointer. Some clicks and camera movements may fail."
+
+msgid "一次性任务期间隐藏后台游戏窗口, 暂停或结束时恢复。配合后台输入会临时移动隐藏窗口。"
+msgstr "Hide the background game during one-time tasks. Pausing or finishing restores it. Background input temporarily moves the hidden window."
