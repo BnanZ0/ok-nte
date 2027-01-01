@@ -296,9 +296,11 @@ class _RoutineRow(QWidget):
     picked = Signal(object)
     enabled_changed = Signal(str, bool)
 
-    def __init__(self, task_id, name, page, parent):
+    def __init__(self, task_id, task, page, parent):
         super().__init__(parent)
         self.task_id = task_id
+        self.task = task
+        name = page.tr_name if task_id is None else page.tr(task.name)
         self.setObjectName("dailyRoutineRow")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setContentsMargins(1, 1, 1, 1)
@@ -438,7 +440,7 @@ class DailyRoutineTab(CustomTab):
         list_layout = QVBoxLayout(list_pane)
         list_layout.setContentsMargins(8, 8, 8, 8)
         list_layout.setSpacing(2)
-        self.routine_row = _RoutineRow(None, self.tr_name, self, list_pane)
+        self.routine_row = _RoutineRow(None, None, self, list_pane)
         self.routine_row.picked.connect(self.select_task)
         list_layout.addWidget(self.routine_row)
         self.routine_separator = Separator(list_pane, spacing=8)
@@ -615,7 +617,7 @@ class DailyRoutineTab(CustomTab):
             child = task.task_for_id(task_id)
             if child is None:
                 continue
-            row = _RoutineRow(task_id, self.tr(child.name), self, self.list_contents)
+            row = _RoutineRow(task_id, child, self, self.list_contents)
             row.picked.connect(self.select_task)
             row.enabled_changed.connect(self._set_enabled)
             self.rows[task_id] = row
@@ -676,9 +678,9 @@ class DailyRoutineTab(CustomTab):
     def _bind_task_form(self):
         routine = self.task
         task_id = self.selected_task_id
-        child = routine.task_for_id(task_id) if task_id is not None else None
         self.task_form = None
-        if child is not None:
+        if task_id is not None:
+            child = self.rows[task_id].task
             schema = routine.daily_task_schema(task_id, child)
             config = routine.daily_task_config(task_id, child, schema)
             self.task_form = _config_form(child, config, schema)
@@ -688,7 +690,7 @@ class DailyRoutineTab(CustomTab):
         task_id = self.selected_task_id
         routine = self.task
         row = self.rows.get(task_id)
-        selected = routine if row is None else routine.task_for_id(task_id)
+        selected = routine if row is None else row.task
         self.detail_title.setText(self.tr_name if row is None else row.name_label.text())
         info = dict(selected.info) if selected is not None else {}
         if row is None:
@@ -704,7 +706,7 @@ class DailyRoutineTab(CustomTab):
         description = getattr(selected, "description", "")
         self.detail_description.setText(self.tr(description) if description else "")
         self.detail_description.setVisible(bool(description))
-        self.run_button.setVisible(row is not None and selected is not None)
+        self.run_button.setVisible(row is not None)
         self.run_button.setEnabled(row is not None and self._can_start_item(selected))
         self._show_detail_page(row, info, has_info)
 
@@ -928,8 +930,7 @@ class DailyRoutineTab(CustomTab):
         task_id = self.selected_task_id
         if task_id is None or self.task is None:
             return
-        child = self.task.task_for_id(task_id)
-        if not self._can_start_item(child):
+        if not self._can_start_item(self.rows[task_id].task):
             return
         self._start(task_id=task_id)
         if self._single_run is not None and self.selected_task_id == task_id:

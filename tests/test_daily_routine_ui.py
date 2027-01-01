@@ -389,6 +389,20 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.assertNotIn(self.page._on_task_event, communicate.task._subscribers)
         self.assertNotIn(self.page.refresh_tasks, communicate.task_list_updated._subscribers)
 
+    def test_detail_reuses_live_task_until_list_refresh(self):
+        self.page.select_task("coffee")
+        coffee = self.children["coffee"]
+        with patch.object(self.routine, "task_for_id", wraps=self.routine.task_for_id) as lookup:
+            for description in ("Preparing", "Ready"):
+                coffee.description = description
+                self.page._refresh_state()
+                self.assertEqual(self.page.detail_description.text(), description)
+            lookup.assert_not_called()
+
+        self.children["coffee"] = SimpleNamespace(**{**vars(coffee), "description": "Reloaded"})
+        self.page.refresh_tasks()
+        self.assertEqual(self.page.detail_description.text(), "Reloaded")
+
     def test_info_follows_selected_task_and_row_status_follows_routine(self):
         self.page.select_task("daily_claim")
         claim = self.children["daily_claim"]
