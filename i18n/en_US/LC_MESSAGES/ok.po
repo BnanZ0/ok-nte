@@ -959,6 +959,9 @@ msgstr "Wait until max duration after combat"
 msgid "羁遇赠礼"
 msgstr "Bond Gifts"
 
+msgid "曳尔沐待机"
+msgstr "Idle with Elyms"
+
 msgid "新增角色"
 msgstr "Add Character"
 
