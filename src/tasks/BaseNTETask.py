@@ -977,6 +977,24 @@ class BaseNTETask(
             raise WaitFailedException()
         return result
 
+    def has_reward_popup(self) -> bool:
+        # Search the central header area instead of the template's exact capture position.
+        box = self.box_of_screen(0.42, 0.22, 0.58, 0.46, name="reward_popup")
+        return self.find_one(Labels.reward_popup, box=box) is not None
+
+    def close_reward_popup(self) -> bool:
+        """Close a recognized item popup. The caller verifies the underlying task state."""
+        for attempt in range(3):
+            self.next_frame()
+            if not self.has_reward_popup():
+                return attempt > 0
+            self.send_key("esc", after_sleep=0.7)
+            if self.wait_until(
+                lambda: not self.has_reward_popup(), time_out=2, raise_if_not_found=False
+            ):
+                return True
+        return False
+
     def wait_click_confirm(
         self,
         pre_action: Any | None = None,

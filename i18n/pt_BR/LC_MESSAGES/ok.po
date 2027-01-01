@@ -1880,3 +1880,9 @@ msgstr "Tarefa"
 
 msgid "点击任务行可跳转编辑其执行计划"
 msgstr "Clique em uma tarefa para editar sua agenda"
+
+msgid "活动奖励领取"
+msgstr "Resgatar recompensas de eventos"
+
+msgid "领取限时活动中的签到及已完成任务奖励。"
+msgstr "Resgata recompensas de login e de missões concluídas em eventos por tempo limitado."

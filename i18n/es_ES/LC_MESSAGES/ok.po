@@ -2137,3 +2137,9 @@ msgstr "Tarea"
 
 msgid "点击任务行可跳转编辑其执行计划"
 msgstr "Haz clic en una tarea para editar su programación"
+
+msgid "活动奖励领取"
+msgstr "Reclamar recompensas de eventos"
+
+msgid "领取限时活动中的签到及已完成任务奖励。"
+msgstr "Reclama las recompensas de inicio de sesión y de misiones completadas en eventos por tiempo limitado."

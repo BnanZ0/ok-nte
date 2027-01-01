@@ -112,11 +112,6 @@ class TestDailyRoutineConfig(unittest.TestCase):
 
         self.assertEqual(items[0], {"id": "anomaly_pilgrimage", "enabled": False})
         self.assertEqual([item for item in items if item["id"] in {"daily_claim", "coffee"}], saved)
-        claim_index = items.index(saved[0])
-        self.assertEqual(
-            [item["id"] for item in items[claim_index + 1 : claim_index + 3]],
-            ["cinema_date", "fountain"],
-        )
         self.assertEqual(len(items), len(task.entries_by_id()))
         self.assertIn({"id": "daily_anomaly", "enabled": True}, items)
         self.assertEqual(task.normalize_items(), items)

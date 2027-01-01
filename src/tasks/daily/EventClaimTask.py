@@ -1,0 +1,195 @@
+import re
+
+from ok import Box, CannotFindException
+
+from src.Labels import Labels
+from src.tasks.BaseNTETask import BaseNTETask
+from src.tasks.daily import event_text as words
+from src.tasks.NTEOneTimeTask import NTEOneTimeTask
+
+
+class EventClaimTask(NTEOneTimeTask, BaseNTETask):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.name = "活动奖励领取"
+        self.description = "领取限时活动中的签到及已完成任务奖励。"
+        self.visible = False
+
+    def run(self):
+        super().run()
+        return self.do_run()
+
+    def do_run(self):
+        self.openF4panel()
+        result = self._scan_events()
+        self.ensure_main()
+        return result
+
+    def _scan_events(self):
+        if not self._limited_panel():
+            return None
+        self.operate(lambda: self.scroll(0.10, 0.65, 60), block=True)
+        self.sleep(0.6)
+        seen = []
+        sidebar = self.box_of_screen(0.06, 0.23, 0.15, 0.84)
+        for _ in range(10):
+            if not self._limited_panel():
+                raise CannotFindException("Lost limited events panel")
+            rows = self.ocr(0.055, 0.22, 0.155, 0.858)
+            if not rows:
+                return None
+            for row in sorted(rows, key=self._hint, reverse=True):
+                y = row.center()[1] / self.height
+                if not 0.235 < y < 0.84:
+                    continue
+                # OCR can change at the faded edges of the list. Match the label pixels.
+                search = self.box_of_screen(0.06, y - 0.03, 0.15, y + 0.03)
+                if any(
+                    self.find_one("snapshot", template=t, box=search, threshold=0.82) for t in seen
+                ):
+                    continue
+                label = self.box_of_screen(0.065, y - 0.015, 0.14, y + 0.015)
+                seen.append(label.crop_frame(self.frame).copy())
+                self.operate_click(row, after_sleep=0.6)
+                if not self._limited_panel():
+                    raise CannotFindException("Lost event list")
+                if not self._visit():
+                    self.set_daily_failure_reason(
+                        ("未能确认活动领奖结果", "Could not verify the event reward claim"),
+                        retryable=False,
+                    )
+                    return False
+            if self.scroll_and_is_end(0.10, 0.65, -10, sidebar, after_sleep=0.55):
+                break
+        return True
+
+    def _hint(self, row):
+        # A badge can change priority only. Never infer eligibility from its color.
+        y = row.center()[1] / self.height
+        corner = self.box_of_screen(0.133, y - 0.042, 0.155, y - 0.012)
+        return (
+            self.calculate_color_percentage({"r": (220, 255), "g": (0, 95), "b": (0, 95)}, corner)
+            > 0.04
+        )
+
+    def _limited_panel(self):
+        return self.find_one(Labels.f4_panel, threshold=0.7) and any(
+            words.normalize(b.name) in words.LIMITED for b in self.ocr(0.02, 0.15, 0.16, 0.22)
+        )
+
+    def _matches(self, boxes, labels, area):
+        left, top, right, bottom = area
+        for box in boxes:
+            x, y = box.center()
+            if left <= x / self.width <= right and top <= y / self.height <= bottom:
+                if words.normalize(box.name) in labels:
+                    yield box
+
+    def _visit(self):
+        # The sidebar stays visible during the intro. Wait for readable panel text.
+        boxes = self.wait_ocr(
+            0.17,
+            0.125,
+            0.99,
+            0.89,
+            time_out=1.5,
+            settle_time=0.15,
+            post_action=lambda: self.sleep(0.1),
+        )
+        if not boxes:
+            return True
+        if any(self._matches(boxes, words.SIGN_IN, (0.65, 0.25, 0.98, 0.36))):
+            for button in self._matches(boxes, words.AVAILABLE, (0.55, 0.54, 0.97, 0.88)):
+                if self._claim(button, task_row=False) is False:
+                    return False
+            return True
+
+        target = next(self._matches(boxes, words.TARGET, (0.18, 0.78, 0.33, 0.89)), None)
+        if not target:
+            return True
+        self.operate_click(target, after_sleep=0.8)
+        if self._limited_panel():
+            return True
+        tabs = self.ocr(0.55, 0.02, 0.84, 0.11)
+        quest = next(self._matches(tabs, words.QUESTS, (0.70, 0.03, 0.83, 0.10)), None)
+        if quest and any(words.normalize(b.name) in words.REWARDS for b in tabs):
+            self.operate_click(quest, after_sleep=0.55)
+            for label in (words.DAILY, words.TIMED):
+                categories = self.ocr(0.265, 0.15, 0.43, 0.49)
+                category = next((b for b in categories if words.normalize(b.name) in label), None)
+                if category:
+                    self.operate_click(category, after_sleep=0.55)
+                    if not self._scan_tasks():
+                        return False
+        self.send_key("esc", after_sleep=0.7)
+        if not self._limited_panel():
+            raise CannotFindException("Could not return to events")
+        return True
+
+    def _completed_row(self, boxes, button):
+        for box in boxes:
+            x, y = box.center()
+            offset = (y - button.center()[1]) / self.height
+            if 0.52 < x / self.width < 0.61 and 0 < offset < 0.055:
+                if re.fullmatch(r"([1-9][0-9]*)/\1", words.normalize(box.name)):
+                    return True
+        return False
+
+    def _scan_tasks(self):
+        listing = self.box_of_screen(0.52, 0.17, 0.93, 0.83)
+        self.operate(lambda: self.scroll(0.70, 0.55, 60), block=True)
+        self.sleep(0.55)
+        for _ in range(12):
+            boxes = self.ocr(0.51, 0.155, 0.95, 0.85)
+            buttons = self._matches(
+                boxes, words.CLAIM | words.CLAIM_REWARDS, (0.83, 0.20, 0.93, 0.81)
+            )
+            for button in buttons:
+                if not self._completed_row(boxes, button):
+                    continue
+                result = self._claim(button, task_row=True)
+                if result is False:
+                    return False
+                if result:
+                    break  # A claim can reorder the list. Read it again before clicking.
+            else:
+                if self.scroll_and_is_end(0.70, 0.55, -10, listing, after_sleep=0.55):
+                    break
+        return True
+
+    def _claim(self, button: Box, *, task_row: bool) -> bool | None:
+        x, y = button.center()
+        x, y = x / self.width, y / self.height
+        region = (x - 0.065, y - 0.033, min(x + 0.065, 1), y + 0.033)
+
+        def status():
+            return {words.normalize(b.name) for b in self.ocr(*region)}
+
+        def row_text():
+            # The next quest can move under the same button without a reward popup.
+            boxes = self.ocr(0.515, y - 0.05, 0.78, y + 0.055)
+            text = words.normalize("".join(b.name for b in boxes))
+            return "".join(c for c in text if c.isalnum())
+
+        def changed():
+            current = status()
+            if current & words.CLAIMED or (task_row and current & words.COMPLETE):
+                return True
+            new = row_text() if previous and current else None
+            return bool(new and new != previous)
+
+        self.next_frame()
+        pending = words.normalize(button.name)
+        if status() != {pending}:
+            return None
+        previous = row_text() if task_row else None
+        self.operate_click(button, after_sleep=0.5)
+        if not self.wait_until(
+            lambda: self.has_reward_popup() or changed(),
+            time_out=3,
+            raise_if_not_found=False,
+        ):
+            return False
+        if self.has_reward_popup():
+            return self.close_reward_popup() and bool(self.wait_until(changed, time_out=2))
+        return True

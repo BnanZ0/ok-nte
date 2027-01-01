@@ -52,8 +52,6 @@ class StoreFlow(_StoreFlowTaskProxy):
     BUY_BUTTON_POS = (0.660, 0.740)
     # 只覆盖确认按钮, 避开左侧取消按钮
     CONFIRM_BOX = (0.649, 0.608, 0.707, 0.711)
-    # 通用「获得物品」弹窗
-    REWARD_BOX = (0.453, 0.248, 0.548, 0.424)
 
     def __init__(self, task: BaseNTETask):
         self.task = task
@@ -104,15 +102,16 @@ class StoreFlow(_StoreFlowTaskProxy):
         ):
             self.log_info("已确认购买弹窗")
 
-        reward_box = self.box_of_screen(*self.REWARD_BOX, name="reward_popup")
         if not self.wait_until(
-            lambda: self.find_one(Labels.reward_popup, box=reward_box),
+            self.has_reward_popup,
             time_out=self.REWARD_TIMEOUT,
             raise_if_not_found=False,
         ):
             self.log_error("购买后未出现获得物品弹窗")
             return False
         # 关掉弹窗留在商店页, 便于继续买其它商品
-        self.send_key("esc", after_sleep=1)
+        if not self.close_reward_popup():
+            self.log_error("未能关闭获得物品弹窗")
+            return False
         self.log_info("购买成功")
         return True

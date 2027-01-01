@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import cv2 as cv
 import numpy as np
-from ok import Box, TaskDisabledException
+from ok import Box, TaskDisabledException, WaitFailedException
 
 from src.Labels import Labels
 from src.tasks.BaseNTETask import BaseNTETask
@@ -36,7 +36,6 @@ SHOP_CANCEL_BOX = (0.26, 0.70, 0.42, 0.78)
 SHOP_BUY_BOX = (0.58, 0.70, 0.74, 0.78)
 SHOP_CONFIRM_BOX = (0.62, 0.58, 0.74, 0.73)
 SHOP_REWARD_OCR_BOX = (0.30, 0.22, 0.70, 0.96)
-SHOP_REWARD_TEMPLATE_BOX = (0.42, 0.22, 0.58, 0.46)
 
 SHOP_MINUS_POS = (0.542, 0.642)
 SHOP_PLUS_POS = (0.788, 0.642)
@@ -621,7 +620,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
     def reset_to_start(self) -> bool:
         """MCP 基线重置: 关闭残留弹窗, 尽量恢复到商店列表页或大世界."""
         self.next_frame()
-        if self._has_reward_popup():
+        if self.has_reward_popup():
             self._close_reward_popup()
         if self._is_buy_dialog_open():
             self._close_buy_dialog()
@@ -637,7 +636,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
             raise AssertionError("当前界面不是商店页面, 请先打开目标商店后再运行")
         return True
 
-    def run(self): # pyright: ignore[reportIncompatibleMethodOverride]
+    def run(self):  # pyright: ignore[reportIncompatibleMethodOverride]
         super().run()
         return self.do_run()
 
@@ -653,7 +652,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
             self.log_error("未检测到商店页面, 请先在游戏内打开目标商店", notify=True)
             return False
 
-        if self._has_reward_popup():
+        if self.has_reward_popup():
             self._close_reward_popup()
         if self._is_buy_dialog_open():
             self._close_buy_dialog()
@@ -845,7 +844,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
             self.log_warning(f"OCR 预热失败: {exc}")
 
     def _is_shop_screen(self) -> bool:
-        if self._is_buy_dialog_open() or self._has_reward_popup():
+        if self._is_buy_dialog_open() or self.has_reward_popup():
             return True
         if self.is_in_team():
             return False
@@ -980,7 +979,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
             self.log_warning(
                 f"点击 {key} 后未弹出购买窗口 ({fail_counts[key]}/{self.MAX_ITEM_RETRIES})"
             )
-            if self._has_reward_popup():
+            if self.has_reward_popup():
                 self._close_reward_popup()
             return None
 
@@ -1174,7 +1173,7 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
     def _click_buy_button(self) -> None:
         self.operate_click(*SHOP_BUY_POS, after_sleep=0.8)
         self.next_frame()
-        if not self._is_buy_dialog_open() or self._has_reward_popup():
+        if not self._is_buy_dialog_open() or self.has_reward_popup():
             return
 
         # 兜底: 固定坐标未生效时按当前客户端文案定位购买按钮, 见 auto-shop-exchange-notes 5
@@ -1208,16 +1207,15 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
             self.send_key("esc", after_sleep=0.4)
         return not self._is_buy_dialog_open()
 
-    def _has_reward_popup(self) -> bool:
-        reward_box = self.box_of_screen(*SHOP_REWARD_TEMPLATE_BOX, name="shop_reward_popup")
-        if self.find_one(Labels.reward_popup, box=reward_box) is not None:
+    def has_reward_popup(self) -> bool:
+        if super().has_reward_popup():
             return True
         boxes = self.ocr(*SHOP_REWARD_OCR_BOX) or []
         return any(RE_REWARD_TEXT.search(getattr(b, "name", "") or "") for b in boxes)
 
     def _wait_reward_popup(self) -> bool:
         found = self.wait_until(
-            self._has_reward_popup,
+            self.has_reward_popup,
             time_out=self.REWARD_TIMEOUT,
             raise_if_not_found=False,
             settle_time=0.2,
@@ -1229,9 +1227,10 @@ class AutoShopExchangeTask(NTEOneTimeTask, BaseNTETask):
         while not timer.expired():
             self.operate_click(*SHOP_REWARD_CLOSE_POS, after_sleep=0.45)
             self.next_frame()
-            if not self._has_reward_popup():
+            if not self.has_reward_popup():
                 return
-        self.send_key("esc", after_sleep=0.4)
+        if not self.close_reward_popup():
+            raise WaitFailedException("未能关闭获得物品弹窗")
 
     def _purchase_state(self, balance_before: int | None) -> str:
         """奖励弹窗缺失时用余额变化判断结果, 语言无关: charged / not_charged / unknown."""
