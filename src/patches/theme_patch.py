@@ -21,11 +21,8 @@ def install_theme_patch():
     from ok.ui.qt.kit import buttons as kit_buttons
     from ok.ui.qt.kit import qss as kit_qss
     from ok.ui.qt.kit.icons import icon_file
-    from ok.ui.qt.kit.motion import paint_rounded
-    from ok.ui.qt.kit.options import OptionCard
     from ok.ui.qt.kit.switch import Switch
     from ok.ui.qt.kit.theme import DARK_TOKENS, ThemeManager, contrast_ratio, theme
-    from ok.ui.qt.tasks.tasks_page import TaskRow
     from PySide6.QtCore import QPropertyAnimation, QRectF, Qt
     from PySide6.QtGui import QColor, QPainter, QPalette, QPen
 
@@ -77,37 +74,6 @@ def install_theme_patch():
             painter.drawRoundedRect(track.adjusted(-0.5, -0.5, 0.5, 0.5), radius, radius)
 
     Switch.paintEvent = paint_switch
-
-    # Keep QSS fills and state transitions. Stroke translucent borders once to
-    # avoid the seams where Qt joins the individual sides of a rounded border.
-    def paint_border(widget, radius, color, opacity):
-        border = theme.color(color)
-        border.setAlphaF(opacity)
-        paint_rounded(widget, QRectF(widget.rect()), radius, Qt.GlobalColor.transparent, border)
-
-    def patch_selected_border(cls, radius, opacity):
-        original_paint = cls.paintEvent
-
-        def paint_event(self, event):
-            original_paint(self, event)
-            if self.property("selected"):
-                paint_border(self, radius, "accent", opacity)
-
-        cls.paintEvent = paint_event
-
-    patch_selected_border(TaskRow, 10, 0.55)
-    patch_selected_border(OptionCard, 9, 0.60)
-
-    original_button_paint = kit_buttons.Button.paintEvent
-
-    def paint_button(self, event):
-        original_button_paint(self, event)
-        if self.isChecked() or self.variant == "tonal":
-            paint_border(self, 8, "accent", 0.60)
-        elif self.variant == "danger":
-            paint_border(self, 8, "danger", 0.45)
-
-    kit_buttons.Button.paintEvent = paint_button
 
     # Match the Windows accent shade used by Settings in each theme.
     original_accent = ThemeManager.accent
@@ -183,8 +149,6 @@ def install_theme_patch():
         on_accent = manager.color("on_accent").name()
         check_icon = icon_file("check", on_accent, 2.6)
         return stylesheet + (
-            '\nTaskRow[selected="true"], OptionCard[selected="true"], Button:checked,'
-            ' Button[variant="tonal"], Button[variant="danger"] { border-color: transparent; }'
             f'\nButton[variant="primary"] QLabel#buttonText:enabled {{ color: {on_accent}; }}'
             f'\nButton[variant="primary"] QLabel[role="kbd"]:enabled {{ color: {on_accent}; }}'
             "\nQLineEdit, QAbstractSpinBox, QTextEdit, QPlainTextEdit "
