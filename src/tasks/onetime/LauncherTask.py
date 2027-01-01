@@ -192,6 +192,8 @@ class LauncherTask(BaseNTETask):
         self.log_info(f"Looking for launcher Start Game button for up to {time_out}s")
         timer = self.clock.timer(timeout=time_out)
         start_click_pending = False
+        retries = 0
+        max_retries = 3
         while not timer.expired():
             loop_start = self.clock.now()
             if self._find_process(GAME_EXE):
@@ -220,9 +222,18 @@ class LauncherTask(BaseNTETask):
                 self.sleep(1)
                 continue
 
-            box = self.box_of_screen(0.644, 0.214, 0.784, 0.378)
-            if btn := self.find_one(Labels.launcher_popup_close, box=box):
-                self.click(btn, after_sleep=2)
+            box = self.box_of_screen(0.62, 0.214, 0.784, 0.40)
+            if close := self.find_one(Labels.launcher_popup_close, box=box):
+                if retry := self.ocr(
+                    0.30, 0.51, 0.75, 0.78, match=re.compile(r"^\s*(?:重试|retry)\s*$", re.I)
+                ):
+                    if retries >= max_retries:
+                        raise TaskDisabledException(f"Launcher failed after {retries} retries")
+                    retries += 1
+                    self.log_warning(f"Retrying launcher action ({retries}/{max_retries})")
+                    self.click(retry[0], after_sleep=2)
+                else:
+                    self.click(close, after_sleep=2)
                 continue
 
             if not button:

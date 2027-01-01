@@ -1,9 +1,11 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from ok import FinishedException, TaskDisabledException
+from ok import Box, FinishedException, TaskDisabledException
+from ok.feature.Box import find_boxes_by_name
 
 from src import LAUNCHER_EXE
+from src.Labels import Labels
 from src.tasks.onetime.LauncherTask import LauncherTask
 
 
@@ -33,12 +35,59 @@ class TestLauncherTask(unittest.TestCase):
         }
         return task
 
+    def _make_popup_task(self):
+        task = self._make_task()
+        task._find_process = Mock(return_value=None)
+        task._ensure_launcher_visible = Mock(return_value=True)
+        task._launcher_button_state = Mock(return_value=(False, None))
+        task.box_of_screen = Mock()
+        task.find_one = Mock(return_value=Box(1010, 315, 32, 32, name=Labels.launcher_popup_close))
+        retry = Box(880, 510, 40, 20, name="重试")
+        task.ocr = Mock(side_effect=lambda *args, match: find_boxes_by_name([retry], match))
+        task.click = Mock()
+        return task, retry
+
+    def test_launcher_stops_after_three_popup_retries(self):
+        task, retry = self._make_popup_task()
+        with self.assertRaises(TaskDisabledException):
+            task._click_start_game()
+        self.assertEqual([c.args[0] for c in task.click.call_args_list], [retry] * 3)
+
+    def test_game_can_start_after_last_popup_retry(self):
+        task, retry = self._make_popup_task()
+        task._find_process.side_effect = [None, None, None, {"pid": 1}]
+        self.assertTrue(task._click_start_game())
+        self.assertEqual([c.args[0] for c in task.click.call_args_list], [retry] * 3)
+
+    def test_popup_retry_matches_only_standalone_button_text(self):
+        for text in ("重试", "Retry", "retry", " RETRY ", "Please retry", "请重试", "Cancel"):
+            with self.subTest(text=text):
+                task, button = self._make_popup_task()
+                button.name = text
+                task._find_process.side_effect = [None, {"pid": 1}]
+                self.assertTrue(task._click_start_game())
+                is_retry = text.strip().lower() in ("重试", "retry")
+                expected = button if is_retry else task.find_one.return_value
+                task.click.assert_called_once_with(expected, after_sleep=2)
+
+    def test_start_without_popup_skips_ocr(self):
+        task, _ = self._make_popup_task()
+        task._find_process.side_effect = [None, {"pid": 1}]
+        task.find_one.return_value = None
+        start = Box(1493, 931, 100, 40, name=Labels.launcher_start)
+        task._launcher_button_state.return_value = (True, start)
+        self.assertTrue(task._click_start_game())
+        task.ocr.assert_not_called()
+        task.click.assert_called_once_with(start, after_sleep=1)
+
     def test_hidden_launcher_is_shown_before_capture(self):
         task = self._make_task()
 
         with (
             patch("src.tasks.onetime.LauncherTask.win32gui.IsIconic", side_effect=[False, False]),
-            patch("src.tasks.onetime.LauncherTask.win32gui.IsWindowVisible", side_effect=[False, True]),
+            patch(
+                "src.tasks.onetime.LauncherTask.win32gui.IsWindowVisible", side_effect=[False, True]
+            ),
             patch("src.tasks.onetime.LauncherTask.win32gui.ShowWindow") as show_window,
         ):
             self.assertTrue(task._restore_window_if_minimized(123, "NTEGame.exe"))
@@ -59,7 +108,9 @@ class TestLauncherTask(unittest.TestCase):
         task._find_window_for_process = Mock(return_value=123)
 
         with (
-            patch("src.tasks.onetime.LauncherTask.psutil.process_iter", return_value=[Mock(info=proc)]),
+            patch(
+                "src.tasks.onetime.LauncherTask.psutil.process_iter", return_value=[Mock(info=proc)]
+            ),
             patch("src.tasks.onetime.LauncherTask.win32ts.ProcessIdToSessionId", return_value=2),
         ):
             self.assertEqual(task._find_process_window(LAUNCHER_EXE), (proc, 123))
@@ -106,7 +157,9 @@ class TestLauncherTask(unittest.TestCase):
                 "src.tasks.onetime.LauncherTask.win32process.GetWindowThreadProcessId",
                 return_value=(0, 1),
             ),
-            patch("src.tasks.onetime.LauncherTask.win32gui.IsWindowVisible", side_effect=[True, False]),
+            patch(
+                "src.tasks.onetime.LauncherTask.win32gui.IsWindowVisible", side_effect=[True, False]
+            ),
         ):
             self.assertEqual(task._find_window_for_process({"pid": 1}), 101)
 
