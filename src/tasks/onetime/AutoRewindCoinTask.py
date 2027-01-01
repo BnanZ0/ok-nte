@@ -422,14 +422,14 @@ def parse_main_attributes(ocr_boxes: Sequence[Box] | None) -> tuple[int | None, 
         value = parse_coin_number(text[label.end():])
         if value is None:
             numbers = [
-                other
+                number
                 for other in boxes
                 if other.x > box.x
                 and box.y < other.y + other.height / 2 < box.y + box.height
-                and RE_STRICT_NUMBER.fullmatch(other.name.strip())
+                and (number := parse_coin_number(other.name, strict_digits=True)) is not None
             ]
             if len(numbers) == 1:
-                value = parse_coin_number(numbers[0].name)
+                value = numbers[0]
         if value is not None:
             if label.group() in ("攻击力", "ATK"):
                 atk = value
