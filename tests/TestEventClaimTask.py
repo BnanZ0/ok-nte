@@ -53,6 +53,8 @@ class TestEventClaimTask(unittest.TestCase):
             [label("签到领取奖励", 2358, 450), label("未解锁", 1530, 853)],
         ):
             task = _Task()
+            task.clock = Mock()
+            task.clock.timer.return_value.expired.side_effect = [False, False, True]
             task.ocr.return_value = boxes
             self.assertTrue(task._visit())
             task.operate_click.assert_not_called()
@@ -186,16 +188,43 @@ class TestEventClaimTask(unittest.TestCase):
         self.assertFalse(task._scan_tasks())
         self.assertEqual(task.operate_click.call_count, 1)
 
-    def test_waits_through_intro_and_returns_from_unknown_target_screen(self):
+    def test_waits_for_late_reward_shortcut_and_skips_unknown_target_screen(self):
         task = _Task()
-        task.wait_until.side_effect = lambda condition, **kwargs: condition() or condition()
         task._limited_panel = Mock(side_effect=[False, True])
         target = label("目标奖励", 576, 1228)
-        task.ocr.side_effect = [[], [target], [label("选择角色", 1945, 86)]]
+        title = label("25天13小时", 2344, 364)
+        task.ocr.side_effect = [
+            [],
+            [],
+            [title],
+            [title],
+            [title, label("奖励预览", 2402, 998)],
+            [title, label("奖励预览", 2306, 998)],
+            [target],
+            [label("选择角色", 1945, 86)],
+        ]
         self.assertTrue(task._visit())
         self.assertEqual(task.operate_click.call_count, 1)
         self.assertIs(task.operate_click.call_args.args[0], target)
         self.assertEqual(task.send_key.call_args.args[0], "esc")
+
+    def test_settled_labels_end_wait_despite_changing_background(self):
+        task = _Task()
+        task.ocr.side_effect = [
+            [label("当前进度", 2402, 885), label("NEW", 650, 760)],
+            [label("当前进度", 2403, 884), label("OFFLINE", 900, 940)],
+        ]
+        self.assertTrue(task._visit())
+        task.operate_click.assert_not_called()
+
+    def test_sign_in_description_alone_does_not_end_wait(self):
+        task = _Task()
+        title = label("签到领取奖励", 2358, 450)
+        button = label("可领取", 1530, 853)
+        task.ocr.side_effect = [[title], [title, button], [button], [label("已领取", 1530, 853)]]
+        self.assertTrue(task._visit())
+        self.assertEqual(task.operate_click.call_count, 1)
+        self.assertIs(task.operate_click.call_args.args[0], button)
 
     def test_stop_propagates(self):
         task = _Task()

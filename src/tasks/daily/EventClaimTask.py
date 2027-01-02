@@ -85,28 +85,47 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
                 if words.normalize(box.name) in labels:
                     yield box
 
-    def _visit(self):
-        # The sidebar stays visible during the intro. Wait for readable panel text.
-        boxes = self.wait_ocr(
-            0.17,
-            0.125,
-            0.99,
-            0.89,
-            time_out=1.5,
-            settle_time=0.15,
-            post_action=lambda: self.sleep(0.1),
-        )
-        if not boxes:
-            return True
+    def _reward_controls(self, boxes: list[Box]) -> list[Box]:
         if any(self._matches(boxes, words.SIGN_IN, (0.65, 0.25, 0.98, 0.36))):
-            for button in self._matches(boxes, words.AVAILABLE, (0.55, 0.54, 0.97, 0.88)):
-                if self._claim(button, task_row=False) is False:
-                    return False
-            return True
+            return list(self._matches(boxes, words.AVAILABLE, (0.55, 0.54, 0.97, 0.88)))
+        return list(self._matches(boxes, words.TARGET, (0.18, 0.78, 0.33, 0.89)))
 
-        target = next(self._matches(boxes, words.TARGET, (0.18, 0.78, 0.33, 0.89)), None)
-        if not target:
-            return True
+    def _wait_reward_controls(self) -> list[Box]:
+        previous = []
+        timer = self.clock.timer(timeout=6)
+        while not timer.expired():
+            boxes = self.ocr(0.17, 0.22, 0.99, 0.91)
+            if controls := self._reward_controls(boxes):
+                return controls
+
+            # Lower-right labels settle after the title, even on animated backgrounds.
+            labels = [
+                b
+                for b in boxes
+                if b.center()[0] > self.width * 0.68
+                and b.center()[1] > self.height * 0.5
+                and len(b.name) >= 3
+                and any(c.isalpha() for c in b.name)
+            ]
+            if any(
+                a.name == b.name and a.center_distance(b) < self.width * 0.005
+                for a in previous
+                for b in labels
+            ):
+                break
+            previous = labels
+            self.sleep(0.2)
+        return []
+
+    def _visit(self):
+        for button in self._wait_reward_controls():
+            if words.normalize(button.name) in words.TARGET:
+                return self._visit_target(button)
+            if self._claim(button, task_row=False) is False:
+                return False
+        return True
+
+    def _visit_target(self, target: Box):
         self.operate_click(target, after_sleep=0.8)
         if self._limited_panel():
             return True
