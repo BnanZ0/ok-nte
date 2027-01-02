@@ -156,6 +156,8 @@ config = {
         "url": "https://yh.wanmei.com/cloud/",
         "resolution": (1920, 1080),
         "channels": ["msedge", "chrome", "chromium"],
+        # Decode the cloud game's WebRTC video directly instead of capturing the browser window.
+        "capture": "webrtc",
         "navigation_timeout": 120,
         # Keep SDR video in the compositor; direct video overlays clip WGC colors on HDR displays.
         "args": [
