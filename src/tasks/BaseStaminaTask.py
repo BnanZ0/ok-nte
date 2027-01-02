@@ -106,10 +106,14 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
     def find_stamina_icon(self):
         return self.find_one(Labels.stamina_icon, horizontal_variance=0.1)
 
-    def open_anomaly_entrance(self, direction="w") -> None:
-        """Open the nearby challenge panel, raising if it cannot be confirmed."""
+    def click_interac_with_alt(self, *, after_sleep: float = 1.0) -> bool:
+        """Click the topmost visible interactable icon while holding left Alt."""
+        interacs = self.find_interac()
+        if not interacs:
+            return False
+        interac = min(interacs, key=lambda x: x.y)
 
-        def merged_action(interac):
+        def merged_action():
             try:
                 self.send_key_down("lalt")
                 time.sleep(0.1)
@@ -118,11 +122,15 @@ class BaseStaminaTask(NTEOneTimeTask, BaseNTETask):
             finally:
                 self.send_key_up("lalt")
 
+        self.operate(merged_action, block=True)
+        self.sleep(after_sleep)
+        return True
+
+    def open_anomaly_entrance(self, direction="w") -> None:
+        """Open the nearby challenge panel, raising if it cannot be confirmed."""
+
         def click_interac():
-            if interacs := self.find_interac():
-                interac = min(interacs, key=lambda x: x.y)
-                self.operate(lambda: merged_action(interac), block=True)
-                self.sleep(1)
+            self.click_interac_with_alt(after_sleep=1)
 
         if self.find_stamina_icon():
             return
