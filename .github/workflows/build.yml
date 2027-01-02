@@ -345,7 +345,7 @@ jobs:
           name: prepared-launcher
           path: ${{ runner.temp }}/launcher
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: '10.34.3'
 
