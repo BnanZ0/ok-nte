@@ -145,14 +145,16 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
             raise CannotFindException("Could not return to events")
         return True
 
-    def _completed_row(self, boxes, button):
+    def _row_progress(self, boxes, button, *, require_full: bool) -> str | None:
         for box in boxes:
             x, y = box.center()
             offset = (y - button.center()[1]) / self.height
             if 0.52 < x / self.width < 0.61 and 0 < offset < 0.055:
-                if re.fullmatch(r"([1-9][0-9]*)/\1", words.normalize(box.name)):
-                    return True
-        return False
+                progress = words.normalize(box.name)
+                match = re.fullmatch(r"([0-9]+)/([1-9][0-9]*)", progress)
+                if match and (not require_full or match[1] == match[2]):
+                    return progress
+        return None
 
     def _scan_tasks(self):
         listing = self.box_of_screen(0.52, 0.17, 0.93, 0.83)
@@ -164,7 +166,7 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
                 boxes, words.CLAIM | words.CLAIM_REWARDS, (0.83, 0.20, 0.93, 0.81)
             )
             for button in buttons:
-                if not self._completed_row(boxes, button):
+                if not self._row_progress(boxes, button, require_full=True):
                     continue
                 result = self._claim(button, task_row=True)
                 if result is False:
@@ -184,24 +186,43 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
         def status():
             return {words.normalize(b.name) for b in self.ocr(*region)}
 
-        def row_text():
-            # The next quest can move under the same button without a reward popup.
+        def read_row(*, require_full: bool):
             boxes = self.ocr(0.515, y - 0.05, 0.78, y + 0.055)
-            text = words.normalize("".join(b.name for b in boxes))
-            return "".join(c for c in text if c.isalnum())
+            progress = self._row_progress(boxes, button, require_full=require_full)
+            # OCR order can flip when the title and progress boxes touch.
+            parts = sorted(
+                (b for b in boxes if b.center()[1] < button.center()[1]), key=lambda b: b.x
+            )
+            text = words.normalize("".join(b.name for b in parts))
+            title = "".join(c for c in text if c.isalnum())
+            return (title, progress) if title and progress else None
+
+        candidate = None
 
         def changed():
+            nonlocal candidate
             current = status()
             if current & words.CLAIMED or (task_row and current & words.COMPLETE):
                 return True
-            new = row_text() if previous and current else None
-            return bool(new and new != previous)
+            # A new quest can replace the old one without a popup. wait_until
+            # refreshes the frame before each check.
+            claimable = bool(current & (words.CLAIM | words.CLAIM_REWARDS))
+            new = read_row(require_full=claimable) if previous and current else None
+            if not new or new == previous:
+                candidate = None
+                return False
+            if new == candidate:
+                return True
+            candidate = new
+            return False
 
         self.next_frame()
         pending = words.normalize(button.name)
         if status() != {pending}:
             return None
-        previous = row_text() if task_row else None
+        previous = read_row(require_full=True) if task_row else None
+        if task_row and not previous:
+            return None
         self.operate_click(button, after_sleep=0.5)
         if not self.wait_until(
             lambda: self.has_reward_popup() or changed(),
@@ -210,5 +231,6 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
         ):
             return False
         if self.has_reward_popup():
+            candidate = None
             return self.close_reward_popup() and bool(self.wait_until(changed, time_out=2))
         return True
