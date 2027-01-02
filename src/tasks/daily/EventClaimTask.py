@@ -178,6 +178,47 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
                     break
         return True
 
+    def _read_task_row(self, button: Box, y: float):
+        def alnum(text):
+            return "".join(c for c in words.normalize(text) if c.isalnum())
+
+        # The next quest can move under the same button without a reward popup.
+        boxes = self.ocr(0.515, y - 0.05, 0.78, y + 0.055)
+        text = alnum("".join(b.name for b in boxes))
+        if not text:
+            return None
+        parts = frozenset(alnum(b.name) for b in boxes) - {""}
+        return text, parts, self._completed_row(boxes, button)
+
+    @staticmethod
+    def _row_replaced(old, new, *, claimable: bool) -> bool:
+        if not new:
+            return False
+        old_text, old_parts, _ = old
+        text, parts, complete = new
+        # OCR can reorder, split or miss boxes while the same claim is still pending.
+        if claimable and not complete:
+            return False
+        return text != old_text and bool(parts - old_parts and old_parts - parts)
+
+    def _claim_confirmed(
+        self, button: Box, current, *, row_y: float | None, previous, pending_rows: list | None
+    ) -> bool:
+        if current & words.CLAIMED or (row_y is not None and current & words.COMPLETE):
+            if pending_rows:
+                pending_rows.clear()
+            return True
+        if row_y is None or not previous or not current:
+            return False
+        claimable = bool(current & (words.CLAIM | words.CLAIM_REWARDS))
+        if not self._row_replaced(previous, self._read_task_row(button, row_y), claimable=claimable):
+            return False
+        if claimable and pending_rows is not None:
+            pending_rows.append((button, previous))
+        elif pending_rows:
+            pending_rows.clear()
+        return True
+
     def _claim(
         self, button: Box, *, task_row: bool, pending_rows: list | None = None
     ) -> bool | None:
@@ -188,56 +229,26 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
         def status():
             return {words.normalize(b.name) for b in self.ocr(*region)}
 
-        def alnum(text):
-            return "".join(c for c in words.normalize(text) if c.isalnum())
-
-        def row_text():
-            # The next quest can move under the same button without a reward popup.
-            boxes = self.ocr(0.515, y - 0.05, 0.78, y + 0.055)
-            text = alnum("".join(b.name for b in boxes))
-            if not text:
-                return None
-            parts = frozenset(alnum(b.name) for b in boxes) - {""}
-            return text, parts, self._completed_row(boxes, button)
-
-        def replaced(old, new, *, claimable):
-            if not new:
-                return False
-            old_text, old_parts, _ = old
-            text, parts, complete = new
-            # OCR can reorder, split or miss boxes while the same claim is still pending.
-            if claimable and not complete:
-                return False
-            return text != old_text and bool(parts - old_parts and old_parts - parts)
-
         def changed():
-            current = status()
-            if current & words.CLAIMED or (task_row and current & words.COMPLETE):
-                if pending_rows:
-                    pending_rows.clear()
-                return True
-            if not previous or not current:
-                return False
-            claimable = bool(current & (words.CLAIM | words.CLAIM_REWARDS))
-            if not replaced(previous, row_text(), claimable=claimable):
-                return False
-            if claimable and pending_rows is not None:
-                pending_rows.append((button, previous))
-            elif pending_rows:
-                pending_rows.clear()
-            return True
+            return self._claim_confirmed(
+                button,
+                status(),
+                row_y=y if task_row else None,
+                previous=previous,
+                pending_rows=pending_rows,
+            )
 
         self.next_frame()
         pending = words.normalize(button.name)
         if status() != {pending}:
             return None
-        previous = row_text() if task_row else None
+        previous = self._read_task_row(button, y) if task_row else None
         if pending_rows:
             # A transient OCR change can disappear on the next read or cycle back.
             target, old = pending_rows[-1]
             if target.center_distance(button) >= self.width * 0.005:
                 pending_rows.clear()
-            elif not replaced(old, previous, claimable=True):
+            elif not self._row_replaced(old, previous, claimable=True):
                 return False
             elif any(row[1] == previous[1] for _, row in pending_rows):
                 return False
