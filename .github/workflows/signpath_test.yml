@@ -101,7 +101,7 @@ jobs:
 
       - name: pyappify build-exe-only
         id: build-exe-only
-        uses: ok-oldking/pyappify-action@d1fd1b478b97208e800bf0251057188020271ea0
+        uses: ok-oldking/pyappify-action@b5cdc88a19d855e43e60810f1d93e1638f991323
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
