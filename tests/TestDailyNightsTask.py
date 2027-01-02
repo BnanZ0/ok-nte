@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, PropertyMock, patch
 
 from ok import TaskDisabledException, WaitFailedException
 
@@ -437,9 +437,6 @@ class TestDailyNightsCastle(unittest.TestCase):
     def _castle_task(self):
         task = _new_daily_nights_task()
         task.castle = DailyNightsTask.castle.__get__(task, DailyNightsTask)
-        task._find_castle_portal = DailyNightsTask._find_castle_portal.__get__(
-            task, DailyNightsTask
-        )
         task._drag_map = Mock()
         task.send_key_down = Mock()
         task.middle_click = Mock()
@@ -477,12 +474,11 @@ class TestDailyNightsCastle(unittest.TestCase):
         task.send_key.assert_called_once_with("f", down_time=0.2)
         task.wait_loaded.assert_called_once_with()
 
-    def test_castle_drags_northwest_when_label_missing_or_near_edge(self):
+    def test_castle_drags_northwest_when_label_missing(self):
         task = self._castle_task()
         task.label = Mock(
             side_effect=[
                 RuntimeError("未找到地图标注 赤龙古堡"),
-                (0.2932, 0.1093 - 0.15),  # portal ty < 0.12, clipped by top edge
                 (0.2932, 0.4819),
             ]
         )
@@ -490,12 +486,58 @@ class TestDailyNightsCastle(unittest.TestCase):
 
         task.castle()
 
-        self.assertEqual(task._drag_map.call_count, 2)
-        for call in task._drag_map.call_args_list:
-            self.assertEqual(call.args, (0.28, 0.28, 0.76, 0.76))
+        task._drag_map.assert_called_once_with(0.28, 0.28, 0.76, 0.76)
         tx, ty = task.operate_click.call_args.args
         self.assertAlmostEqual(tx, 0.2932 - 26 / 800, places=5)
         self.assertAlmostEqual(ty, 0.4819 + 68 / 450, places=5)
+
+    def test_castle_drags_down_when_portal_clipped_by_top_edge(self):
+        task = self._castle_task()
+        task.label = Mock(
+            side_effect=[
+                (0.50, 0.08 - 68 / 450),  # portal ty = 0.08 < 0.12
+                (0.50, 0.50 - 68 / 450),
+            ]
+        )
+        task.text_at = Mock(side_effect=[False, True, False, True, True])
+
+        task.castle()
+
+        self.assertEqual(task._drag_map.call_count, 1)
+        fx, fy, tx, ty = task._drag_map.call_args.args
+        self.assertGreater(ty, fy)
+
+    def test_castle_drags_up_when_portal_clipped_by_bottom_edge(self):
+        task = self._castle_task()
+        task.label = Mock(
+            side_effect=[
+                (0.50, 0.94 - 68 / 450),  # portal ty = 0.94 > 0.88
+                (0.50, 0.50 - 68 / 450),
+            ]
+        )
+        task.text_at = Mock(side_effect=[False, True, False, True, True])
+
+        task.castle()
+
+        self.assertEqual(task._drag_map.call_count, 1)
+        fx, fy, tx, ty = task._drag_map.call_args.args
+        self.assertLess(ty, fy)
+
+    def test_castle_drags_left_when_portal_clipped_by_right_edge(self):
+        task = self._castle_task()
+        task.label = Mock(
+            side_effect=[
+                (0.95 + 26 / 800, 0.50 - 68 / 450),  # portal tx = 0.95 > 0.88
+                (0.50 + 26 / 800, 0.50 - 68 / 450),
+            ]
+        )
+        task.text_at = Mock(side_effect=[False, True, False, True, True])
+
+        task.castle()
+
+        self.assertEqual(task._drag_map.call_count, 1)
+        fx, fy, tx, ty = task._drag_map.call_args.args
+        self.assertLess(tx, fx)
 
     def test_castle_raises_when_label_never_found_after_dragging(self):
         task = self._castle_task()
@@ -505,7 +547,11 @@ class TestDailyNightsCastle(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "未找到地图标注 赤龙古堡"):
             task.castle()
 
-        self.assertEqual(task._drag_map.call_count, 7)
+        self.assertEqual(task._drag_map.call_count, 12)
+        nw_calls = task._drag_map.call_args_list[:5]
+        se_calls = task._drag_map.call_args_list[5:]
+        self.assertTrue(all(c.args == (0.28, 0.28, 0.76, 0.76) for c in nw_calls))
+        self.assertTrue(all(c.args == (0.76, 0.76, 0.28, 0.28) for c in se_calls))
 
     def test_castle_skips_movement_when_prompt_already_visible_after_travel(self):
         task = self._castle_task()
@@ -541,6 +587,47 @@ class TestDailyNightsCastle(unittest.TestCase):
         task._drag_map(0.28, 0.28, 0.76, 0.76, duration=0.4)
 
         task.swipe_relative.assert_called_once_with(0.28, 0.28, 0.76, 0.76, duration=0.4)
+
+    def test_drag_map_uses_update_mouse_pos_for_down_move_and_up(self):
+        import win32con
+
+        task = _new_daily_nights_task()
+        posted = []
+        updated = []
+
+        def fake_update(x, y, activate=True):
+            self.assertFalse(activate)
+            token = ("lp", x, y)
+            updated.append((x, y))
+            return token
+
+        inter = SimpleNamespace(
+            try_activate=Mock(),
+            capture=SimpleNamespace(get_abs_cords=lambda x, y: (x + 10, y + 20)),
+            _cursor_sync=SimpleNamespace(set_cursor_pos=Mock()),
+            update_mouse_pos=fake_update,
+            post=lambda msg, wp, lp: posted.append((msg, wp, lp)),
+            operate=lambda fn, block=True, restore_cursor=True: fn(),
+        )
+        task._executor = SimpleNamespace(interaction=inter)
+        task._drag_map = DailyNightsTask._drag_map.__get__(task, DailyNightsTask)
+
+        with (
+            patch.object(DailyNightsTask, "width", new_callable=PropertyMock, return_value=1000),
+            patch.object(DailyNightsTask, "height", new_callable=PropertyMock, return_value=500),
+        ):
+            task._drag_map(0.2, 0.3, 0.6, 0.7, duration=0.0, steps=2)
+
+        self.assertEqual(updated, [(200, 150), (400, 250), (600, 350), (600, 350)])
+        self.assertEqual(
+            posted,
+            [
+                (win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, ("lp", 200, 150)),
+                (win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, ("lp", 400, 250)),
+                (win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, ("lp", 600, 350)),
+                (win32con.WM_LBUTTONUP, 0, ("lp", 600, 350)),
+            ],
+        )
 
 
 if __name__ == "__main__":
