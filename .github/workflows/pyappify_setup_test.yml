@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
 
       - name: Build launcher with both profiles before the China-only ZIP
-        uses: ok-oldking/pyappify-action@d1fd1b478b97208e800bf0251057188020271ea0
+        uses: ok-oldking/pyappify-action@b5cdc88a19d855e43e60810f1d93e1638f991323
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:
