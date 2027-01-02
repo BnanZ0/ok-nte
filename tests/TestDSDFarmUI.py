@@ -6,6 +6,7 @@ from ok.test.TaskTestCase import TaskTestCase
 from src.combat.BaseCombatTask import BaseCombatTask
 from src.config import config
 from src.Labels import Labels
+from src.tasks.daily.DailyNightsTask import DailyNightsTask
 from src.tasks.onetime.DSDFarmTask import DSDFarmTask
 from src.tasks.trigger.AutoCombatTask import AutoCombatTask
 
@@ -32,6 +33,18 @@ class TestDSDFarmUI(TaskTestCase):
         frame = task.frame
         frame[1320:1380, 1140:1480] = frame[1320:1380, 1109:1449].copy()
         self.assertEqual(task.is_in_team().x, slash.x + 31)
+
+    def test_daily_nights_recognizes_shifted_team(self):
+        self.set_image("tests/images/01.png")
+        task = DailyNightsTask(self.task.executor, None)
+        task.after_init(executor=self.task.executor, scene=self.task.scene)
+        self.assertEqual(task.in_team(), (True, 2, 4))
+        original_x = task.get_char_box(0).x
+        self.set_image("tests/images/01.png")
+        frame = task.frame
+        frame[240:960, 2300:] = frame[240:960, 2259:-41].copy()
+        self.assertEqual(task.in_team(), (True, 2, 4))
+        self.assertEqual(task.get_char_box(0).x, original_x + 41)
 
     def test_team_moves_right_and_returns_to_world(self):
         self.set_image("tests/images/01.png")

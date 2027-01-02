@@ -49,7 +49,7 @@ def check_role_profile_types() -> None:
 
 def check_registered_method_signatures(char: BaseChar, teammate: BaseChar) -> None:
     plan = char.plan()
-    assert_type(char.register_skill(plan, can_execute=char.should_instant_cycle), None)
+    assert_type(char.register_skill(plan, can_execute=char.has_element_reaction_teammate), None)
     assert_type(char.register_ultimate(plan), None)
     assert_type(char.register_skill(plan, can_execute=lambda: True), None)
     assert_type(char.click_skill(down_time=0.3, post_sleep=0.2), bool)
@@ -68,7 +68,8 @@ def check_registered_method_signatures(char: BaseChar, teammate: BaseChar) -> No
     char.click_skill(down_time="invalid")  # pyright: ignore[reportArgumentType]
     char.click_ultimate(send_clik=False)  # pyright: ignore[reportCallIssue]
     assert_type(Planner.Route.action(char, slot=Planner.ActionSlot.SKILL), Planner.Route)
-    Planner.Route.action(char, slot="skill")  # pyright: ignore[reportArgumentType]
+    assert_type(Planner.Route.action(char, slot="custom"), Planner.Route)
+    Planner.Route.action(char, slot=1)  # pyright: ignore[reportArgumentType]
     Planner.Route.action(char, tags={"team_buff"})  # pyright: ignore[reportArgumentType]
     Planner.Route.action(char, slot=Planner.ActionSlot.SKILL, optional="yes")  # pyright: ignore[reportArgumentType]
     Planner.Route.reaction(char, teammate, optional="yes")  # pyright: ignore[reportArgumentType]
@@ -86,7 +87,8 @@ def check_window_and_reservation_signatures(char: BaseChar, teammate: BaseChar) 
     if hold is not None:
         assert_type(hold.is_pending, bool)
     assert_type(Planner.Reserve.action(char, slot=Planner.ActionSlot.SKILL), Planner.Reserve)
-    Planner.Reserve.action(char, slot="skill")  # pyright: ignore[reportArgumentType]
+    assert_type(Planner.Reserve.action(char, slot="custom"), Planner.Reserve)
+    Planner.Reserve.action(char, slot=1)  # pyright: ignore[reportArgumentType]
 
 
 def check_action_signatures(char: BaseChar, context: CombatContext) -> None:

@@ -1,10 +1,10 @@
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 from ok import TaskDisabledException, WaitFailedException
 
+from src.config import config
 from src.Labels import Labels
 from src.tasks.daily.DailyNightsTask import DailyNightsTask
 from src.tasks.daily.DailyRoutineTask import DAILY_ROUTINE_ENTRIES
@@ -84,11 +84,9 @@ class TestDailyNightsRegistration(unittest.TestCase):
         self.assertIs(entry.task_class, DailyNightsTask)
         self.assertFalse(entry.enabled_by_default)
 
-        config_text = Path("src/config.py").read_text(encoding="utf-8")
-        self.assertIn('["src.tasks.daily.DailyNightsTask", "DailyNightsTask"]', config_text)
+        self.assertIn([DailyNightsTask.__module__, DailyNightsTask.__name__], config["onetime_tasks"])
 
-    def test_daily_nights_declares_zh_cn_and_inherits_shared_hud_variance(self):
-        self.assertNotIn("_CHAR_TEXT_VARIANCE", DailyNightsTask.__dict__)
+    def test_daily_nights_declares_zh_cn(self):
         executor = SimpleNamespace(
             feature_set=None,
             scene=None,

@@ -466,6 +466,9 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.assertEqual(self.page.rows["daily_claim"].status_label.text(), "Pending")
 
     def test_batch_queue_shows_only_checked_items_and_clears_on_cancel(self):
+        self.routine.set_item_enabled("coffee", False)
+        self.page.refresh_tasks()
+
         def start(task):
             pending.append(task)
             controller.starting = True
@@ -498,6 +501,8 @@ class TestDailyRoutineUI(unittest.TestCase):
             self.assertFalse(self.page.start_button.isHidden())
 
     def test_detail_runs_selected_unchecked_item_and_locks_while_active(self):
+        self.routine.set_item_enabled("coffee", False)
+        self.page.refresh_tasks()
         row = self.page.rows["coffee"]
         child = self.children["coffee"]
         child.info = {"Previous": "stale"}
@@ -724,6 +729,7 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.assertTrue(self.page.reset_button.isHidden())
 
     def test_schedule_overview_lists_items_and_jumps_to_subtask_schedule(self):
+        self.routine.set_item_enabled("coffee", False)
         self.routine.set_item_schedule("coffee", mode=SCHEDULE_MODE_WEEKLY, weekdays=[1, 3])
         self.routine.set_item_schedule("gift", mode=SCHEDULE_MODE_WEEKLY, weekdays=[])
         self.page.refresh_tasks()
@@ -790,6 +796,7 @@ class TestDailyRoutineUI(unittest.TestCase):
         self.addCleanup(task.on_destroy)
         task.load_config()
         task.on_create()
+        task.set_item_enabled("coffee", False)
         settings = {task.config.config_file, task.routine_task_configs.config_file}
         with patch("builtins.open", track_open):
             self.page.refresh_tasks()

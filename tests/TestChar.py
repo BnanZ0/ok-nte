@@ -12,20 +12,11 @@ class TestAutoCombatTask(TaskTestCase):
 
     config = config
 
-    def test_in_team1(self):
-        # Create a BattleReport object
-        self.set_image('tests/images/01.png')
-        in_team, current_index, count = self.task.in_team()
-        self.logger.info(f'test1 in_team: {in_team}, current_index: {current_index}, count: {count}')
-        self.assertEqual(in_team, True)
-
-    def test_in_team2(self):
-        # Create a BattleReport object
-        self.set_image('tests/images/02.png')
-        in_team, current_index, count = self.task.in_team()
-        self.logger.info(f'test2 in_team: {in_team}, current_index: {current_index}, count: {count}')
-        self.assertEqual(in_team, True)
-
+    def test_in_team_identifies_active_character_and_team_size(self):
+        for image, index in (("01.png", 2), ("02.png", 1)):
+            with self.subTest(image=image):
+                self.set_image(f"tests/images/{image}")
+                self.assertEqual(self.task.in_team(), (True, index, 4))
 
 
 if __name__ == '__main__':

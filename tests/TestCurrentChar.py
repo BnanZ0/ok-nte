@@ -14,8 +14,7 @@ class TestCurrentChar(TaskTestCase):
     config = config
 
     def assert_current_char(self, image, expected_index, char_count=4):
-        if not Path(image).exists():
-            self.skipTest(f"{image} not found")
+        self.assertTrue(Path(image).is_file(), image)
 
         self.set_image(image)
         self.logger.info(f"target {image}")
@@ -32,15 +31,15 @@ class TestCurrentChar(TaskTestCase):
 
     def test_current_char_count_limits_candidates(self):
         image = "tests/images/current_char/current_1.png"
-        if not Path(image).exists():
-            self.skipTest(f"{image} not found")
+        self.assertTrue(Path(image).is_file(), image)
 
         self.set_image(image)
         self.task._init_char_ui_state()
-        self.assertLess(self.task.get_current_char_index(char_count=1), 1)
+        self.assertEqual(self.task.get_current_char_index(char_count=1), 0)
         self.assertEqual(self.task.get_current_char_index(char_count=2), 1)
+        self.assertEqual(self.task.get_current_char_index(char_count=0), -1)
 
-    def test_current_char_temp_images(self):
+    def test_current_char_from_screenshots(self):
         cases = [
             ("tests/images/02.png", 1),
             ("tests/images/01.png", 2),

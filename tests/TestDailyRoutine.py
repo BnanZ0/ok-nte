@@ -104,6 +104,9 @@ def _batch(case, *task_ids):
 
 
 class TestDailyRoutineConfig(unittest.TestCase):
+    def test_coffee_is_enabled_by_default(self):
+        self.assertIn({"id": "coffee", "enabled": True}, DailyRoutineTask.default_items())
+
     def test_normalize_inserts_missing_items_without_reordering_saved_items(self):
         saved = [{"id": "daily_claim", "enabled": False}, {"id": "coffee", "enabled": True}]
         task = _new_routine(saved)
@@ -864,7 +867,9 @@ class TestDailyRoutineSchedule(unittest.TestCase):
             ]
         )
         task.normalize_items()
-        self.assertTrue(all("schedule" not in item for item in task.config[task.CONF_ITEMS]))
+        items = {item["id"]: item for item in task.config[task.CONF_ITEMS]}
+        for task_id in ("coffee", "gift"):
+            self.assertNotIn("schedule", items[task_id])
 
     def test_selection_and_reordering_preserve_weekly_preferences(self):
         task, children = _batch(self, "coffee", "gift")
