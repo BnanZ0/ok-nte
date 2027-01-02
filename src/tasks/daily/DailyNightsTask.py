@@ -114,22 +114,102 @@ class DailyNightsTask(DSDFarmTask):
                 return (box.x + box.width / 2) / self.width, (box.y + box.height / 2) / self.height
         raise RuntimeError(f"未找到地图标注 {word}")
 
+    def _drag_map(self, from_x, from_y, to_x, to_y, duration=0.35, steps=16):
+        inter = self.executor.interaction
+        if not hasattr(inter, "_cursor_sync"):
+            self.swipe_relative(from_x, from_y, to_x, to_y, duration=duration)
+            return
+
+        import time
+
+        import win32api
+        import win32con
+
+        x1, y1 = int(self.width * from_x), int(self.height * from_y)
+        x2, y2 = int(self.width * to_x), int(self.height * to_y)
+
+        def _do():
+            inter.try_activate()
+            ax1, ay1 = inter.capture.get_abs_cords(x1, y1)
+            inter._cursor_sync.set_cursor_pos((ax1, ay1))
+            time.sleep(0.035)
+            pos1 = inter.update_mouse_pos(x1, y1, activate=False)
+            inter.post(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, pos1)
+            dt = duration / max(steps, 1)
+            try:
+                for i in range(1, steps + 1):
+                    cx = int(x1 + (x2 - x1) * i / steps)
+                    cy = int(y1 + (y2 - y1) * i / steps)
+                    acx, acy = inter.capture.get_abs_cords(cx, cy)
+                    inter._cursor_sync.set_cursor_pos((acx, acy))
+                    lp = win32api.MAKELONG(cx, cy)
+                    inter.mouse_pos = (cx, cy)
+                    inter.post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, lp)
+                    time.sleep(dt)
+            finally:
+                lp_end = win32api.MAKELONG(x2, y2)
+                inter.mouse_pos = (x2, y2)
+                inter.post(win32con.WM_LBUTTONUP, 0, lp_end)
+
+        inter.operate(_do, block=True, restore_cursor=True)
+
+    def _find_castle_portal(self):
+        dx, dy = -26 / 800, 68 / 450
+
+        def try_current():
+            try:
+                x, y = self.label("赤龙古堡")
+            except RuntimeError:
+                return None
+            tx, ty = x + dx, y + dy
+            if 0.12 <= tx <= 0.88 and 0.12 <= ty <= 0.88:
+                return tx, ty
+            return None
+
+        target = try_current()
+        if target is not None:
+            return target
+        for _ in range(5):
+            self._drag_map(0.28, 0.28, 0.76, 0.76)
+            self.sleep(0.45)
+            self.next_frame()
+            target = try_current()
+            if target is not None:
+                return target
+        for _ in range(2):
+            self._drag_map(0.70, 0.70, 0.35, 0.35)
+            self.sleep(0.45)
+            self.next_frame()
+            target = try_current()
+            if target is not None:
+                return target
+        raise RuntimeError("未找到地图标注 赤龙古堡")
+
     def castle(self):
-        self.open_map(zoom="mid")
+        self.open_map(zoom="min")
         self.sleep(0.7)
         if self.text_at((0.02, 0.03, 0.17, 0.14), "赤龙古堡"):
             self.ensure_main()
             return
-        x, y = self.label("赤龙古堡")
-        self.operate_click(x - 37 / 800, y + 96 / 450, after_sleep=0.8)
+        tx, ty = self._find_castle_portal()
+        self.operate_click(tx, ty, after_sleep=0.8)
         self.require(
             lambda: self.text_at((0.79, 0.05, 0.96, 0.14), "赤龙古堡"),
             5,
             "未找到赤龙古堡法阵",
         )
         self.travel()
-        self.send_key("s", down_time=0.85)
-        self.middle_click(after_sleep=0.6)
+        if not self.text_at((0.59, 0.49, 0.79, 0.60), "赤龙古堡"):
+            self.middle_click(after_sleep=0.6)
+            try:
+                self.send_key_down("w")
+                self.wait_until(
+                    lambda: self.text_at((0.59, 0.49, 0.79, 0.60), "赤龙古堡"),
+                    time_out=5,
+                    raise_if_not_found=False,
+                )
+            finally:
+                self.send_key_up("w")
         self.require(
             lambda: self.text_at((0.59, 0.49, 0.79, 0.60), "赤龙古堡"),
             5,
