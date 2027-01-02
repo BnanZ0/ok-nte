@@ -122,7 +122,6 @@ class DailyNightsTask(DSDFarmTask):
 
         import time
 
-        import win32api
         import win32con
 
         x1, y1 = int(self.width * from_x), int(self.height * from_y)
@@ -142,47 +141,59 @@ class DailyNightsTask(DSDFarmTask):
                     cy = int(y1 + (y2 - y1) * i / steps)
                     acx, acy = inter.capture.get_abs_cords(cx, cy)
                     inter._cursor_sync.set_cursor_pos((acx, acy))
-                    lp = win32api.MAKELONG(cx, cy)
-                    inter.mouse_pos = (cx, cy)
+                    lp = inter.update_mouse_pos(cx, cy, activate=False)
                     inter.post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, lp)
                     time.sleep(dt)
             finally:
-                lp_end = win32api.MAKELONG(x2, y2)
-                inter.mouse_pos = (x2, y2)
+                lp_end = inter.update_mouse_pos(x2, y2, activate=False)
                 inter.post(win32con.WM_LBUTTONUP, 0, lp_end)
 
         inter.operate(_do, block=True, restore_cursor=True)
 
-    def _find_castle_portal(self):
-        dx, dy = -26 / 800, 68 / 450
+    def _detect_castle_portal(self):
+        try:
+            x, y = self.label("赤龙古堡")
+        except RuntimeError:
+            return None
+        return x - 26 / 800, y + 68 / 450
 
-        def try_current():
-            try:
-                x, y = self.label("赤龙古堡")
-            except RuntimeError:
-                return None
-            tx, ty = x + dx, y + dy
+    def _center_castle_portal(self, point):
+        tx, ty = point
+        for attempt in range(4):
             if 0.12 <= tx <= 0.88 and 0.12 <= ty <= 0.88:
                 return tx, ty
-            return None
+            if attempt == 3:
+                break
+            shift_x = max(-0.35, min(0.35, 0.5 - tx))
+            shift_y = max(-0.35, min(0.35, 0.5 - ty))
+            self._drag_map(
+                0.5 - shift_x / 2,
+                0.5 - shift_y / 2,
+                0.5 + shift_x / 2,
+                0.5 + shift_y / 2,
+            )
+            self.sleep(0.45)
+            self.next_frame()
+            updated = self._detect_castle_portal()
+            if updated is None:
+                return None
+            tx, ty = updated
+        return None
 
-        target = try_current()
-        if target is not None:
-            return target
-        for _ in range(5):
-            self._drag_map(0.28, 0.28, 0.76, 0.76)
-            self.sleep(0.45)
-            self.next_frame()
-            target = try_current()
-            if target is not None:
-                return target
-        for _ in range(2):
-            self._drag_map(0.70, 0.70, 0.35, 0.35)
-            self.sleep(0.45)
-            self.next_frame()
-            target = try_current()
-            if target is not None:
-                return target
+    def _find_castle_portal(self):
+        # Initial check, then blind search: 5 NW drags followed by 7 SE drags
+        drags = [None] + [(0.28, 0.28, 0.76, 0.76)] * 5 + [(0.76, 0.76, 0.28, 0.28)] * 7
+        for coords in drags:
+            if coords is not None:
+                self._drag_map(*coords)
+                self.sleep(0.45)
+                self.next_frame()
+            point = self._detect_castle_portal()
+            if point is None:
+                continue
+            centered = self._center_castle_portal(point)
+            if centered is not None:
+                return centered
         raise RuntimeError("未找到地图标注 赤龙古堡")
 
     def castle(self):
