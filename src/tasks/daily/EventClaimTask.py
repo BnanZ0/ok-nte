@@ -131,7 +131,8 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
             return True
         tabs = self.ocr(0.55, 0.02, 0.84, 0.11)
         quest = next(self._matches(tabs, words.QUESTS, (0.70, 0.03, 0.83, 0.10)), None)
-        if quest and any(words.normalize(b.name) in words.REWARDS for b in tabs):
+        rewards = next(self._matches(tabs, words.REWARDS, (0.56, 0.03, 0.70, 0.10)), None)
+        if quest and rewards:
             self.operate_click(quest, after_sleep=0.55)
             for label in (words.DAILY, words.TIMED):
                 categories = self.ocr(0.265, 0.15, 0.43, 0.49)
@@ -140,6 +141,12 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
                     self.operate_click(category, after_sleep=0.55)
                     if not self._scan_tasks():
                         return False
+            self.operate_click(rewards, after_sleep=0.55)
+            area = (0.815, 0.89, 0.975, 0.975)
+            buttons = self.ocr(*area)
+            if len(buttons) == 1 and words.normalize(buttons[0].name) in words.CLAIM:
+                if self._claim(buttons[0], task_row=False, popup_region=area) is False:
+                    return False
         self.send_key("esc", after_sleep=0.7)
         if not self._limited_panel():
             raise CannotFindException("Could not return to events")
@@ -178,10 +185,10 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
                     break
         return True
 
-    def _claim(self, button: Box, *, task_row: bool) -> bool | None:
+    def _claim(self, button: Box, *, task_row: bool, popup_region=None) -> bool | None:
         x, y = button.center()
         x, y = x / self.width, y / self.height
-        region = (x - 0.065, y - 0.033, min(x + 0.065, 1), y + 0.033)
+        region = popup_region or (x - 0.065, y - 0.033, min(x + 0.065, 1), y + 0.033)
 
         def status():
             return {words.normalize(b.name) for b in self.ocr(*region)}
@@ -202,6 +209,8 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
         def changed():
             nonlocal candidate
             current = status()
+            if popup_region:
+                return not current & words.CLAIM
             if current & words.CLAIMED or (task_row and current & words.COMPLETE):
                 return True
             # A new quest can replace the old one without a popup. wait_until
@@ -225,12 +234,12 @@ class EventClaimTask(NTEOneTimeTask, BaseNTETask):
             return None
         self.operate_click(button, after_sleep=0.5)
         if not self.wait_until(
-            lambda: self.has_reward_popup() or changed(),
+            lambda: self.has_reward_popup() or (not popup_region and changed()),
             time_out=3,
             raise_if_not_found=False,
         ):
             return False
-        if self.has_reward_popup():
+        if popup_region or self.has_reward_popup():
             candidate = None
             return self.close_reward_popup() and bool(self.wait_until(changed, time_out=2))
         return True

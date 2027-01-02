@@ -258,6 +258,31 @@ class TestEventClaimTask(unittest.TestCase):
         self.assertFalse(task._scan_tasks())
         self.assertEqual(task.operate_click.call_count, 1)
 
+    def test_target_reward_requires_single_claim_and_verified_popup(self):
+        target = label("目标奖励", 576, 1228)
+        rewards = label("同行奖励", 1644, 87)
+        quests = label("同行任务", 1944, 87)
+        claim = label("领取", 2294, 1346)
+        priced = [claim, label("100", 2170, 1346)]
+        for buttons, fresh, popup, remaining, clicked, success in (
+            ([], [], False, [], False, True),
+            ([label("购买领取", 2294, 1346)], [], False, [], False, True),
+            (priced, priced, False, [], False, True),
+            ([claim], priced, False, [], False, True),
+            ([claim], [claim], False, [], True, False),
+            ([claim], [claim], True, [claim], True, False),
+            ([claim], [claim], True, [label("K", 2287, 1342)], True, True),
+        ):
+            with self.subTest(buttons=buttons, fresh=fresh, popup=popup, remaining=remaining):
+                task = _Task()
+                task._limited_panel = Mock(side_effect=[False, True])
+                task.ocr.side_effect = [[rewards, quests], [], [], buttons, fresh, remaining]
+                task.has_reward_popup = lambda: popup and not task.send_key.called
+                self.assertEqual(task._visit_target(target), success)
+                clicks = [c.args[0] for c in task.operate_click.call_args_list]
+                self.assertIn(rewards, clicks)
+                self.assertEqual(clicks.count(claim), int(clicked))
+
     def test_waits_for_late_reward_shortcut_and_skips_unknown_target_screen(self):
         task = _Task()
         task._limited_panel = Mock(side_effect=[False, True])
